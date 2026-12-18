@@ -1,0 +1,2956 @@
+// ESSI Tools — Auto-Laboratorio & Imagenología (v2.2 Contrato Real SGSS)
+// Middleware CPOE offline para Patología Clínica e Imagenología (hsolexaauxformhosemev2*)
+// - Soporta Estado 1 (Solicitud == 0: _CPSCOD, _SOLEXDIND, BTN_GRABAR) y Estado 2 Web Component dinámico (_SOLEXDCPSCOD, textarea _SOLEXDIND, *INGRESAR, table[id$="MIGRILLA"])
+// - Paridad visual y funcional con Auto-Receta: 4 Skins en vivo, Iconos Noto/Fluent 3D, arrastrable y redimensionable
+// - Selección estilo Windows, Ctrl+C/V entre paquetes, Fusión 1-clic, Undo/Redo (Ctrl+Z/Y)
+// - Cola diferencial (salta códigos CPS ya registrados en la grilla SGSS), indicaciones por estudio, frecuencia de uso local
+
+(function () {
+  'use strict';
+
+  const APP_VERSION = '2.2';
+
+  // ==========================================
+  // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
+  // ==========================================
+  const SELECTORS = {
+    codigoInput: [
+      'input[id$="_SOLEXDCPSCOD"]',
+      'input[name$="_SOLEXDCPSCOD"]',
+      'input#_CPSCOD',
+      'input[name="_CPSCOD"]'
+    ],
+    descripcionSpan: [
+      'span[id$="_SOLEXDCPSDES"]',
+      'span[id*="SOLEXDCPSDES"]',
+      '#span__CPSDES',
+      'span[id*="CPSDES"]'
+    ],
+    indicacionesInput: [
+      'textarea[id$="_SOLEXDIND"]',
+      'textarea[name$="_SOLEXDIND"]',
+      'input#_SOLEXDIND',
+      'input[name="_SOLEXDIND"]',
+      'input[id$="_SOLEXDIND"]',
+      '#_INDICACIONES',
+      'input[name="_INDICACIONES"]'
+    ],
+    btnValidarCodigo: [
+      'img[id$="BUSDESCODIGO"]',
+      '#BUSDESCODIGO',
+      'img#BUSDESCODIGO'
+    ],
+    btnAgregarExamen: [
+      'input[name$="INGRESAR"]',
+      'input[id$="INGRESAR"]',
+      'input[value="Agregar Examen"]',
+      '#_W0184INGRESAR'
+    ],
+    btnGrabar: [
+      'input[name="BTN_GRABAR"]',
+      '#BTN_GRABAR',
+      'input[name="BTNGRABAR"]',
+      '#BTNGRABAR',
+      'input[value="Grabar"]',
+      'input[type="button"][value*="Grabar"]'
+    ],
+    errorViewer: ['#gxErrorViewer', '.ErrorViewer', '.gx-warning-message', '.ErrorMessages', '.gx_ev'],
+    grillaSolicitados: ['table[id$="MIGRILLA"] tbody tr', '#GridLabTbl tbody tr', 'table.Grid tbody tr', 'table[id*="Grid"] tbody tr']
+  };
+
+  function isVisibleControl(el) {
+    if (!el) return false;
+    if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'hidden') return false;
+    const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+    return el.offsetParent !== null;
+  }
+
+  function queryFirst(selectorList, requireVisible = true) {
+    let fallback = null;
+    for (const sel of selectorList) {
+      const nodes = document.querySelectorAll(sel);
+      for (const el of nodes) {
+        if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'hidden') continue;
+        if (!requireVisible || isVisibleControl(el)) return el;
+        if (!fallback) fallback = el;
+      }
+    }
+    return requireVisible ? null : fallback;
+  }
+
+  function queryAllUnique(selectorList) {
+    const out = [];
+    const seen = new Set();
+    for (const sel of selectorList) {
+      document.querySelectorAll(sel).forEach(el => {
+        if (!seen.has(el)) {
+          seen.add(el);
+          out.push(el);
+        }
+      });
+    }
+    return out;
+  }
+
+  const normText = s => String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  function detectarContextoArea() {
+    const headerSelectors = [
+      '.sgss-section-header',
+      '#sim-stage h1, #sim-stage h2, #sim-stage h3',
+      '.Title, .SectionTitle, span[id*="TITULO"], td[class*="Title"], span.TextBlock'
+    ];
+    for (const sel of headerSelectors) {
+      const els = document.querySelectorAll(sel);
+      for (const el of els) {
+        if (el.closest('nav, .sim-nav')) continue;
+        if (!isVisibleControl(el)) continue;
+        const t = normText(el.innerText || el.textContent);
+        if (t.includes('ANATOMIA PATOLOGICA')) return 'anatomia';
+        if (t.includes('IMAGENOLOGIA')) return 'imagenologia';
+        if (t.includes('PATOLOGIA CLINICA')) return 'patologia';
+      }
+    }
+
+    const vistaParam = (new URLSearchParams(location.search).get('vista') || '').toLowerCase();
+    if (vistaParam === 'anatomia') return 'anatomia';
+    if (vistaParam === 'imagenologia') return 'imagenologia';
+    if (vistaParam === 'patologia') return 'patologia';
+
+    // Inspección de texto visible (excluyendo nodos ocultos compartidos por los 3 subtipos en hsolexaauxformhosemev2)
+    const bodyText = document.body ? normText(document.body.innerText || '') : '';
+    if (/EXAMENES AUXILIARES[^\n]*ANATOMIA PATOLOGICA/.test(bodyText)) return 'anatomia';
+    if (/EXAMENES AUXILIARES[^\n]*IMAGENOLOGIA/.test(bodyText)) return 'imagenologia';
+    if (/EXAMENES AUXILIARES[^\n]*PATOLOGIA CLINICA/.test(bodyText)) return 'patologia';
+    if (bodyText.includes('ANATOMIA PATOLOGICA') && !bodyText.includes('PATOLOGIA CLINICA') && !bodyText.includes('IMAGENOLOGIA')) return 'anatomia';
+    if (bodyText.includes('IMAGENOLOGIA') && !bodyText.includes('PATOLOGIA CLINICA')) return 'imagenologia';
+    if (bodyText.includes('PATOLOGIA CLINICA') && !bodyText.includes('IMAGENOLOGIA')) return 'patologia';
+
+    // Señal secundaria si el contenedor de sedación/contraste está realmente visible
+    const tblSeda = document.getElementById('TBL_SEDA_CONT');
+    if (tblSeda && isVisibleControl(tblSeda)) return 'imagenologia';
+
+    return 'patologia';
+  }
+
+  // Anatomía Patológica NO usa _CPSCOD / _SOLEXDCPSCOD visible; salir sin tocar el DOM
+  function existeFormularioLab() {
+    if (detectarContextoArea() === 'anatomia') return false;
+    return Boolean(queryFirst(SELECTORS.codigoInput, true));
+  }
+
+  function esperarFormularioLab(timeoutMs = 3500) {
+    return new Promise(resolve => {
+      if (existeFormularioLab()) return resolve(true);
+      const deadline = Date.now() + timeoutMs;
+      const timer = setInterval(() => {
+        if (existeFormularioLab()) {
+          clearInterval(timer);
+          resolve(true);
+        } else if (Date.now() >= deadline) {
+          clearInterval(timer);
+          resolve(false);
+        }
+      }, 150);
+    });
+  }
+
+  function __bootAutoLaboratorio() {
+  // ==========================================
+  // 1. DETECCIÓN DE ÁREA CLÍNICA Y ESTADO
+  // ==========================================
+  const AREA = detectarContextoArea(); // 'patologia' | 'imagenologia'
+  if (AREA === 'anatomia') return;
+  const IS_IMG = AREA === 'imagenologia';
+
+  const AREA_META = IS_IMG
+    ? {
+        titulo: 'Auto-Imagenología',
+        emojiBase: '🩻',
+        etiquetaArea: 'IMAGENOLOGÍA',
+        sustantivo: 'Estudios',
+        sustantivoSing: 'Estudio',
+        placeholder: 'BUSCAR ESTUDIO O CÓDIGO CPS (EJ: RX TORAX, ANGIO TAC)...',
+        wandPlaceholder: 'Ejemplo: Rx torax, Eco abdominal, Angio TAC torax, TAC cerebro',
+        catalogFile: 'data/imagenes.json',
+        lsCustomPacks: 'al_img_custom_packs',
+        lsDeletedDefaults: 'al_img_deleted_defaults'
+      }
+    : {
+        titulo: 'Auto-Laboratorio',
+        emojiBase: '🧪',
+        etiquetaArea: 'PATOLOGÍA CLÍNICA',
+        sustantivo: 'Análisis',
+        sustantivoSing: 'Análisis',
+        placeholder: 'BUSCAR ANÁLISIS O CÓDIGO CPS (EJ: HEMOGRAMA, PCR, ORINA)...',
+        wandPlaceholder: 'Ejemplo: Hemograma, Examen de orina, Glucosa, Creatinina, PCR',
+        catalogFile: 'data/laboratorio.json',
+        lsCustomPacks: 'al_custom_packs',
+        lsDeletedDefaults: 'al_deleted_defaults'
+      };
+
+  if (!window.name) window.name = 'essi_lab_' + Math.random().toString(36).slice(2, 11);
+  const TID = `${AREA}_${window.name}`;
+
+  const STORAGE = {
+    idx: 'al_idx_' + TID,
+    queue: 'al_queue_' + TID,
+    fase: 'al_fase_' + TID,
+    activo: 'al_activo_' + TID,
+    paquete: 'al_paquete_' + TID,
+    items: 'al_items_' + TID,
+    notes: 'al_notes_' + TID,
+    hist_stack: 'al_hist_stack_' + TID,
+    hist_ptr: 'al_hist_ptr_' + TID,
+    min: 'al_min',
+    editor: 'al_editor_' + TID
+  };
+
+  const LS = {
+    CUSTOM_PACKS: AREA_META.lsCustomPacks,
+    DELETED_DEFAULTS: AREA_META.lsDeletedDefaults,
+    LAST_PACK: 'al_last_pack_' + AREA,
+    DICCIONARIO: 'al_diccionario_custom',
+    MUESTRA_CUSTOM: 'al_muestra_custom',
+    VIEW_MODE: 'al_view_mode',
+    SPEED: 'al_speed',
+    SKIN: 'ar_skin_v3',
+    ICON_MODE: 'ar_icon_mode_v41',
+    MUTED: 'ar_muted_v3',
+    PANEL_WIDTH: 'al_panel_width_v2',
+    ROW_CLIPBOARD: 'al_row_clipboard_v2',
+    USAGE_FREQ: 'al_usage_freq_' + AREA
+  };
+
+  const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
+  const SPEEDS = {
+    turbo: { ms: 200, label: 'TURBO', badge: '▌▌▌ TURBO · 200ms' },
+    std:   { ms: 460, label: 'STD',   badge: '▌▌· ESTÁNDAR · 460ms' },
+    audit: { ms: 860, label: 'AUDIT', badge: '▌·· PAUSADO · 860ms' }
+  };
+
+  const EMPTY_ROW = () => ({ codigo: '', indicacion: '', omitido: false });
+
+  let isPageUnloading = false;
+  let selectedRowIndices = new Set();
+  let selectionAnchorIdx = -1;
+  let ignorarGrillaSGSS = false;
+  let lastErrorIdx = -1;
+  let statusTimer = null;
+  let iconosExternos = { noto: {}, fluent: {} };
+  let ICO = {};
+
+  window.addEventListener('beforeunload', () => { isPageUnloading = true; });
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  // ==========================================
+  // 2. APARIENCIA GLOBAL, ICONOS Y SONIDO
+  // ==========================================
+  function getSkinActual() {
+    const s = localStorage.getItem(LS.SKIN) || 'light';
+    return VALID_SKINS.includes(s) ? s : 'light';
+  }
+
+  function aplicarSkinDOM() {
+    const s = getSkinActual();
+    if (document.documentElement) {
+      document.documentElement.setAttribute('data-ar-skin', s);
+    }
+  }
+
+  function setSkinActual(skinName) {
+    if (!VALID_SKINS.includes(skinName)) return;
+    localStorage.setItem(LS.SKIN, skinName);
+    aplicarSkinDOM();
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      try { chrome.storage.local.set({ suite_skin: skinName }); } catch {}
+    }
+  }
+
+  function getIconMode() {
+    const m = localStorage.getItem(LS.ICON_MODE);
+    return m === 'fluent' ? 'fluent' : 'noto';
+  }
+
+  function setIconMode(mode) {
+    const next = mode === 'fluent' ? 'fluent' : 'noto';
+    localStorage.setItem(LS.ICON_MODE, next);
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      try { chrome.storage.local.set({ suite_icon_mode: next }); } catch {}
+    }
+  }
+
+  function isMuted() {
+    return localStorage.getItem(LS.MUTED) === '1';
+  }
+
+  function setMuted(val) {
+    const m = (val === '1' || val === true) ? '1' : '0';
+    localStorage.setItem(LS.MUTED, m);
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      try { chrome.storage.local.set({ suite_muted: m }); } catch {}
+    }
+  }
+
+  function getSpeedMode() {
+    const s = localStorage.getItem(LS.SPEED) || 'std';
+    return SPEEDS[s] ? s : 'std';
+  }
+  function setSpeedMode(spd) {
+    if (!SPEEDS[spd]) return;
+    localStorage.setItem(LS.SPEED, spd);
+  }
+  function getPauseMs() { return SPEEDS[getSpeedMode()].ms; }
+  function getViewMode() { return localStorage.getItem(LS.VIEW_MODE) || 'name'; }
+
+  function renderIconoOficial(emojiKey, sizePx = 15) {
+    const mode = getIconMode();
+    const altMode = mode === 'noto' ? 'fluent' : 'noto';
+    const altKey = emojiKey.includes('\uFE0F') ? emojiKey.replace(/\uFE0F/g, '') : `${emojiKey}\uFE0F`;
+    const src = (iconosExternos[mode] && (iconosExternos[mode][emojiKey] || iconosExternos[mode][altKey])) ||
+                (iconosExternos[altMode] && (iconosExternos[altMode][emojiKey] || iconosExternos[altMode][altKey])) || '';
+    if (src) {
+      return `<img class="al-ico-img" src="${src}" width="${sizePx}" height="${sizePx}" alt="${escapeHtml(emojiKey)}" draggable="false">`;
+    }
+    return `<span>${escapeHtml(emojiKey)}</span>`;
+  }
+
+  const SVG_MINI_LAB = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6.5L5.2 18a2 2 0 0 0 1.7 3h10.2a2 2 0 0 0 1.7-3L14 9.5V3"/><path d="M7.5 15h9"/></svg>`;
+  const SVG_MINI_IMG = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="2.2"/><path d="M2.80 12.00 A9.2 9.2 0 0 1 7.40 4.03 L10.10 8.71 A3.8 3.8 0 0 0 8.20 12.00 Z M16.60 4.03 A9.2 9.2 0 0 1 21.20 12.00 L15.80 12.00 A3.8 3.8 0 0 0 13.90 8.71 Z M16.60 19.97 A9.2 9.2 0 0 1 7.40 19.97 L10.10 15.29 A3.8 3.8 0 0 0 13.90 15.29 Z"/></svg>`;
+
+  function buildUIIcons() {
+    return {
+      area: renderIconoOficial(AREA_META.emojiBase, 16),
+      areaMini: IS_IMG ? SVG_MINI_IMG : SVG_MINI_LAB,
+      rayo: renderIconoOficial('⚡', 13),
+      menu: renderIconoOficial('⚙️', 14),
+      tema: renderIconoOficial('🎨', 13),
+      ind: renderIconoOficial('📝', 13),
+      mas: renderIconoOficial('➕', 12),
+      borrar: renderIconoOficial('❌', 11),
+      editar: renderIconoOficial('✏️', 13),
+      escoba: renderIconoOficial('🧹', 13),
+      basura: renderIconoOficial('🗑️', 13),
+      copiar: renderIconoOficial('📋', 13),
+      manual: renderIconoOficial('📖', 13),
+      reset: renderIconoOficial('🔄', 13),
+      sonido: renderIconoOficial('🔊', 13),
+      silencio: renderIconoOficial('🔇', 13)
+    };
+  }
+
+  const SVG_WAND = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" style="vertical-align:middle;display:inline-block;"><path d="M13 2 L14 4 L16 5 L14 6 L13 8 L12 6 L10 5 L12 4 Z" fill="#FFD700"/><path d="M9 0 L9.5 1.5 L11 2 L9.5 2.5 L9 4 L8.5 2.5 L7 2 L8.5 1.5 Z" fill="#FFD700"/><line class="al-wand-handle" x1="2" y1="14" x2="9" y2="7" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/><line x1="9" y1="7" x2="11" y2="5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>`;
+
+  let audioCtx;
+  function playSound(type) {
+    if (isMuted()) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const now = audioCtx.currentTime;
+      if (type === 'pop' || type === 'std' || type === 'turbo' || type === 'audit') {
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(400, now); osc.frequency.exponentialRampToValueAtTime(820, now + 0.06);
+        gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.065);
+      } else if (type === 'click') {
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(1020, now); gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.06);
+      } else if (type === 'done') {
+        [880, 1320, 1760].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); const start = now + (idx * 0.08);
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, start); gain.gain.setValueAtTime(0.07, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(start); osc.stop(start + 0.25);
+        });
+      } else if (type === 'error') {
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(220, now); osc.frequency.linearRampToValueAtTime(140, now + 0.2);
+        gain.gain.setValueAtTime(0.07, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.22);
+      }
+    } catch {}
+  }
+
+  function showToast(msg, type = 'info') {
+    let container = document.getElementById('al-toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'al-toast-container';
+      document.body.appendChild(container);
+    }
+    const toast = document.createElement('div');
+    toast.className = `al-toast al-toast-${type}`;
+    toast.textContent = String(msg || '');
+    container.appendChild(toast);
+    setTimeout(() => toast.classList.add('show'), 10);
+    setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 280); }, 3400);
+  }
+
+  function notificarEstadoTemporal(msg) {
+    const sb = document.getElementById('al-status-text');
+    if (!sb) return;
+    if (statusTimer) clearTimeout(statusTimer);
+    sb.textContent = msg;
+    statusTimer = setTimeout(() => {
+      if (sb) sb.textContent = textoResumenEstado();
+    }, 2400);
+  }
+
+  // ==========================================
+  // 3. CATÁLOGOS, PESOS CLÍNICOS Y MOTOR DE BÚSQUEDA
+  // ==========================================
+  const CATALOGO_PATOLOGIA_FALLBACK = {
+    'B0001': 'PERFIL PRE-QUIRURGICO GENERAL', 'B0042': 'PERFIL HEPATICO', 'B0008': 'PERFIL LIPIDICO',
+    'B0048': 'PERFIL DE ANEMIA', 'B0070': 'PERFIL NEONATO / RECIEN NACIDO', 'B0071': 'PERFIL BASICO', 'B0031': 'PERFIL DE COAGULACION - GENERAL',
+    'B0047': 'PERFIL DE FUNCION RENAL', 'B0017': 'PERFIL TIROIDEO', 'B0044': 'PERFIL ELECTROLITOS SERICOS',
+    'B0011': 'PERFIL DE EXAMEN GENERAL GESTANTES', 'B0010': 'PERFIL ENFERMEDAD HIPERTENSIVA EN EL EMBARAZO',
+    'B0024': 'PERFIL TOPICO - EMERGENCIA', 'B0026': 'PERFIL SHOCK TRAUMA - EMERGENCIA',
+    'B0028': 'PERFIL HEPATICO - EMERGENCIA', 'B0025': 'PERFIL COAGULACION BASICA - EMERGENCIA',
+    'B0058': 'PERFIL CARDIOLOGICO', 'B0063': 'PERFIL TORCH', 'B0040': 'PERFIL DEPURACION DE CREATININA',
+    'B0041': 'PERFIL TOLERANCIA A LA GLUCOSA', 'B0189': 'PERFIL APENDICECTOMIA', 'B0190': 'PERFIL COLECISTECTOMIA',
+    '85025': 'HEMOGRAMA COMPLETO AUTOMATIZADO', '82947': 'GLUCOSA EN SANGRE', '84520': 'NITROGENO UREICO (BUN) / UREA',
+    '82565': 'CREATININA EN SANGRE', '81000': 'EXAMEN COMPLETO DE ORINA', '86140': 'PROTEINA C REACTIVA (PCR)',
+    '84295': 'SODIO SERICO', '84132': 'POTASIO SERICO', '82435': 'CLORO SERICO',
+    '82803': 'GASOMETRIA ARTERIAL (AGA)', '82803.01': 'GASES ARTERIALES Y ELECTROLITOS (AGA)',
+    '84550': 'ACIDO URICO', '82040': 'ALBUMINA', '84155': 'PROTEINAS TOTALES',
+    '82247': 'BILIRRUBINA TOTAL Y FRACCIONADA', '84460': 'ALANINO AMINOTRANSFERASA (ALT / TGP)',
+    '84450': 'ASPARTATO AMINOTRANSFERASA (AST / TGO)', '84075': 'FOSFATASA ALCALINA',
+    '82150': 'AMILASA', '83690': 'LIPASA', '82550': 'CREATINA KINASA (CK TOTAL)',
+    '82553': 'CREATINA KINASA MB (CK-MB)', '84484': 'TROPONINA I', '83880': 'PEPTIDO NATRIURETICO (BNP)',
+    '83036': 'HEMOGLOBINA GLICOSILADA (HBA1C)', '82310': 'CALCIO TOTAL', '82330': 'CALCIO IONIZADO', '83735': 'MAGNESIO',
+    '85027': 'RECUENTO SANGUINEO COMPLETO (PLAQUETAS/LEUCOCITOS)', '85045': 'RECUENTO DE RETICULOCITOS',
+    '85651': 'VELOCIDAD DE SEDIMENTACION GLOBULAR (VSG)', '85610': 'TIEMPO DE PROTROMBINA (TP / INR)',
+    '85730': 'TIEMPO DE TROMBOPLASTINA PARCIAL (TTP)', '85384': 'FIBRINOGENO',
+    '85379': 'DIMERO D CUANTITATIVO', '86900': 'GRUPO SANGUINEO ABO Y FACTOR RH',
+    '84443': 'HORMONA ESTIMULANTE TIROIDEA (TSH)', '84439': 'TIROXINA LIBRE (T4 LIBRE)',
+    '84153': 'ANTIGENO PROSTATICO ESPECIFICO (PSA)', '87087.01': 'UROCULTIVO Y ANTIBIOGRAMA CON MIC',
+    '87040.01': 'HEMOCULTIVO CON MIC', '87205': 'FROTIS DE ESPUTO (BACILOSCOPIA BK)',
+    '87177': 'EXAMEN PARASITOLOGICO SERIADO DE HECES'
+  };
+
+  const CATALOGO_IMAGENOLOGIA_FALLBACK = {
+    '71010': 'RX DE TORAX; VISTA UNICA, INCIDENCIA POSTERO-ANTERIOR',
+    '71020': 'TORAX, DOS VISTAS, INCIDENCIA FRONTAL Y LATERAL',
+    '74000': 'EXAMEN RADIOLOGICO, ABDOMEN; INCIDENCIA ANTEROPOSTERIOR',
+    '74002': 'ABDOMEN SIMPLE, INCIDENCIA DE PIE',
+    '70250': 'CRANEO, FRONTAL, LATERAL MENOS DE CUATRO VISTAS',
+    '72170': 'RX SIMPLE DE PELVIS',
+    '73560': 'RX SIMPLE DE RODILLA',
+    '73600': 'RX SIMPLE DE TOBILLO',
+    '73120': 'RX SIMPLE DE MANO',
+    '70450': 'TOMOGRAFIA AXIAL COMPUTARIZADA, CABEZA O CEREBRO; SIN MATERIAL DE CONTRASTE',
+    '70460': 'TOMOGRAFIA AXIAL COMPUTARIZADA, CABEZA O CEREBRO; CON MATERIALES DE CONTRASTE',
+    '71250': 'TOMOGRAFIA COMPUTARIZADA DE TORAX; SIN MATERIAL DE CONTRASTE',
+    '71260': 'TOMOGRAFIA AXIAL COMPUTARIZADA, TORAX; CON MATERIALES DE CONTRASTE',
+    '71275': 'ANGIOGRAFIA TOMOGRAFICA COMPUTARIZADA, TORAX (NO CORONARIA), CON CONTRASTE (ANGIO-TAC TORAX)',
+    '74150': 'TOMOGRAFIA AXIAL COMPUTARIZADA, ABDOMEN; SIN MATERIAL DE CONTRASTE',
+    '74176': 'TOMOGRAFIA COMPUTARIZADA DE ABDOMEN Y PELVIS, SIN MATERIAL DE CONTRASTE',
+    '74177': 'TOMOGRAFIA COMPUTARIZADA DE ABDOMEN Y PELVIS, CON MATERIAL(ES) DE CONTRASTE',
+    '76700': 'ECOGRAFIA ABDOMINAL COMPLETA, TIEMPO REAL CON DOCUMENTACION DE IMAGEN',
+    '76770.01': 'ECOGRAFIA RENAL',
+    '76814': 'ECOGRAFIA OBSTETRICA PELVICA O TRANSVAGINAL',
+    '76856': 'ECOGRAFIA PELVICA (NO OBSTETRICA)',
+    '76999.01': 'ECOGRAFIA DE PARTES BLANDAS DE REGION NO ESPECIFICADA'
+  };
+
+  // Pesos clínicos prioritarios (95-100) para que los exámenes habituales de emergencia nunca pierdan contra rarezas de peso 50
+  const PESOS_PRIORITARIOS = {
+    '85025': 100, '82947': 99, '82565': 99, '84520': 98, '81000': 99, '86140': 100, 'B0070': 98, 'B0024': 98,
+    '82803': 97, '82803.01': 98, '84295': 96, '84132': 96, '82435': 95, 'B0044': 98,
+    '84450': 97, '84460': 97, '82247': 97, '84075': 95, '82150': 96, '83690': 96,
+    '85610': 97, '85730': 96, '85379': 96, '86900': 96, '83036': 96, '84484': 96,
+    '87087.01': 97, '87040.01': 96, '85031': 96, '85023': 95, '85018.01': 94,
+    '71010': 100, '71020': 99, '74000': 99, '74002': 97, '76700': 100, '76770.01': 99,
+    '70450': 100, '70460': 97, '71250': 99, '71260': 97, '71275': 99, '74150': 98,
+    '74176': 98, '74177': 97, '74174': 96, '76814': 98, '76856': 98, '76999.01': 97,
+    '70250': 97, '72170': 97, '73560': 96, '73600': 96, '73120': 96
+  };
+
+  // Alias con raíces morfológicas (ej: TOMOGRAF cubre TOMOGRAFIA y TOMOGRAFICA -> Angio-TAC 71275)
+  const ALIAS_CLINICOS = IS_IMG
+    ? {
+        'RX': ['RADIOLOG', 'RADIOGRAF', 'RAYOS X', 'RX'],
+        'RAD': ['RADIOLOG', 'RADIOGRAF'],
+        'ECO': ['ECOGRAF'],
+        'USG': ['ECOGRAF', 'ULTRASON'],
+        'TAC': ['TOMOGRAF', 'ANGIO TAC'],
+        'TC': ['TOMOGRAF', 'ANGIO TAC'],
+        'TEM': ['TOMOGRAF', 'ANGIO TAC'],
+        'ANGIO': ['ANGIOGRAF', 'ANGIO'],
+        'ANGIOTAC': ['ANGIOGRAFIA TOMOGRAF', 'ANGIOGRAFIA POR TOMOGRAF', 'ANGIO TAC'],
+        'ANGIOTEM': ['ANGIOGRAFIA TOMOGRAF', 'ANGIOGRAFIA POR TOMOGRAF', 'ANGIO TAC'],
+        'TEP': ['ANGIOGRAFIA TOMOGRAFICA COMPUTARIZADA, TORAX', 'PULMONAR', 'TEP'],
+        'RM': ['RESONANCIA'],
+        'RMN': ['RESONANCIA'],
+        'TX': ['TORAX', 'TORAC'],
+        'TORAX': ['TORAX', 'TORAC', 'PULMONAR'],
+        'ABD': ['ABDOMEN', 'ABDOMINAL'],
+        'OBST': ['OBSTETRIC'],
+        'PELV': ['PELVIS', 'PELVIC'],
+        'CEREBRAL': ['CEREBRO', 'CABEZA'],
+        'CRANEAL': ['CRANEO', 'CABEZA'],
+        'PB': ['PARTES BLANDAS'],
+        'SC': ['SIN MATERIAL DE CONTRASTE', 'SIN CONTRASTE'],
+        'CC': ['CON MATERIAL DE CONTRASTE', 'CON MATERIALES DE CONTRASTE', 'CON CONTRASTE']
+      }
+    : {
+        'HEMO': ['HEMOGRAMA'],
+        'HGMA': ['HEMOGRAMA'],
+        'HM': ['HEMOGRAMA'],
+        'HB': ['HEMOGLOBINA'],
+        'HBA1C': ['GLICOSILADA', 'GLUCOSILADA'],
+        'GLU': ['GLUCOSA'],
+        'CREA': ['CREATININA'],
+        'UREA': ['UREICO', 'UREA'],
+        'BUN': ['UREICO'],
+        'PCR': ['PROTEINA C REACTIVA'],
+        'VSG': ['SEDIMENTACION'],
+        'AGA': ['GASES ARTERIALES', 'GASOMETRIA'],
+        'TGO': ['ASPARTATO', 'TGO'],
+        'AST': ['ASPARTATO', 'AST'],
+        'TGP': ['ALANINO', 'TGP'],
+        'ALT': ['ALANINO', 'ALT'],
+        'FA': ['FOSFATASA ALCALINA'],
+        'BT': ['BILIRRUBINA'],
+        'TP': ['PROTROMBINA'],
+        'INR': ['PROTROMBINA'],
+        'TTP': ['TROMBOPLASTINA'],
+        'ORINA': ['EXAMEN COMPLETO DE ORINA', 'ANALISIS DE ORINA'],
+        'ECO': ['EXAMEN COMPLETO DE ORINA'],
+        'EGO': ['EXAMEN COMPLETO DE ORINA', 'ANALISIS DE ORINA'],
+        'NA': ['SODIO'],
+        'K': ['POTASIO'],
+        'CL': ['CLORO'],
+        'ELP': ['ELECTROLITOS'],
+        'BK': ['BACILOSCOPIA', 'ESPUTO'],
+        'GS': ['GRUPO SANGUINEO']
+      };
+
+  // Coincidencias exactas prioritarias (ej: "pcr" siempre saca 86140 en #1 antes que PCR molecular CMV/COVID)
+  const ALIAS_EXACTO_CODIGO = IS_IMG
+    ? {
+        'RX TORAX': '71010', 'TAC CEREBRO': '70450', 'TAC TORAX': '71250',
+        'ANGIO TAC TORAX': '71275', 'ANGIOTAC TORAX': '71275', 'ECO ABDOMINAL': '76700', 'ECO RENAL': '76770.01'
+      }
+    : {
+        'PCR': '86140', 'HEMO': '85025', 'HEMOGRAMA': '85025', 'HGMA': '85025',
+        'ORINA': '81000', 'EGO': '81000', 'GLUCOSA': '82947', 'CREATININA': '82565',
+        'UREA': '84520', 'AGA': '82803.01', 'NEONATO': 'B0070', 'PERFIL NEONATO': 'B0070'
+      };
+
+  const CATALOGO_AREA = { ...(IS_IMG ? CATALOGO_IMAGENOLOGIA_FALLBACK : CATALOGO_PATOLOGIA_FALLBACK) };
+  const CATALOGO_META = {};
+  let SEARCH_INDEX = [];
+
+  function getDiccionarioCustom() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS.DICCIONARIO) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getNombreCatalogo(codigo) {
+    if (!codigo) return '';
+    const custom = getDiccionarioCustom();
+    return custom[codigo] || CATALOGO_AREA[codigo] || '';
+  }
+
+  function guardarEnDiccionario(codigo, nombre) {
+    if (!codigo) return;
+    const dic = getDiccionarioCustom();
+    const limpio = String(nombre || '').trim().toUpperCase();
+    if (!limpio) {
+      delete dic[codigo];
+    } else {
+      dic[codigo] = limpio;
+    }
+    localStorage.setItem(LS.DICCIONARIO, JSON.stringify(dic));
+    rebuildSearchIndex();
+  }
+
+  function getUsageFreqMap() {
+    try {
+      const p = JSON.parse(localStorage.getItem(LS.USAGE_FREQ) || '{}');
+      return p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+    } catch { return {}; }
+  }
+
+  function registrarUsoCodigo(codigo) {
+    const cod = String(codigo || '').trim().toUpperCase();
+    if (!cod || cod.length < 3) return;
+    try {
+      const map = getUsageFreqMap();
+      map[cod] = Math.min(200, (Number(map[cod]) || 0) + 1);
+      localStorage.setItem(LS.USAGE_FREQ, JSON.stringify(map));
+    } catch {}
+  }
+
+  function rebuildSearchIndex() {
+    const custom = getDiccionarioCustom();
+    const merged = { ...CATALOGO_AREA, ...custom };
+    SEARCH_INDEX = Object.entries(merged).map(([codigo, nombre]) => {
+      const meta = CATALOGO_META[codigo] || {};
+      const upperNom = String(nombre || '').toUpperCase();
+      const esPerfil = !IS_IMG && (meta.tipo === 'PERFIL' || codigo.startsWith('B') || codigo.startsWith('800') || upperNom.includes('PERFIL') || upperNom.includes('BATERIA'));
+      const basePeso = Math.max(PESOS_PRIORITARIOS[codigo] || 0, Number(meta.peso) || 50);
+      const normNombre = normText(nombre);
+      const normCorto = meta.corto ? normText(meta.corto) : '';
+      const aliasBlob = Array.isArray(meta.alias) && meta.alias.length ? normText(meta.alias.join(' ')) : '';
+      const firstWord = normNombre.split(/[\s,;(/-]+/)[0] || '';
+      const modalidad = IS_IMG ? (meta.modalidad || obtenerModalidadImagen(codigo, nombre).label) : '';
+      const parts = [modalidad, normCorto, normNombre, aliasBlob].filter(Boolean);
+      return {
+        codigo,
+        normCodigo: normText(codigo),
+        nombre: String(nombre || ''),
+        corto: meta.corto || '',
+        normNombre,
+        searchBlob: parts.join(' '),
+        firstWord,
+        esPerfil,
+        peso: basePeso
+      };
+    });
+  }
+
+  function obtenerModalidadImagen(codigo, nombre) {
+    const cod = String(codigo || '').trim().toUpperCase();
+    const metaMod = CATALOGO_META[cod] && CATALOGO_META[cod].modalidad;
+    if (metaMod) {
+      return { label: metaMod, cls: `al-mod-${metaMod.toLowerCase()}` };
+    }
+    const t = normText(nombre);
+    if (t.includes('DOPPLER')) return { label: 'DOP', cls: 'al-mod-dop' };
+    if (t.includes('MAMOGRAF')) return { label: 'MAMO', cls: 'al-mod-mamo' };
+    if (t.includes('DENSITOMETR')) return { label: 'DENS', cls: 'al-mod-dens' };
+    if (t.includes('ECOGRAF') || t.includes('ULTRASON')) return { label: 'ECO', cls: 'al-mod-eco' };
+    if (t.includes('RESONANCIA') || /\bRMN?\b/.test(t)) return { label: 'RMN', cls: 'al-mod-rmn' };
+    if (t.includes('TOMOGRAF') || /\bANGIO\s*TAC\b/.test(t) || /\b(TAC|TEM|TEP)\b/.test(t)) return { label: 'TAC', cls: 'al-mod-tac' };
+    if (t.includes('ANGIOGRAF') || t.includes('ARTERIOGRAF') || t.includes('AORTOGRAF') || t.includes('VENOGRAF') || t.includes('FLEBOGRAF')) return { label: 'ANG', cls: 'al-mod-ang' };
+    if (t.includes('GAMMAGRAF') || t.includes('CENTELLO') || t.includes('SPECT') || cod.startsWith('78')) return { label: 'MN', cls: 'al-mod-mn' };
+    if (t.includes('RADIOTERAP') || t.includes('TELETERAP') || t.includes('BRAQUITERAP') || t.includes('DOSIMETR') || cod.startsWith('77')) return { label: 'RT', cls: 'al-mod-rt' };
+    if (t.includes('BIOPSIA') || t.includes('INSERCION') || t.includes('REMPLAZO') || t.includes('RETIRO') || t.includes('DRENAJE') || t.includes('CATETER') || t.includes('FLUOROSCOP') || t.includes('PERCUTAN')) return { label: 'PROC', cls: 'al-mod-proc' };
+    if (t.includes('RADIOLOG') || t.includes('RADIOGRAF') || t.includes('RAYOS X') || /\bRX\b/.test(t) || t.includes('INCIDENCIA') || t.includes('VISTAS') || /^7[0-4]/.test(cod)) return { label: 'RX', cls: 'al-mod-rx' };
+    if (cod.startsWith('76')) return { label: 'ECO', cls: 'al-mod-eco' };
+    if (cod.startsWith('75')) return { label: 'ANG', cls: 'al-mod-ang' };
+    return { label: 'PROC', cls: 'al-mod-proc' };
+  }
+
+  const MUESTRA_ORDER = ['SANG', 'ORI', 'HEC', 'ESP', 'LCR', 'LIQ', 'SEC', 'GEN', 'PERF'];
+  const MUESTRA_META = {
+    SANG: { cls: 'al-mue-sang', title: 'Sangre / Suero / Plasma' },
+    ORI:  { cls: 'al-mue-ori',  title: 'Orina' },
+    HEC:  { cls: 'al-mue-hec',  title: 'Heces / Coprológico' },
+    ESP:  { cls: 'al-mue-esp',  title: 'Esputo / BK' },
+    LCR:  { cls: 'al-mue-lcr',  title: 'Líquido Cefalorraquídeo (LCR)' },
+    LIQ:  { cls: 'al-mue-liq',  title: 'Líquido Corporal (Pleural/Ascítico/etc.)' },
+    SEC:  { cls: 'al-mue-sec',  title: 'Secreción / Hisopado' },
+    GEN:  { cls: 'al-mue-gen',  title: 'Genética / Biología Molecular' },
+    PERF: { cls: 'al-mue-perf', title: 'Perfil / Batería (múltiples pruebas)' }
+  };
+
+  function getMuestrasCustom() {
+    try {
+      const p = JSON.parse(localStorage.getItem(LS.MUESTRA_CUSTOM) || '{}');
+      return p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+    } catch { return {}; }
+  }
+
+  function obtenerMuestraLab(codigo, nombre, esPerfil) {
+    const cod = String(codigo || '').trim().toUpperCase();
+    const custom = getMuestrasCustom()[cod];
+    if (custom && MUESTRA_META[custom]) return { label: custom, ...MUESTRA_META[custom] };
+
+    const metaMuestra = CATALOGO_META[cod] && CATALOGO_META[cod].muestra;
+    if (metaMuestra && MUESTRA_META[metaMuestra]) return { label: metaMuestra, ...MUESTRA_META[metaMuestra] };
+
+    if (esPerfil) return { label: 'PERF', ...MUESTRA_META.PERF };
+    const t = normText(nombre);
+    if (/\b(LCR|CEFALORRAQ\w*)\b/.test(t)) return { label: 'LCR', ...MUESTRA_META.LCR };
+    if (/\b(ORINA|URINARI\w*|UROCULT\w*|MICCION)\b/.test(t)) return { label: 'ORI', ...MUESTRA_META.ORI };
+    if (/\b(HECES|FECAL\w*|COPRO\w*|PARASITOL\w*|THEVENON|ROTAVIRUS|SANGRE OCULTA)\b/.test(t)) return { label: 'HEC', ...MUESTRA_META.HEC };
+    if (/\b(ESPUTO|BACILOSC\w*|BK)\b/.test(t)) return { label: 'ESP', ...MUESTRA_META.ESP };
+    if (/\b(LIQUIDO|PLEURAL|ASCIT\w*|SINOVIAL|PERITON\w*|AMNIOTIC\w*)\b/.test(t)) return { label: 'LIQ', ...MUESTRA_META.LIQ };
+    if (/\b(SECRECION\w*|HISOPADO|FARINGE\w*|VAGINAL|URETRAL|EXUDADO|HERIDA)\b/.test(t)) return { label: 'SEC', ...MUESTRA_META.SEC };
+    if (/\b(ANALISIS GENETICO|GENETICA|MUTACION\w*|ADN|DNA|CARIOTIPO|SECUENCIA GENETICA)\b/.test(t)) return { label: 'GEN', ...MUESTRA_META.GEN };
+    return { label: 'SANG', ...MUESTRA_META.SANG };
+  }
+
+  function rotarMuestraCodigo(codigo) {
+    if (!codigo || IS_IMG) return;
+    const datos = obtenerDatosAnalisis(codigo);
+    const actual = obtenerMuestraLab(codigo, datos.texto, datos.esPerfil).label;
+    const next = MUESTRA_ORDER[(MUESTRA_ORDER.indexOf(actual) + 1) % MUESTRA_ORDER.length];
+    const map = getMuestrasCustom();
+    map[codigo] = next;
+    localStorage.setItem(LS.MUESTRA_CUSTOM, JSON.stringify(map));
+    playSound('pop');
+    renderLista();
+    notificarEstadoTemporal(`Muestra [${codigo}] -> ${next} (${MUESTRA_META[next].title})`);
+  }
+
+  function renderBadgeTipo(codigo, nombre, esPerfil, rowIdx = -1) {
+    if (IS_IMG) {
+      const mod = obtenerModalidadImagen(codigo, nombre);
+      return `<span class="al-badge-mod ${mod.cls}">${mod.label}</span>`;
+    }
+    const mue = obtenerMuestraLab(codigo, nombre, esPerfil);
+    const dataAttr = rowIdx >= 0 ? ` data-cod="${escapeHtml(codigo)}"` : '';
+    const tip = rowIdx >= 0 ? `${mue.title} (Clic derecho para cambiar)` : mue.title;
+    return `<span class="al-badge-mod ${mue.cls}"${dataAttr} title="${escapeHtml(tip)}">${mue.label}</span>`;
+  }
+
+  function obtenerDatosAnalisis(codigo) {
+    if (!codigo || codigo.length < 3) return { emoji: '⚠️', texto: 'Código vacío o inválido', esPerfil: false, conocido: false };
+    const nombre = getNombreCatalogo(codigo);
+    const meta = CATALOGO_META[codigo] || {};
+    const esPerfil = !IS_IMG && (meta.tipo === 'PERFIL' || codigo.startsWith('B') || codigo.startsWith('800') || nombre.includes('PERFIL') || nombre.includes('BATERIA'));
+    if (!nombre) return { emoji: '❓', texto: 'Código CPS no registrado en catálogo local', esPerfil, conocido: false };
+    return { emoji: AREA_META.emojiBase, texto: nombre, esPerfil, conocido: true };
+  }
+
+  function formatearValorCelda(codigo) {
+    if (!codigo) return '';
+    if (getViewMode() === 'name') {
+      const nombre = getNombreCatalogo(codigo);
+      return nombre || codigo;
+    }
+    return codigo;
+  }
+
+  function buscarEnCatalogo(rawQuery, limit = 12) {
+    const q = normText(rawQuery);
+    if (!q) return [];
+
+    // Detectar intención explícita de contraste en Imagenología (con contraste vs sin contraste)
+    const wantsWithContrast = IS_IMG && (/\bCON\s+(?:MATERIAL(?:ES)?\s+DE\s+)?CONTRASTE\b|\bC\/C\b|\bCC\b/.test(q));
+    const wantsWithoutContrast = IS_IMG && (/\bSIN\s+(?:MATERIAL(?:ES)?\s+DE\s+)?CONTRASTE\b|\bS\/C\b|\bSC\b/.test(q));
+    const STOP_TOKENS = new Set(['DE', 'DEL', 'LA', 'EL', 'EN', 'CON', 'SIN', 'POR', 'PARA', 'LOS', 'LAS']);
+
+    const tokens = q.split(/\s+/).filter(t => {
+      if (STOP_TOKENS.has(t)) return false;
+      return t.length >= 2 || Boolean(ALIAS_CLINICOS[t]);
+    });
+    const usageFreq = getUsageFreqMap();
+    const results = [];
+
+    for (const item of SEARCH_INDEX) {
+      let score = 0;
+
+      if (ALIAS_EXACTO_CODIGO[q] === item.codigo) {
+        score += 950;
+      }
+
+      if (item.normCodigo === q) {
+        score += 1400;
+      } else if (item.normCodigo.startsWith(q)) {
+        score += 720;
+      } else if (q.length >= 3 && item.normCodigo.includes(q)) {
+        score += 340;
+      }
+
+      if (item.normNombre === q) {
+        score += 1100;
+      } else if (item.normNombre.startsWith(q)) {
+        score += 480;
+      } else if (item.firstWord.startsWith(q) && q.length >= 3) {
+        score += 390;
+      } else if (item.normNombre.includes(q)) {
+        score += 220;
+      }
+
+      if (tokens.length > 0) {
+        let matched = 0;
+        let boundaryBonus = 0;
+        for (const tok of tokens) {
+          const candidates = [...(ALIAS_CLINICOS[tok] || []), tok];
+          let tokHit = false;
+          for (const cand of candidates) {
+            if (item.normCodigo === cand || item.normCodigo.startsWith(cand)) {
+              tokHit = true;
+              boundaryBonus += 50;
+              break;
+            }
+            const pos = item.searchBlob.indexOf(cand);
+            if (pos !== -1) {
+              tokHit = true;
+              if (pos === 0) boundaryBonus += 55;
+              else if (/[\s,;(/-]/.test(item.searchBlob[pos - 1])) boundaryBonus += 32;
+              break;
+            }
+          }
+          if (tokHit) matched++;
+        }
+
+        if (matched === tokens.length) {
+          score += 240 + boundaryBonus;
+        } else if (tokens.length > 1 && matched >= Math.ceil(tokens.length * 0.7)) {
+          score += 55 * matched;
+        } else if (!item.normCodigo.includes(q) && !item.normNombre.includes(q)) {
+          score = 0;
+        }
+      }
+
+      if (score > 0) {
+        // Priorizar coincidencia exacta de modalidad de contraste cuando el médico la especifica
+        if (wantsWithContrast || wantsWithoutContrast) {
+          const hasSin = /\bSIN\s+(?:MATERIAL(?:ES)?\s+DE\s+)?CONTRASTE\b/.test(item.normNombre);
+          const hasCon = /\bCON\s+(?:MATERIAL(?:ES)?(?:\(ES\))?\s+DE\s+)?CONTRASTE\b|\bSEGUID[OA]\s+(?:DE|POR)\s+MATERIAL/.test(item.normNombre);
+          if (wantsWithContrast && !wantsWithoutContrast) {
+            if (hasCon && !hasSin) score += 320;
+            else if (hasCon && hasSin) score += 120;
+            else if (hasSin && !hasCon) score -= 260;
+          } else if (wantsWithoutContrast && !wantsWithContrast) {
+            if (hasSin && !hasCon) score += 320;
+            else if (hasCon && !hasSin) score -= 260;
+          }
+        }
+
+        // Prioridad fuerte al peso clínico + aprendizaje por frecuencia de uso local del médico
+        const freqHits = Number(usageFreq[item.codigo]) || 0;
+        const freqBonus = freqHits > 0 ? Math.min(35, Math.round(Math.log2(freqHits + 1) * 8)) : 0;
+        score += item.peso * 2.4 + freqBonus;
+        score -= Math.min(28, item.normNombre.length * 0.08);
+        results.push({ ...item, score });
+      }
+    }
+
+    results.sort((a, b) => b.score - a.score || a.normNombre.length - b.normNombre.length);
+    return results.slice(0, limit);
+  }
+
+  function resolverEntradaLab(rawInput, currentCodigo = '') {
+    const str = String(rawInput || '').trim().toUpperCase();
+    if (!str) return '';
+
+    const bracketMatch = str.match(/\[([A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?)\]\s*$/i);
+    if (bracketMatch) return bracketMatch[1].toUpperCase();
+
+    const directCod = str.match(/^([A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?)$/i);
+    if (directCod) return directCod[1].toUpperCase();
+
+    const embeddedCod = str.match(/\b([A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?)\b/i);
+    if (embeddedCod && getNombreCatalogo(embeddedCod[1].toUpperCase())) {
+      return embeddedCod[1].toUpperCase();
+    }
+
+    const hits = buscarEnCatalogo(str, 1);
+    if (hits.length > 0 && hits[0].score >= 250) {
+      return hits[0].codigo;
+    }
+
+    if (embeddedCod && embeddedCod[1].length >= 4) {
+      return embeddedCod[1].toUpperCase();
+    }
+    return currentCodigo || str;
+  }
+
+  // ==========================================
+  // 4. PAQUETES, HISTORIAL (UNDO/REDO) Y SELECCIÓN
+  // ==========================================
+  const PAQUETES_DEFECTO_POR_AREA = {
+    patologia: {
+      'EMERGENCIA / SEPSIS': [
+        { codigo: '85025' }, { codigo: '82947' }, { codigo: '84520' }, { codigo: '82565' },
+        { codigo: '86140' }, { codigo: '84132' }, { codigo: '84295' }, { codigo: '81000' }
+      ],
+      'PERFIL HEPÁTICO': [{ codigo: 'B0042' }, { codigo: '85610' }],
+      'PREQUIRÚRGICO': [{ codigo: 'B0001' }, { codigo: '81000' }],
+      'METABÓLICO / DM': [{ codigo: '82947' }, { codigo: '83036' }, { codigo: 'B0008' }, { codigo: '82565' }],
+      'CONTROL GESTANTE': [{ codigo: 'B0011' }, { codigo: '81000' }]
+    },
+    imagenologia: {
+      'TÓRAX / RESP.': [{ codigo: '71010' }, { codigo: '71020' }],
+      'ABDOMEN / ECO': [{ codigo: '74000' }, { codigo: '76700' }, { codigo: '76770.01' }],
+      'TRAUMA / ÓSEO': [{ codigo: '70250' }, { codigo: '72170' }, { codigo: '73560' }, { codigo: '73600' }],
+      'NEURO / TAC': [{ codigo: '70450' }, { codigo: '71250' }, { codigo: '74150' }],
+      'GINECO / OBST.': [{ codigo: '76814' }, { codigo: '76856' }]
+    }
+  };
+
+  const PAQUETES_DEFECTO = PAQUETES_DEFECTO_POR_AREA[AREA] || PAQUETES_DEFECTO_POR_AREA.patologia;
+
+  function normalizarItem(x) {
+    return {
+      codigo: String((x && x.codigo) || '').trim().toUpperCase(),
+      indicacion: String((x && x.indicacion) || '').trim(),
+      omitido: Boolean(x && x.omitido)
+    };
+  }
+
+  function getDeletedDefaults() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(LS.DELETED_DEFAULTS) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function getCustomPacksMap() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getTodosLosPaquetes() {
+    const custom = getCustomPacksMap();
+    const deleted = getDeletedDefaults();
+    let combinados = {};
+    Object.keys(PAQUETES_DEFECTO).forEach(k => {
+      if (!deleted.includes(k)) combinados[k] = PAQUETES_DEFECTO[k].map(normalizarItem);
+    });
+    Object.keys(custom).forEach(k => {
+      if (Array.isArray(custom[k])) combinados[k] = custom[k].map(normalizarItem);
+    });
+    if (!combinados['⚡ TEMP'] || !combinados['⚡ TEMP'].length) {
+      combinados['⚡ TEMP'] = [EMPTY_ROW()];
+    }
+    return combinados;
+  }
+
+  function clonarItems(nombre) {
+    const packs = getTodosLosPaquetes();
+    const list = (packs[nombre] || packs['⚡ TEMP']).map(normalizarItem);
+    return list.length ? list : [EMPTY_ROW()];
+  }
+
+  function getPaqueteActual() {
+    const packs = getTodosLosPaquetes();
+    const g = sessionStorage.getItem(STORAGE.paquete);
+    if (g && packs[g]) return g;
+    const last = localStorage.getItem(LS.LAST_PACK);
+    if (last && packs[last]) return last;
+    const firstDefault = Object.keys(PAQUETES_DEFECTO).find(k => packs[k]);
+    return firstDefault || '⚡ TEMP';
+  }
+  function setPaqueteActual(nombre) {
+    sessionStorage.setItem(STORAGE.paquete, nombre);
+    localStorage.setItem(LS.LAST_PACK, nombre);
+  }
+
+  function getItems() {
+    try {
+      const raw = sessionStorage.getItem(STORAGE.items);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) return arr.map(normalizarItem);
+      }
+    } catch {}
+    const base = clonarItems(getPaqueteActual());
+    setItems(base);
+    return base;
+  }
+  function setItems(items) {
+    const clean = (items && items.length ? items : [EMPTY_ROW()]).map(normalizarItem);
+    sessionStorage.setItem(STORAGE.items, JSON.stringify(clean));
+  }
+
+  function getOpenNotes() {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(STORAGE.notes) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+  function setOpenNotes(arr) {
+    sessionStorage.setItem(STORAGE.notes, JSON.stringify(Array.from(new Set(arr))));
+  }
+
+  // Historial Undo / Redo (hasta 30 pasos por pestaña)
+  function getHistoryStack() {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(STORAGE.hist_stack) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+  function getHistoryPtr() {
+    const n = parseInt(sessionStorage.getItem(STORAGE.hist_ptr) || '-1', 10);
+    return Number.isFinite(n) ? n : -1;
+  }
+  function pushHistory(items, packName, label = '') {
+    try {
+      let stack = getHistoryStack();
+      let ptr = getHistoryPtr();
+      if (ptr >= 0 && ptr < stack.length - 1) {
+        stack = stack.slice(0, ptr + 1);
+      }
+      const snap = { pack: packName, items: items.map(normalizarItem), label };
+      const prev = stack[stack.length - 1];
+      if (prev && prev.pack === snap.pack && JSON.stringify(prev.items) === JSON.stringify(snap.items)) return;
+      stack.push(snap);
+      if (stack.length > 30) stack = stack.slice(stack.length - 30);
+      sessionStorage.setItem(STORAGE.hist_stack, JSON.stringify(stack));
+      sessionStorage.setItem(STORAGE.hist_ptr, String(stack.length - 1));
+    } catch {}
+  }
+
+  function persistPackOnly(itemsArray, packName) {
+    const custom = getCustomPacksMap();
+    custom[packName] = itemsArray.map(normalizarItem);
+    localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+  }
+
+  function autoGuardar(itemsArray, paqueteDestino = null, histLabel = 'Edición') {
+    const clean = (itemsArray && itemsArray.length ? itemsArray : [EMPTY_ROW()]).map(normalizarItem);
+    const nom = paqueteDestino || getPaqueteActual();
+    persistPackOnly(clean, nom);
+    if (!paqueteDestino || paqueteDestino === getPaqueteActual()) {
+      setItems(clean);
+    }
+    pushHistory(clean, nom, histLabel);
+  }
+
+  function undo() {
+    if (bloqueadoPorInyeccion()) return;
+    const stack = getHistoryStack();
+    const ptr = getHistoryPtr();
+    if (ptr <= 0 || !stack[ptr - 1]) {
+      notificarEstadoTemporal('↩️ Sin más cambios para deshacer');
+      return;
+    }
+    const target = stack[ptr - 1];
+    sessionStorage.setItem(STORAGE.hist_ptr, String(ptr - 1));
+    setPaqueteActual(target.pack);
+    setItems(target.items);
+    persistPackOnly(target.items, target.pack);
+    clearSelection();
+    playSound('pop');
+    renderTabs();
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal('↩️ Deshacer aplicado');
+  }
+
+  function redo() {
+    if (bloqueadoPorInyeccion()) return;
+    const stack = getHistoryStack();
+    const ptr = getHistoryPtr();
+    if (ptr < 0 || ptr >= stack.length - 1 || !stack[ptr + 1]) {
+      notificarEstadoTemporal('↪️ Sin más cambios para rehacer');
+      return;
+    }
+    const target = stack[ptr + 1];
+    sessionStorage.setItem(STORAGE.hist_ptr, String(ptr + 1));
+    setPaqueteActual(target.pack);
+    setItems(target.items);
+    persistPackOnly(target.items, target.pack);
+    clearSelection();
+    playSound('pop');
+    renderTabs();
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal('↪️ Rehacer aplicado');
+  }
+
+  function clearSelection() {
+    selectedRowIndices = new Set();
+    selectionAnchorIdx = -1;
+  }
+
+  function clampSelection(len) {
+    const next = new Set();
+    selectedRowIndices.forEach(i => { if (i >= 0 && i < len) next.add(i); });
+    selectedRowIndices = next;
+    if (selectionAnchorIdx >= len) selectionAnchorIdx = len - 1;
+  }
+
+  // Detección de códigos CPS ya grabados en la tabla SGSS (cola diferencial anti-duplicados)
+  function obtenerCodigosGrabadosSGSS() {
+    const grabados = new Set();
+    if (ignorarGrillaSGSS) return grabados;
+    const rows = queryAllUnique(SELECTORS.grillaSolicitados);
+    for (const tr of rows) {
+      const tds = tr.querySelectorAll('td');
+      if (!tds || tds.length < 2) continue;
+      for (let k = 0; k < Math.min(3, tds.length); k++) {
+        const txt = (tds[k].innerText || tds[k].textContent || '').trim().toUpperCase();
+        if (/^[A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?$/.test(txt)) {
+          grabados.add(txt);
+        }
+      }
+    }
+    document.querySelectorAll('span[id*="CPSCOD_"], input[id*="CPSCOD_"], input[name*="CPSCOD_"], input[name*="SOLEXDCPSCOD_"], input[id*="SOLEXDCPSCOD_"]').forEach(el => {
+      const v = (el.value || el.textContent || '').trim().toUpperCase();
+      if (/^[A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?$/.test(v)) grabados.add(v);
+    });
+    return grabados;
+  }
+
+  function contarActivos(itemsArray = null) {
+    const arr = itemsArray || getItems();
+    return arr.filter(x => !x.omitido && x.codigo.trim().length >= 3).length;
+  }
+
+  function textoResumenEstado() {
+    if (selectedRowIndices.size > 0) {
+      return `☑ ${selectedRowIndices.size} sel. · Ctrl+C copiar · Supr borrar`;
+    }
+    const items = getItems();
+    const activos = contarActivos(items);
+    const grabados = obtenerCodigosGrabadosSGSS();
+    const yaEnSGSS = items.filter(x => !x.omitido && x.codigo && grabados.has(x.codigo)).length;
+    if (yaEnSGSS > 0) {
+      return `${AREA_META.etiquetaArea} • ${activos} act. (${yaEnSGSS} ya en SGSS)`;
+    }
+    return `${AREA_META.etiquetaArea} • ${activos} activos (${SEARCH_INDEX.length} cat.)`;
+  }
+
+  function parsearTextoLaboratorio(texto) {
+    const items = [];
+    const seen = new Set();
+    const stopWords = /\b(DIETA|CFV|CSV|NPO|BALANCE|REPOSO|CONTROL|AVISAR|RETIRAR|OXIGENO|RP|INDICACIONES)\b/i;
+    const partes = String(texto || '').toUpperCase().split(/[\n,;+\/]+|\s+\b(?:Y|E)\b\s+/);
+
+    partes.forEach(p => {
+      const limpio = p.replace(/^\d+[\.\-\)]\s*/, '').trim();
+      if (!limpio || stopWords.test(limpio) || limpio.length < 2) return;
+
+      if (limpio.includes('::')) {
+        const segs = limpio.split('::').map(x => x.trim());
+        const cod = segs[0];
+        if (cod && cod.length >= 3 && !seen.has(cod)) {
+          if (segs[1] && segs[1].length > 2) guardarEnDiccionario(cod, segs[1]);
+          seen.add(cod);
+          items.push({ codigo: cod, indicacion: segs[2] || '', omitido: false });
+          return;
+        }
+      }
+
+      const codResuelto = resolverEntradaLab(limpio, '');
+      if (codResuelto && codResuelto.length >= 3 && !seen.has(codResuelto)) {
+        seen.add(codResuelto);
+        items.push({ codigo: codResuelto, indicacion: '', omitido: false });
+      }
+    });
+    return items;
+  }
+
+  // ==============================================================
+  // 5. MOTOR DE INYECCIÓN ADAPTATIVO Y COLA DIFERENCIAL
+  // ==============================================================
+  function getActivo() { return sessionStorage.getItem(STORAGE.activo) === '1'; }
+  function getStepIdx() { return parseInt(sessionStorage.getItem(STORAGE.idx) || '0', 10); }
+  function getFase() { return sessionStorage.getItem(STORAGE.fase) || 'CODIGO'; }
+
+  function getStoredQueue() {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(STORAGE.queue) || 'null');
+      if (Array.isArray(arr)) return arr;
+    } catch {}
+    return null;
+  }
+
+  function buildExecutionQueue() {
+    const grabados = obtenerCodigosGrabadosSGSS();
+    const queue = [];
+    const seenInBatch = new Set();
+    getItems().forEach((it, idx) => {
+      const cod = (it.codigo || '').trim().toUpperCase();
+      if (it.omitido || cod.length < 3) return;
+      if (grabados.has(cod) || seenInBatch.has(cod)) return;
+      seenInBatch.add(cod);
+      queue.push(idx);
+    });
+    return queue;
+  }
+
+  function getExecutionQueue() {
+    if (getActivo()) {
+      const saved = getStoredQueue();
+      if (saved) return saved;
+    }
+    return buildExecutionQueue();
+  }
+
+  function bloqueadoPorInyeccion() {
+    if (getActivo()) {
+      playSound('error');
+      notificarEstadoTemporal('🔒 Inyección en curso (pulsa ESC o Detener primero)');
+      return true;
+    }
+    return false;
+  }
+
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  async function waitForCondition(fnResolver, timeoutMs = 4000) {
+    const start = performance.now();
+    while (performance.now() - start < timeoutMs) {
+      if (!getActivo()) return null;
+      const res = fnResolver();
+      if (res && !res.disabled) return res;
+      await wait(25);
+    }
+    return fnResolver();
+  }
+
+  function setValGX(el, val) {
+    if (!el) return;
+    el.focus();
+    el.value = val;
+    ['input', 'change', 'blur'].forEach(ev => el.dispatchEvent(new Event(ev, { bubbles: true })));
+  }
+
+  function hacerClicRobusto(el) {
+    if (!el) return false;
+    if (el.parentElement && el.parentElement.tagName === 'A') {
+      el.parentElement.click();
+    } else if (typeof el.onclick === 'function') {
+      el.onclick();
+    } else {
+      el.click();
+    }
+    return true;
+  }
+
+  function getDescripcionActualGX() {
+    const span = queryFirst(SELECTORS.descripcionSpan, false);
+    return span ? (span.textContent || '').trim() : '';
+  }
+
+  function detectarMensajeErrorGeneXus() {
+    const esMensajeExito = txt => /\b(SE GRAB[OÓ] CON [EÉ]XITO|GRAB[OÓ] CORRECTAMENTE|REGISTR[OÓ] CON [EÉ]XITO)\b/i.test(txt);
+    const viewers = queryAllUnique(SELECTORS.errorViewer);
+    for (const v of viewers) {
+      const style = window.getComputedStyle(v);
+      const visible = style.display !== 'none' && style.visibility !== 'hidden' && v.offsetParent !== null;
+      const txt = (v.innerText || v.textContent || '').replace(/\s+/g, ' ').trim();
+      if (visible && txt && !esMensajeExito(txt)) return txt;
+    }
+
+    const textoDoc = document.body ? (document.body.innerText || '') : '';
+    const patterns = [
+      /El C[oó]digo ingresado pertenece a otro Tipo[^\n\r]*/i,
+      /C[oó]digo no ingresado[^\n\r]*/i,
+      /C[oó]digo CPS[^\n\r]*no encontrado[^\n\r]*/i,
+      /•\s*([^\n\r]*(?:c[oó]digo|error|existe|inv[aá]lido|obligatorio)[^\n\r]*)/i
+    ];
+    for (const re of patterns) {
+      const m = textoDoc.match(re);
+      if (m) {
+        const matched = (m[1] || m[0]).trim();
+        if (matched && !esMensajeExito(matched)) return matched;
+      }
+    }
+    return null;
+  }
+
+  async function esperarRespuestaValidacion(prevDesc, maxWaitMs) {
+    await wait(120);
+    const deadline = performance.now() + Math.max(200, maxWaitMs - 120);
+    while (performance.now() < deadline) {
+      if (isPageUnloading || !getActivo()) return;
+      if (detectarMensajeErrorGeneXus()) return;
+      const curDesc = getDescripcionActualGX();
+      if (curDesc && curDesc !== prevDesc) return;
+      await wait(40);
+    }
+  }
+
+  async function faseCodigo(stepIdx) {
+    const queue = getExecutionQueue();
+    const realIdx = queue[stepIdx];
+    const item = getItems()[realIdx];
+    if (!item) return;
+
+    lastErrorIdx = -1;
+    const pct = queue.length > 0 ? Math.round(((stepIdx + 0.4) / queue.length) * 100) : 0;
+    actualizarSmartButton(`⏹️ Detener (${stepIdx + 1}/${queue.length}) · ESC`, 'proceso', pct);
+    actualizarVisual(stepIdx);
+
+    const inputCodigo = await waitForCondition(() => queryFirst(SELECTORS.codigoInput, true), 4000);
+    const btnFlecha = queryFirst(SELECTORS.btnValidarCodigo, true) || await waitForCondition(() => queryFirst(SELECTORS.btnValidarCodigo, true), 1200);
+    const esEstadoWC = Boolean(inputCodigo && /_SOLEXDCPSCOD$/i.test(inputCodigo.id || inputCodigo.name || ''));
+
+    if (!inputCodigo || (!btnFlecha && !esEstadoWC)) {
+      playSound('error');
+      showToast('No se encontró el campo de código CPS (_CPSCOD / *_SOLEXDCPSCOD) o validar (BUSDESCODIGO)', 'error');
+      detenerEmergencia(realIdx);
+      return;
+    }
+
+    const prevDesc = getDescripcionActualGX();
+    setValGX(inputCodigo, item.codigo);
+
+    const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
+    if (inputInd) {
+      setValGX(inputInd, item.indicacion || '');
+    }
+    await wait(50);
+
+    playSound('click');
+    sessionStorage.setItem(STORAGE.fase, 'CONFIRMAR');
+    if (btnFlecha) {
+      hacerClicRobusto(btnFlecha);
+      await esperarRespuestaValidacion(prevDesc, Math.max(getPauseMs() + 250, 900));
+    } else {
+      // Estado 2 WC sin lupa visible: blur ya disparó validación GX
+      await wait(Math.max(getPauseMs(), 320));
+    }
+
+    if (!isPageUnloading && getActivo() && getFase() === 'CONFIRMAR') {
+      ejecutar();
+    }
+  }
+
+  async function faseConfirmar(stepIdx) {
+    const queue = getExecutionQueue();
+    const realIdx = queue[stepIdx];
+    const item = getItems()[realIdx];
+    if (!item) return;
+
+    const msgErr = detectarMensajeErrorGeneXus();
+    if (msgErr) {
+      playSound('error');
+      showToast(`⚠️ [${item.codigo}] ${msgErr}`, 'error');
+      detenerEmergencia(realIdx);
+      return;
+    }
+
+    // Reafirmar indicación por si el postback de validación limpió el campo
+    if (item.indicacion) {
+      const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
+      if (inputInd && !inputInd.disabled) setValGX(inputInd, item.indicacion);
+    }
+
+    const btnAgregar = queryFirst(SELECTORS.btnAgregarExamen, true);
+    const btnGrabar = queryFirst(SELECTORS.btnGrabar, true);
+
+    const siguienteStep = stepIdx + 1;
+    sessionStorage.setItem(STORAGE.idx, String(siguienteStep));
+    sessionStorage.setItem(STORAGE.fase, siguienteStep >= queue.length ? 'DONE' : 'CODIGO');
+
+    const pct = queue.length > 0 ? Math.round((siguienteStep / queue.length) * 100) : 100;
+    actualizarSmartButton(`⏹️ Detener (${Math.min(siguienteStep, queue.length)}/${queue.length}) · ESC`, 'proceso', pct);
+    playSound('click');
+    registrarUsoCodigo(item.codigo);
+
+    if (btnAgregar) {
+      hacerClicRobusto(btnAgregar);
+    } else if (btnGrabar) {
+      hacerClicRobusto(btnGrabar);
+    } else {
+      playSound('error');
+      showToast('No se encontró ni [Agregar Examen] (*INGRESAR) ni [Grabar] (BTN_GRABAR)', 'error');
+      detenerEmergencia(realIdx);
+      return;
+    }
+
+    await wait(getPauseMs() + 240);
+    if (isPageUnloading || !getActivo()) return;
+
+    const postSaveErr = detectarMensajeErrorGeneXus();
+    if (postSaveErr) {
+      playSound('error');
+      showToast(`⚠️ [${item.codigo}] ${postSaveErr}`, 'error');
+      detenerEmergencia(realIdx);
+      return;
+    }
+
+    if (getFase() !== 'CONFIRMAR') {
+      ejecutar();
+    }
+  }
+
+  async function ejecutar() {
+    if (!getActivo()) return;
+    const queue = getExecutionQueue();
+    const stepIdx = getStepIdx();
+
+    if (getFase() === 'DONE' || stepIdx >= queue.length) {
+      sessionStorage.removeItem(STORAGE.activo);
+      sessionStorage.removeItem(STORAGE.queue);
+      ignorarGrillaSGSS = false;
+      lastErrorIdx = -1;
+      actualizarSmartButton(`✅ Solicitud Lista (${queue.length} ${AREA_META.sustantivo})`, 'exito', 0);
+      renderLista();
+      playSound('done');
+      showToast(`🎉 ${queue.length} ${AREA_META.sustantivo.toLowerCase()} incorporados`, 'success');
+      return;
+    }
+
+    if (getFase() === 'CONFIRMAR') await faseConfirmar(stepIdx);
+    else await faseCodigo(stepIdx);
+  }
+
+  function iniciarSecuencia() {
+    const queue = buildExecutionQueue();
+    if (queue.length === 0) {
+      const activos = contarActivos();
+      if (activos > 0) {
+        playSound('pop');
+        showToast(`Todos los ${AREA_META.sustantivo.toLowerCase()} activos ya están grabados en SGSS (usa ↺ para forzar)`, 'info');
+      } else {
+        playSound('error');
+        showToast(`No hay ${AREA_META.sustantivo.toLowerCase()} activos`, 'error');
+      }
+      return;
+    }
+    lastErrorIdx = -1;
+    clearSelection();
+    sessionStorage.setItem(STORAGE.queue, JSON.stringify(queue));
+    sessionStorage.setItem(STORAGE.activo, '1');
+    sessionStorage.setItem(STORAGE.idx, '0');
+    sessionStorage.setItem(STORAGE.fase, 'CODIGO');
+    ejecutar();
+  }
+
+  function detenerEmergencia(errIdx = -1, userCancelled = false) {
+    sessionStorage.removeItem(STORAGE.activo);
+    sessionStorage.removeItem(STORAGE.queue);
+    lastErrorIdx = errIdx;
+    actualizarVisual(getStepIdx());
+    actualizarBotonInicioSegunSGSS();
+    if (userCancelled) {
+      playSound('error');
+      notificarEstadoTemporal('🛑 Inyección detenida (ESC)');
+    }
+  }
+
+  // ==========================================
+  // 6. TOOLTIP CLÍNICO FLOTANTE Y AUTOCOMPLETADO
+  // ==========================================
+  let acActiveInput = null;
+  let acResults = [];
+  let acSelectedIdx = -1;
+
+  function getOrCreateTooltip() {
+    let tip = document.getElementById('al-tooltip');
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.id = 'al-tooltip';
+      document.body.appendChild(tip);
+    }
+    return tip;
+  }
+
+  function showClinicalTooltip(anchorEl, codigo, nombre, badgeHtml, indicacion = '') {
+    if (!codigo && !nombre) return;
+    const tip = getOrCreateTooltip();
+    const indHtml = indicacion ? `<div class="al-tip-ind">📝 ${escapeHtml(indicacion)}</div>` : '';
+    const tipMaxW = Math.min(310, window.innerWidth - 20);
+    tip.style.maxWidth = `${tipMaxW}px`;
+    tip.style.width = 'max-content';
+    tip.innerHTML = `<div class="al-tip-head"><span class="al-ac-code">${escapeHtml(codigo || '---')}</span>${badgeHtml || ''}</div><div class="al-tip-body">${escapeHtml(nombre || 'Sin descripción')}</div>${indHtml}`;
+    tip.style.display = 'block';
+    const rect = anchorEl.getBoundingClientRect();
+    const actualW = tip.getBoundingClientRect().width;
+    const actualH = tip.getBoundingClientRect().height;
+    // Pegado justo encima (o debajo) de la fila examinada para que nunca flote lejos
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - actualW - 8));
+    let top = rect.top - actualH - 6;
+    if (top < 8) top = Math.min(rect.bottom + 6, window.innerHeight - actualH - 8);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  function hideClinicalTooltip() {
+    const tip = document.getElementById('al-tooltip');
+    if (tip) tip.style.display = 'none';
+  }
+
+  function getOrCreateAutocomplete() {
+    let box = document.getElementById('al-autocomplete');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'al-autocomplete';
+      document.body.appendChild(box);
+    }
+    return box;
+  }
+
+  function closeAutocomplete() {
+    const box = document.getElementById('al-autocomplete');
+    if (box) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+    }
+    hideClinicalTooltip();
+    acActiveInput = null;
+    acResults = [];
+    acSelectedIdx = -1;
+  }
+
+  function agregarFilaVacia() {
+    if (bloqueadoPorInyeccion()) return;
+    const items = getItems();
+    items.push(EMPTY_ROW());
+    autoGuardar(items, null, 'Añadir fila');
+    playSound('pop');
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    const inputs = document.querySelectorAll('#al-lista input.al-cod');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }
+
+  function agregarDesdeBuscadorRapido(item) {
+    if (!item || !item.codigo) return;
+    if (bloqueadoPorInyeccion()) return;
+    const items = getItems().filter(x => x.codigo && x.codigo.length >= 3);
+    if (items.some(x => x.codigo === item.codigo)) {
+      playSound('pop');
+      notificarEstadoTemporal(`⚠️ [${item.codigo}] ya está en la lista`);
+      return;
+    }
+    items.push({ codigo: item.codigo, indicacion: '', omitido: false });
+    registrarUsoCodigo(item.codigo);
+    autoGuardar(items, null, `Añadir ${item.codigo}`);
+    sessionStorage.setItem(STORAGE.editor, '1');
+    actualizarEditor();
+    playSound('pop');
+    renderTabs();
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal(`➕ Añadido [${item.codigo}]`);
+  }
+
+  function selectAutocompleteItem(item) {
+    if (!acActiveInput || !item) return;
+    if (acActiveInput.id === 'al-quick-search') {
+      acActiveInput.value = '';
+      closeAutocomplete();
+      agregarDesdeBuscadorRapido(item);
+      document.getElementById('al-quick-search')?.focus();
+      return;
+    }
+    const rowIdx = +acActiveInput.dataset.i;
+    const items = getItems();
+    if (!items[rowIdx]) return;
+    items[rowIdx].codigo = item.codigo;
+    items[rowIdx].omitido = false;
+    registrarUsoCodigo(item.codigo);
+    autoGuardar(items, null, `Selección ${item.codigo}`);
+    closeAutocomplete();
+    playSound('pop');
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+  }
+
+  function renderAutocomplete(inputEl, query) {
+    const hits = buscarEnCatalogo(query, 12);
+    if (!hits.length) {
+      closeAutocomplete();
+      return;
+    }
+    acActiveInput = inputEl;
+    acResults = hits;
+    acSelectedIdx = 0;
+
+    const box = getOrCreateAutocomplete();
+    const rect = inputEl.getBoundingClientRect();
+    const dropW = Math.min(460, window.innerWidth - 24);
+    box.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - dropW - 12))}px`;
+    box.style.width = `${Math.max(rect.width, dropW)}px`;
+
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < 260 && rect.top > 240) {
+      box.style.top = 'auto';
+      box.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+    } else {
+      box.style.bottom = 'auto';
+      box.style.top = `${rect.bottom + 4}px`;
+    }
+
+    box.innerHTML = hits.map((h, idx) => {
+      const badge = renderBadgeTipo(h.codigo, h.nombre, h.esPerfil);
+      return `<div class="al-ac-item${idx === 0 ? ' is-active' : ''}" data-ac-idx="${idx}" title="[${escapeHtml(h.codigo)}] ${escapeHtml(h.nombre)}">
+        <span class="al-ac-code">${escapeHtml(h.codigo)}</span>
+        <span class="al-ac-name">${escapeHtml(h.nombre)}</span>
+        ${badge}
+      </div>`;
+    }).join('');
+    box.style.display = 'block';
+
+    box.querySelectorAll('.al-ac-item').forEach(el => {
+      el.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const idx = Number(el.dataset.acIdx);
+        if (acResults[idx]) selectAutocompleteItem(acResults[idx]);
+      });
+    });
+  }
+
+  function highlightAutocomplete(newIdx) {
+    const box = document.getElementById('al-autocomplete');
+    if (!box || !acResults.length) return;
+    acSelectedIdx = (newIdx + acResults.length) % acResults.length;
+    box.querySelectorAll('.al-ac-item').forEach((el, idx) => {
+      el.classList.toggle('is-active', idx === acSelectedIdx);
+      if (idx === acSelectedIdx) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  // ==========================================
+  // 7. ACCIONES DE PAQUETES, PORTAPAPELES Y RENDER UI
+  // ==========================================
+  function fusionarPaqueteEnActual(origenPack) {
+    if (bloqueadoPorInyeccion()) return;
+    const actual = getPaqueteActual();
+    if (origenPack === actual) return;
+    const origenItems = clonarItems(origenPack).filter(x => x.codigo && x.codigo.length >= 3);
+    if (!origenItems.length) {
+      notificarEstadoTemporal(`Paquete "${origenPack}" está vacío`);
+      return;
+    }
+    const items = getItems().filter(x => x.codigo && x.codigo.length >= 3);
+    const existentes = new Set(items.map(x => x.codigo));
+    let sumados = 0;
+    origenItems.forEach(it => {
+      if (!existentes.has(it.codigo)) {
+        existentes.add(it.codigo);
+        items.push({ ...it, omitido: false });
+        sumados++;
+      }
+    });
+    if (!items.length) items.push(EMPTY_ROW());
+    autoGuardar(items, null, `Fusión de ${origenPack}`);
+    sessionStorage.setItem(STORAGE.editor, '1');
+    actualizarEditor();
+    playSound('pop');
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal(sumados > 0 ? `➕ +${sumados} de "${origenPack}" fusionados` : `Sin nuevos: ya estaban en "${actual}"`);
+  }
+
+  function copiarFilasSeleccionadas() {
+    if (!selectedRowIndices.size) return false;
+    const items = getItems();
+    const indices = Array.from(selectedRowIndices).sort((a, b) => a - b);
+    const copiados = indices.map(i => items[i]).filter(x => x && x.codigo);
+    if (!copiados.length) return false;
+    localStorage.setItem(LS.ROW_CLIPBOARD, JSON.stringify(copiados));
+    playSound('pop');
+    notificarEstadoTemporal(`📋 ${copiados.length} ${AREA_META.sustantivo.toLowerCase()} copiados (Ctrl+V en otro paquete)`);
+    return true;
+  }
+
+  function pegarFilasEnActual() {
+    if (bloqueadoPorInyeccion()) return false;
+    let clip = [];
+    try { clip = JSON.parse(localStorage.getItem(LS.ROW_CLIPBOARD) || '[]'); } catch {}
+    if (!Array.isArray(clip) || !clip.length) {
+      notificarEstadoTemporal('📋 Portapapeles de filas vacío');
+      return false;
+    }
+    const items = getItems().filter(x => x.codigo && x.codigo.length >= 3);
+    const existentes = new Set(items.map(x => x.codigo));
+    let pegados = 0;
+    clip.map(normalizarItem).forEach(it => {
+      if (it.codigo && !existentes.has(it.codigo)) {
+        existentes.add(it.codigo);
+        items.push({ ...it, omitido: false });
+        pegados++;
+      }
+    });
+    if (!items.length) items.push(EMPTY_ROW());
+    autoGuardar(items, null, 'Pegar filas');
+    sessionStorage.setItem(STORAGE.editor, '1');
+    actualizarEditor();
+    playSound('pop');
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal(pegados > 0 ? `📥 +${pegados} pegados (Ctrl+Z deshacer)` : 'Sin nuevos (códigos ya presentes)');
+    return true;
+  }
+
+  function eliminarFilasSeleccionadas() {
+    if (bloqueadoPorInyeccion() || !selectedRowIndices.size) return;
+    const items = getItems();
+    const count = selectedRowIndices.size;
+    const restantes = items.filter((_, idx) => !selectedRowIndices.has(idx));
+    if (!restantes.length) restantes.push(EMPTY_ROW());
+    clearSelection();
+    autoGuardar(restantes, null, 'Eliminar selección');
+    playSound('pop');
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal(`🗑️ ${count} fila(s) eliminada(s) (Ctrl+Z deshacer)`);
+  }
+
+  function actualizarBotonInicioSegunSGSS() {
+    if (getActivo()) return;
+    const queue = buildExecutionQueue();
+    const totalActivos = contarActivos();
+    if (totalActivos > 0 && queue.length === 0) {
+      actualizarSmartButton(`✅ Ya en SGSS (${totalActivos}) · Usa ↺`, 'exito', 0);
+    } else if (queue.length < totalActivos && queue.length > 0) {
+      actualizarSmartButton(`▶ Iniciar (+${queue.length} Faltantes)`, 'inicio', 0);
+    } else {
+      actualizarSmartButton(`▶ Iniciar (${queue.length} ${AREA_META.sustantivo})`, 'inicio', 0);
+    }
+  }
+
+  function renderHeaderColMode() {
+    const colToggle = document.getElementById('al-col-mode-toggle');
+    if (!colToggle) return;
+    colToggle.textContent = getViewMode() === 'name' ? `Abc ${AREA_META.sustantivo} ⇄` : '# Código CPS ⇄';
+  }
+
+  function sincronizarMenuAcciones() {
+    const actual = getPaqueteActual();
+    const esTemp = actual === '⚡ TEMP';
+    const packLbl = document.getElementById('al-menu-pack-name');
+    if (packLbl) packLbl.textContent = actual;
+    const btnDel = document.getElementById('al-menu-delete');
+    if (btnDel) btnDel.style.display = esTemp ? 'none' : 'inline-flex';
+
+    const skin = getSkinActual();
+    document.querySelectorAll('#al-menu-modal [data-set-skin]').forEach(b => {
+      b.classList.toggle('active', b.dataset.setSkin === skin);
+    });
+    const ic = getIconMode();
+    document.querySelectorAll('#al-menu-modal [data-set-icon]').forEach(b => {
+      b.classList.toggle('active', b.dataset.setIcon === ic);
+    });
+    const spd = getSpeedMode();
+    document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
+      b.classList.toggle('active', b.dataset.setSpeed === spd);
+    });
+    const muted = isMuted();
+    document.querySelectorAll('#al-menu-modal [data-set-mute]').forEach(b => {
+      b.classList.toggle('active', (b.dataset.setMute === '1') === muted);
+    });
+  }
+
+  function aplicarIconosEnDOM() {
+    ICO = buildUIIcons();
+    const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+    setHtml('al-hdr-area-ico', ICO.area);
+    setHtml('al-mini-ico', ICO.areaMini);
+    setHtml('al-btn-menu', ICO.menu);
+    setHtml('al-grid-hdr-ico', renderIconoOficial(AREA_META.emojiBase, 14));
+    setHtml('al-btn-reset-run', ICO.reset);
+    setHtml('al-menu-title-ico', ICO.menu);
+    setHtml('al-menu-clone', `${ICO.copiar} Guardar como nuevo`);
+    setHtml('al-menu-clear', `${ICO.escoba} Vaciar lista`);
+    setHtml('al-menu-delete', `${ICO.basura} Eliminar paquete`);
+    setHtml('al-menu-appear-lbl', `${ICO.tema} Apariencia y Motor`);
+    setHtml('al-menu-sound-on', `${ICO.sonido} Sonido On`);
+    setHtml('al-menu-sound-off', `${ICO.silencio} Silencio`);
+    setHtml('al-menu-help', `${ICO.manual} Manual y Atajos`);
+    setHtml('al-menu-factory', `${ICO.basura} Fábrica`);
+    setHtml('al-wand-ok', `Cargar en ${ICO.rayo} TEMP`);
+  }
+
+  function renderTabs() {
+    const container = document.getElementById('al-tabs-container');
+    if (!container) return;
+    container.innerHTML = '';
+    const packs = getTodosLosPaquetes();
+    const actual = getPaqueteActual();
+
+    Object.keys(packs).forEach(p => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'al-tab-btn' + (p === actual ? ' active' : '');
+      if (p === '⚡ TEMP') btn.innerHTML = `${ICO.rayo} <span>TEMP</span>`;
+      else btn.textContent = p.length > 12 ? p.substring(0, 12) + '.' : p;
+      btn.title = `${p}\nClic Izq: Abrir | Clic Der: Fusionar en paquete actual (omite duplicados)`;
+
+      btn.onclick = () => {
+        if (bloqueadoPorInyeccion()) return;
+        setPaqueteActual(p);
+        const cloned = clonarItems(p);
+        setItems(cloned);
+        pushHistory(cloned, p, `Cambio a ${p}`);
+        clearSelection();
+        lastErrorIdx = -1;
+        renderTabs();
+        renderLista();
+        actualizarBotonInicioSegunSGSS();
+      };
+
+      btn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        fusionarPaqueteEnActual(p);
+      });
+
+      container.appendChild(btn);
+    });
+
+    const btnAdd = document.createElement('button');
+    btnAdd.type = 'button';
+    btnAdd.className = 'al-tab-btn';
+    btnAdd.innerHTML = ICO.mas;
+    btnAdd.title = `Crear nuevo paquete (${AREA_META.etiquetaArea})`;
+    btnAdd.onclick = () => {
+      if (bloqueadoPorInyeccion()) return;
+      const nom = prompt(`Nombre del nuevo paquete (${AREA_META.etiquetaArea}):`);
+      if (nom && nom.trim()) {
+        const n = nom.trim().toUpperCase();
+        const inicial = [EMPTY_ROW()];
+        setPaqueteActual(n);
+        autoGuardar(inicial, n, `Crear ${n}`);
+        clearSelection();
+        sessionStorage.setItem(STORAGE.editor, '1');
+        playSound('pop');
+        actualizarEditor();
+        renderTabs();
+        renderLista();
+        actualizarBotonInicioSegunSGSS();
+      }
+    };
+    container.appendChild(btnAdd);
+
+    const btnWand = document.createElement('button');
+    btnWand.type = 'button';
+    btnWand.className = 'al-tab-btn';
+    btnWand.innerHTML = SVG_WAND;
+    btnWand.title = 'Pegar texto libre (búsqueda clínica offline)';
+    btnWand.onclick = () => {
+      if (bloqueadoPorInyeccion()) return;
+      setModalOpenState(true);
+      document.getElementById('al-wand-modal').style.display = 'flex';
+      const ta = document.getElementById('al-wand-text');
+      ta.value = '';
+      ta.focus();
+      playSound('pop');
+    };
+    container.appendChild(btnWand);
+
+    const btnEdit = document.createElement('button');
+    btnEdit.type = 'button';
+    btnEdit.className = 'al-tab-btn' + (sessionStorage.getItem(STORAGE.editor) === '1' ? ' active' : '');
+    btnEdit.innerHTML = ICO.editar;
+    btnEdit.title = 'Mostrar / ocultar editor de filas';
+    btnEdit.onclick = () => {
+      sessionStorage.setItem(STORAGE.editor, sessionStorage.getItem(STORAGE.editor) === '1' ? '0' : '1');
+      playSound('pop');
+      actualizarEditor();
+      renderTabs();
+    };
+    container.appendChild(btnEdit);
+  }
+
+  function renderLista() {
+    const box = document.getElementById('al-lista');
+    const sb = document.getElementById('al-status-text');
+    if (!box) return;
+    closeAutocomplete();
+
+    const prevScroll = box.scrollTop;
+    const items = getItems();
+    const openNotes = getOpenNotes();
+    const isNameMode = getViewMode() === 'name';
+    const fontClass = isNameMode ? 'al-name-font' : 'al-mono';
+    clampSelection(items.length);
+
+    const counts = new Map();
+    items.forEach(it => {
+      if (!it.omitido && it.codigo) counts.set(it.codigo, (counts.get(it.codigo) || 0) + 1);
+    });
+
+    box.innerHTML = items.map((it, i) => {
+      const datos = obtenerDatosAnalisis(it.codigo);
+      const isDup = !it.omitido && it.codigo && (counts.get(it.codigo) || 0) > 1;
+      const isInvalid = Boolean(it.codigo && it.codigo.length < 3);
+      const badgeTipo = renderBadgeTipo(it.codigo, datos.texto, datos.esPerfil, i);
+      const noteOpen = openNotes.includes(i);
+      const hasNote = Boolean(it.indicacion && it.indicacion.trim());
+      const icoHtml = renderIconoOficial(datos.emoji, 15);
+
+      return `
+        <div class="al-item ${it.omitido ? 'is-omitted' : ''}" data-i="${i}">
+          <div class="al-row">
+            <span id="al-ico-${i}" class="al-row-ico" data-i="${i}" title="Clic: Seleccionar | Ctrl+Clic: Múltiple | Shift+Clic: Rango | Clic Der: Omitir/Reactivar (⊘)">${icoHtml}</span>
+            <input type="text" class="al-cod ${fontClass} ${isDup ? 'is-duplicate' : ''} ${isInvalid ? 'is-invalid' : ''}" data-i="${i}" autocomplete="off" spellcheck="false" value="${escapeHtml(formatearValorCelda(it.codigo))}" placeholder="${escapeHtml(AREA_META.placeholder)}" />
+            <div style="display:flex;justify-content:center;">${badgeTipo}</div>
+            <button type="button" class="al-tab-btn al-btn-nota ${noteOpen ? 'active' : ''} ${hasNote ? 'has-note' : ''}" data-i="${i}" title="Clic: Indicación clínica (_INDICACIONES) | Shift+Clic: Abrir/Cerrar todas">${ICO.ind}</button>
+            <button type="button" class="al-tab-btn al-del-row" data-i="${i}" title="Eliminar fila (Ctrl+Z deshacer)">${ICO.borrar}</button>
+          </div>
+          <div class="al-ind-panel ${noteOpen ? 'open' : ''}" id="al-ind-panel-${i}">
+            <textarea class="al-ind-text" data-i="${i}" placeholder="INDICACIÓN CLÍNICA OPCIONAL (EJ: RODILLA DERECHA - D/C FRACTURA)">${escapeHtml(it.indicacion || '')}</textarea>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    box.scrollTop = prevScroll;
+    if (sb) sb.textContent = textoResumenEstado();
+    actualizarVisual(getStepIdx());
+    enlazarEventosLista();
+  }
+
+  function enlazarEventosLista() {
+    // Selección estilo Windows + Clic derecho para omitir en el icono de fila
+    document.querySelectorAll('#al-lista .al-row-ico').forEach(ico => {
+      ico.addEventListener('click', (e) => {
+        if (bloqueadoPorInyeccion()) return;
+        const i = +ico.dataset.i;
+        if (e.shiftKey && selectionAnchorIdx >= 0) {
+          const desde = Math.min(selectionAnchorIdx, i);
+          const hasta = Math.max(selectionAnchorIdx, i);
+          selectedRowIndices = new Set();
+          for (let k = desde; k <= hasta; k++) selectedRowIndices.add(k);
+        } else if (e.ctrlKey || e.metaKey) {
+          if (selectedRowIndices.has(i)) selectedRowIndices.delete(i);
+          else { selectedRowIndices.add(i); selectionAnchorIdx = i; }
+        } else {
+          const eraUnica = selectedRowIndices.size === 1 && selectedRowIndices.has(i);
+          selectedRowIndices = new Set();
+          if (!eraUnica) { selectedRowIndices.add(i); selectionAnchorIdx = i; }
+          else selectionAnchorIdx = -1;
+        }
+        actualizarVisual(getStepIdx());
+        const sb = document.getElementById('al-status-text');
+        if (sb) sb.textContent = textoResumenEstado();
+      });
+
+      ico.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (bloqueadoPorInyeccion()) return;
+        const items = getItems();
+        const i = +ico.dataset.i;
+        if (!items[i]) return;
+        const targets = (selectedRowIndices.size > 1 && selectedRowIndices.has(i))
+          ? Array.from(selectedRowIndices)
+          : [i];
+        const nextVal = !items[i].omitido;
+        targets.forEach(idx => { if (items[idx]) items[idx].omitido = nextVal; });
+        autoGuardar(items, null, 'Omitir/Reactivar');
+        playSound('pop');
+        renderLista();
+        actualizarBotonInicioSegunSGSS();
+      });
+    });
+
+    // Inputs de código / búsqueda + tooltip + renombrado local
+    document.querySelectorAll('#al-lista input.al-cod').forEach(inp => {
+      inp.addEventListener('mouseenter', () => {
+        const it = getItems()[+inp.dataset.i];
+        if (!it || !it.codigo) return;
+        const datos = obtenerDatosAnalisis(it.codigo);
+        showClinicalTooltip(inp, it.codigo, datos.texto, renderBadgeTipo(it.codigo, datos.texto, datos.esPerfil), it.indicacion);
+      });
+      inp.addEventListener('mouseleave', hideClinicalTooltip);
+
+      inp.addEventListener('input', e => {
+        hideClinicalTooltip();
+        const val = e.target.value.trim();
+        if (val.length >= 2) renderAutocomplete(e.target, val);
+        else closeAutocomplete();
+      });
+
+      inp.addEventListener('blur', () => {
+        setTimeout(() => { if (acActiveInput === inp) closeAutocomplete(); }, 130);
+      });
+
+      inp.addEventListener('change', e => {
+        if (bloqueadoPorInyeccion()) return;
+        const items = getItems();
+        const i = +e.target.dataset.i;
+        if (!items[i]) return;
+        const resuelto = resolverEntradaLab(e.target.value, items[i].codigo);
+        items[i].codigo = resuelto;
+        if (resuelto && items[i].omitido) items[i].omitido = false;
+        e.target.value = formatearValorCelda(resuelto);
+        autoGuardar(items, null, `Editar fila ${i + 1}`);
+        renderLista();
+        actualizarBotonInicioSegunSGSS();
+      });
+
+      inp.addEventListener('keydown', e => {
+        if (acActiveInput === inp && acResults.length > 0) {
+          if (e.key === 'ArrowDown') { e.preventDefault(); highlightAutocomplete(acSelectedIdx + 1); return; }
+          if (e.key === 'ArrowUp') { e.preventDefault(); highlightAutocomplete(acSelectedIdx - 1); return; }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAutocomplete(); return; }
+          if (e.key === 'Enter' && acSelectedIdx >= 0 && acResults[acSelectedIdx]) {
+            e.preventDefault();
+            selectAutocompleteItem(acResults[acSelectedIdx]);
+            return;
+          }
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.target.dispatchEvent(new Event('change'));
+          if (e.ctrlKey || e.metaKey) {
+            agregarFilaVacia();
+          } else {
+            e.target.blur();
+          }
+        }
+      });
+
+      // Solo Ctrl + Clic derecho para renombrar (evita cambios accidentales con doble clic)
+      inp.addEventListener('contextmenu', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          const cod = getItems()[+inp.dataset.i]?.codigo || '';
+          if (!cod || cod.length < 3) return;
+          const official = CATALOGO_AREA[cod] || '';
+          const actual = getNombreCatalogo(cod);
+          const nuevo = prompt(
+            `${AREA_META.etiquetaArea} — Renombrar etiqueta local para [${cod}]:\n(Deja vacío para restaurar el nombre oficial)`,
+            actual
+          );
+          if (nuevo === null) return;
+          guardarEnDiccionario(cod, nuevo.trim());
+          playSound('pop');
+          renderLista();
+          notificarEstadoTemporal(nuevo.trim() ? `✏️ Etiqueta guardada para ${cod}` : `↺ Restaurado nombre oficial (${official ? cod : 'base'})`);
+        }
+      });
+    });
+
+    // Botón de indicaciones (📝) + Shift+Clic abre/cierra todas
+    document.querySelectorAll('#al-lista .al-btn-nota').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const i = +btn.dataset.i;
+        const items = getItems();
+        let openNotes = getOpenNotes();
+        if (e.shiftKey) {
+          openNotes = openNotes.length === items.length ? [] : items.map((_, idx) => idx);
+        } else if (openNotes.includes(i)) {
+          openNotes = openNotes.filter(x => x !== i);
+        } else {
+          openNotes.push(i);
+        }
+        setOpenNotes(openNotes);
+        playSound('pop');
+        renderLista();
+        if (openNotes.includes(i) && !e.shiftKey) {
+          document.querySelector(`#al-ind-panel-${i} textarea`)?.focus();
+        }
+      });
+    });
+
+    document.querySelectorAll('#al-lista textarea.al-ind-text').forEach(ta => {
+      ta.addEventListener('change', () => {
+        const items = getItems();
+        const i = +ta.dataset.i;
+        if (!items[i]) return;
+        items[i].indicacion = ta.value.trim();
+        autoGuardar(items, null, 'Editar indicación');
+        renderLista();
+      });
+    });
+
+    // Clic derecho en badge de muestra (Patología Clínica) para corregir/rotar muestra
+    if (!IS_IMG) {
+      document.querySelectorAll('#al-lista .al-badge-mod[data-cod]').forEach(b => {
+        b.style.cursor = 'pointer';
+        b.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          rotarMuestraCodigo(b.dataset.cod);
+        });
+      });
+    }
+
+    // Eliminar fila individual
+    document.querySelectorAll('#al-lista .al-del-row').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (bloqueadoPorInyeccion()) return;
+        const items = getItems();
+        const idx = +btn.dataset.i;
+        if (items.length <= 1) items[0] = EMPTY_ROW();
+        else items.splice(idx, 1);
+        clearSelection();
+        autoGuardar(items, null, 'Eliminar fila');
+        playSound('pop');
+        renderLista();
+        actualizarBotonInicioSegunSGSS();
+      });
+    });
+  }
+
+  function actualizarSmartButton(texto, tipo = 'inicio', progressPct = 0) {
+    const btn = document.getElementById('al-btn-smart');
+    const txt = document.getElementById('al-smart-text');
+    const prog = document.getElementById('al-smart-prog');
+    if (!btn || !txt) return;
+    txt.textContent = texto;
+    btn.className = `al-tab-btn al-smart-btn state-${tipo}`;
+    if (prog) prog.style.width = `${Math.max(0, Math.min(100, progressPct))}%`;
+  }
+
+  function actualizarVisual(stepIdx) {
+    const items = getItems();
+    const running = getActivo();
+    const queue = getExecutionQueue();
+    const currentRealIdx = (running && stepIdx < queue.length) ? queue[stepIdx] : -1;
+    const completedInRun = running ? new Set(queue.slice(0, stepIdx)) : new Set();
+    const grabadosSGSS = obtenerCodigosGrabadosSGSS();
+
+    items.forEach((it, i) => {
+      const ico = document.getElementById('al-ico-' + i);
+      const row = document.querySelector(`#al-lista .al-item[data-i="${i}"]`);
+      const datos = obtenerDatosAnalisis(it.codigo);
+      const isErr = (i === lastErrorIdx);
+      const isCurrent = (!isErr && running && i === currentRealIdx && !it.omitido);
+      const isDone = (!isErr && !it.omitido && it.codigo && (completedInRun.has(i) || grabadosSGSS.has(it.codigo)));
+      const isSelected = (!running && selectedRowIndices.has(i));
+
+      if (ico) {
+        if (it.omitido) ico.innerHTML = '<span style="font-weight:800;">⊘</span>';
+        else if (isErr) ico.innerHTML = '<span style="color:#ef4444;font-weight:800;">✖</span>';
+        else if (isCurrent) ico.innerHTML = '<span style="color:#818cf8;font-weight:800;">▶</span>';
+        else if (isDone) ico.innerHTML = '<span style="color:#10b981;font-weight:800;">✓</span>';
+        else if (isSelected) ico.innerHTML = '<span style="font-weight:800;">☑</span>';
+        else ico.innerHTML = renderIconoOficial(datos.emoji, 15);
+      }
+      if (row) {
+        row.classList.toggle('is-error', isErr);
+        row.classList.toggle('is-current', isCurrent);
+        row.classList.toggle('is-selected', isSelected);
+        row.classList.toggle('is-done', Boolean(isDone));
+        row.classList.toggle('is-omitted', Boolean(it.omitido));
+      }
+    });
+  }
+
+  function setModalOpenState(open) {
+    const panel = document.getElementById('al-panel');
+    if (panel) panel.classList.toggle('al-modal-open', Boolean(open));
+  }
+
+  function closeAllModals() {
+    ['al-wand-modal', 'al-menu-modal', 'al-help-modal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    setModalOpenState(false);
+  }
+
+  function toggleMinimize() {
+    const panel = document.getElementById('al-panel');
+    if (!panel) return;
+    const isMin = sessionStorage.getItem(STORAGE.min) === '1';
+    sessionStorage.setItem(STORAGE.min, isMin ? '0' : '1');
+    panel.classList.toggle('al-minimized', !isMin);
+    closeAutocomplete();
+    closeAllModals();
+    playSound('pop');
+  }
+
+  function actualizarEditor() {
+    const ed = document.getElementById('al-editor-container');
+    if (ed) ed.style.display = sessionStorage.getItem(STORAGE.editor) === '1' ? 'block' : 'none';
+  }
+
+  // ==========================================
+  // 8. ESTILOS CON LOS 4 SKINS DE AUTO-RECETA + PANEL DOM
+  // ==========================================
+  function inyectarEstilosSkins() {
+    if (document.getElementById('al-style-v21')) return;
+    const styleEl = document.createElement('style');
+    styleEl.id = 'al-style-v21';
+    styleEl.textContent = `
+      @keyframes al-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+      #al-panel, #al-panel *, #al-autocomplete, #al-autocomplete *, #al-tooltip, #al-tooltip * { box-sizing: border-box !important; -webkit-font-smoothing: antialiased !important; }
+      #al-panel { position: fixed; z-index: 99998; bottom: 20px; right: 20px; width: 358px; min-width: 342px; max-width: 580px; font-size: 12.5px !important; user-select: none !important; resize: horizontal; overflow: hidden; transition: border-radius 0.2s ease, min-height 0.2s ease; }
+      #al-quick-search-wrap { margin-bottom: 6px; }
+      #al-quick-search { width: 100% !important; height: 27px !important; padding: 4px 8px !important; font-size: 11.5px !important; font-weight: 600 !important; outline: none !important; }
+      #al-panel.al-modal-open { min-height: 350px !important; }
+      #al-lista input, .al-ind-text, #al-wand-text, #al-tooltip { user-select: text !important; }
+
+      #al-lista { max-height: 215px; overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 6px !important; scrollbar-gutter: stable !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
+      #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
+      #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
+      #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
+      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 700 !important; font-size: 13px !important; }
+      #al-header:active { cursor: grabbing; }
+      .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; margin-right: 3px; }
+
+      #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; }
+      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 3px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease; }
+      .al-tab-btn:active:not(:disabled) { transform: scale(0.95) !important; }
+      .al-tab-btn.has-note { border-color: #38bdf8 !important; box-shadow: 0 0 6px rgba(56,189,248,0.35) !important; }
+
+      #al-editor-container { padding: 6px !important; margin-bottom: 6px !important; }
+      .al-item { margin-bottom: 4px; padding: 2px 3px; border-left: 3px solid transparent; transition: background-color 0.16s ease; }
+      .al-item.is-omitted { opacity: 0.42 !important; filter: grayscale(0.85); }
+      .al-item.is-omitted input { text-decoration: line-through !important; }
+      .al-item.is-error { border-left-color: #ef4444 !important; background: rgba(239,68,68,0.16) !important; border-radius: 5px; }
+      .al-item.is-done .al-cod { opacity: 0.86; }
+
+      .al-row { display: grid !important; grid-template-columns: 23px 1fr 48px 23px 23px !important; gap: 5px !important; align-items: center !important; width: 100%; }
+      .al-grid-header { display: grid !important; grid-template-columns: 23px 1fr 48px 23px 23px !important; gap: 5px !important; margin-bottom: 4px; font-size: 11px; font-weight: 700; text-align: center; padding: 0 14px 0 6px !important; align-items: center !important; }
+      .al-row-ico, #al-grid-hdr-ico { cursor: pointer !important; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; transition: transform 0.12s ease; }
+      .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.16); }
+      .al-ico-img { display: inline-block !important; object-fit: contain !important; pointer-events: none !important; flex-shrink: 0 !important; }
+
+      .al-mono { font-family: "JetBrains Mono", Consolas, "Courier New", monospace !important; font-weight: 600 !important; font-size: 11.5px !important; }
+      .al-name-font { font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif !important; font-weight: 600 !important; font-size: 11px !important; }
+      #al-lista input.al-cod { padding: 3px 6px !important; outline: none !important; text-align: left !important; width: 100% !important; height: 23px !important; text-overflow: ellipsis !important; }
+      #al-lista input.is-duplicate { border-color: #f59e0b !important; background-color: rgba(245,158,11,0.16) !important; }
+      #al-lista input.is-invalid { border-color: #ef4444 !important; color: #ef4444 !important; font-weight: 700 !important; }
+      .al-btn-nota, .al-del-row { width: 100% !important; height: 23px !important; padding: 0 !important; }
+
+      .al-ind-panel { display: none; margin: 3px 2px 2px 26px; padding: 4px; border-radius: 5px; border-left: 2px solid #3b5bdb; }
+      .al-ind-panel.open { display: block; }
+      .al-ind-text { width: 100% !important; height: 28px !important; min-height: 28px !important; resize: none !important; font-family: "Segoe UI", Tahoma, sans-serif !important; font-size: 11px !important; padding: 3px 6px !important; outline: none !important; }
+
+      .al-badge-perfil { background: #0284c7; color: #fff; font-size: 9px; font-weight: 700; padding: 2px 4px; border-radius: 4px; flex-shrink: 0; }
+      .al-badge-exa { background: #334155; color: #cbd5e1; font-size: 9px; font-weight: 700; padding: 2px 4px; border-radius: 4px; flex-shrink: 0; }
+      .al-badge-mod { color: #fff; font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px; letter-spacing: 0.2px; flex-shrink: 0; }
+      .al-mod-rx { background: #0284c7; } .al-mod-eco { background: #059669; } .al-mod-dop { background: #0d9488; }
+      .al-mod-tac { background: #d97706; } .al-mod-rmn { background: #7c3aed; } .al-mod-mamo { background: #db2777; }
+      .al-mod-ang { background: #e11d48; } .al-mod-dens { background: #4f46e5; } .al-mod-mn { background: #65a30d; }
+      .al-mod-rt { background: #b45309; } .al-mod-proc { background: #475569; }
+      .al-mue-sang { background: #dc2626; } .al-mue-ori { background: #d97706; } .al-mue-hec { background: #92400e; }
+      .al-mue-esp { background: #0891b2; } .al-mue-lcr { background: #7c3aed; } .al-mue-liq { background: #4f46e5; }
+      .al-mue-sec { background: #be185d; } .al-mue-gen { background: #475569; } .al-mue-perf { background: #0284c7; }
+
+      .al-action-row { display: flex; gap: 5px; align-items: stretch; margin-bottom: 6px; }
+      .al-smart-btn { font-weight: 700 !important; position: relative !important; display: flex !important; align-items: center !important; justify-content: center !important; padding: 8px 0 !important; flex: 1 !important; font-size: 12.5px !important; overflow: hidden !important; }
+      #al-smart-prog { position: absolute; left: 0; top: 0; height: 100%; width: 0%; background: rgba(255,255,255,0.24); z-index: 1; transition: width 0.25s ease; pointer-events: none; }
+      #al-smart-text { position: relative; z-index: 2; }
+      #al-status-bar { padding: 4px 6px !important; font-size: 11px !important; font-weight: 600 !important; min-height: 25px !important; display: flex; justify-content: space-between; align-items: center; border-radius: 6px; gap: 6px; }
+
+      .al-modal-overlay { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; background: rgba(6,10,18,0.78) !important; z-index: 9999 !important; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px) !important; padding: 8px !important; }
+      .al-modal-box { width: 96% !important; max-height: 95% !important; overflow-y: auto; padding: 10px 11px !important; font-size: 11.5px; border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.55) !important; }
+      .al-menu-sec { margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid rgba(148,163,184,0.2); }
+      .al-menu-lbl { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; opacity: 0.85; margin-bottom: 5px; text-transform: uppercase; }
+      .al-menu-row { display: flex; gap: 5px; flex-wrap: wrap; }
+      .al-menu-btn { flex: 1; }
+      .al-menu-seg { display: grid; gap: 4px; margin-bottom: 5px; }
+      .al-menu-seg.cols-4 { grid-template-columns: repeat(4, 1fr); }
+      .al-menu-seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
+      .al-menu-seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
+
+      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "Segoe UI", Tahoma, sans-serif !important; }
+      .al-ac-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 11.5px; }
+      .al-ac-code { font-family: Consolas, monospace; font-size: 11px; font-weight: 700; flex: 0 0 auto; padding-top: 1px; opacity: 0.9; }
+      .al-ac-name { flex: 1; min-width: 0; white-space: normal; line-height: 1.3; word-break: break-word; }
+
+      #al-tooltip { position: fixed !important; z-index: 2147483647 !important; display: none; pointer-events: none !important; border-radius: 7px; padding: 7px 10px !important; box-shadow: 0 10px 26px rgba(0,0,0,0.55); font-family: "Segoe UI", Tahoma, sans-serif !important; }
+      .al-tip-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+      .al-tip-body { font-size: 11.5px; line-height: 1.35; white-space: normal; word-break: break-word; }
+      .al-tip-ind { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(148,163,184,0.25); font-size: 10.5px; opacity: 0.92; }
+
+      #al-toast-container { position: fixed; top: 20px; left: 20px; z-index: 2147483647; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+      .al-toast { background: #0f172a; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; border-left: 3px solid #3b82f6; box-shadow: 0 8px 20px rgba(0,0,0,0.4); opacity: 0; transform: translateY(-10px); transition: 0.2s; }
+      .al-toast-error { border-left-color: #ef4444; background: #2a1215; }
+      .al-toast-success { border-left-color: #10b981; background: #0f2922; }
+      .al-toast.show { opacity: 1; transform: translateY(0); }
+
+      #al-mini-bolt { display: flex !important; align-items: center !important; justify-content: center !important; width: 50px !important; height: 50px !important; border-radius: 50% !important; cursor: pointer !important; transition: transform 0.18s ease !important; }
+      #al-mini-bolt:hover { transform: scale(1.08) !important; }
+
+      /* SKIN 1: STUDIO DARK */
+      html[data-ar-skin="studio"] #al-panel { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
+      html[data-ar-skin="studio"] #al-quick-search { background: #0f1624 !important; color: #f1f5f9 !important; border: 1px solid rgba(129,140,248,0.38) !important; border-radius: 7px !important; }
+      html[data-ar-skin="studio"] #al-quick-search:focus { border-color: #818cf8 !important; box-shadow: 0 0 0 2px rgba(99,102,241,0.28) !important; }
+      html[data-ar-skin="studio"] #al-header { color: #f8fafc !important; border-bottom: 1px solid rgba(255,255,255,0.08) !important; padding-bottom: 7px !important; }
+      html[data-ar-skin="studio"] .al-area-pill { background: rgba(99,102,241,0.2); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.45); }
+      html[data-ar-skin="studio"] #al-editor-container { background: #182234 !important; border: 1px solid rgba(255,255,255,0.09) !important; border-radius: 8px !important; }
+      html[data-ar-skin="studio"] .al-tab-btn { background: linear-gradient(180deg, #253352 0%, #1a253d 100%) !important; color: #cbd5e1 !important; border: 1px solid rgba(255,255,255,0.14) !important; border-radius: 6px !important; }
+      html[data-ar-skin="studio"] .al-tab-btn:hover:not(:disabled) { background: linear-gradient(180deg, #2e4066 0%, #212f4d 100%) !important; color: #fff !important; border-color: rgba(129,140,248,0.45) !important; }
+      html[data-ar-skin="studio"] .al-tab-btn.active { color: #fff !important; border: 1px solid transparent !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) padding-box, linear-gradient(135deg, rgba(255,255,255,0.45), rgba(129,140,248,0.6), rgba(255,255,255,0.12)) border-box !important; box-shadow: 0 2px 10px rgba(59,91,219,0.38) !important; }
+      html[data-ar-skin="studio"] .al-row-ico { background: rgba(255,255,255,0.08) !important; border: 1px solid rgba(255,255,255,0.12) !important; }
+      html[data-ar-skin="studio"] #al-lista input, html[data-ar-skin="studio"] .al-ind-text, html[data-ar-skin="studio"] #al-wand-text { background: #0f1624 !important; color: #f1f5f9 !important; border: 1px solid rgba(129,140,248,0.24) !important; border-radius: 6px !important; }
+      html[data-ar-skin="studio"] #al-lista input:focus, html[data-ar-skin="studio"] .al-ind-text:focus, html[data-ar-skin="studio"] #al-wand-text:focus { border-color: rgba(129,140,248,0.85) !important; box-shadow: 0 0 0 2px rgba(99,102,241,0.28) !important; background: #141d30 !important; }
+      html[data-ar-skin="studio"] .al-item.is-selected, html[data-ar-skin="studio"] .al-item.is-current { border-left-color: #818cf8 !important; background-color: rgba(99,102,241,0.16) !important; background-image: linear-gradient(90deg, rgba(129,140,248,0) 0%, rgba(129,140,248,0.28) 50%, rgba(129,140,248,0) 100%) !important; background-size: 200% 100% !important; animation: al-shimmer 2s infinite linear !important; border-radius: 6px; }
+      html[data-ar-skin="studio"] .al-tab-btn.state-inicio { color: #fff !important; border-radius: 8px !important; background: linear-gradient(180deg, #3b5bdb 0%, #283f9e 100%) !important; border: 1px solid rgba(129,140,248,0.5) !important; }
+      html[data-ar-skin="studio"] .al-tab-btn.state-proceso { background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important; color: #fff !important; border-radius: 8px !important; }
+      html[data-ar-skin="studio"] .al-tab-btn.state-exito { background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important; color: #fff !important; border-radius: 8px !important; }
+      html[data-ar-skin="studio"] #al-status-bar { background: rgba(255,255,255,0.04) !important; color: #cbd5e1 !important; border: 1px solid rgba(255,255,255,0.08) !important; }
+      html[data-ar-skin="studio"] #al-tooltip, html[data-ar-skin="studio"] .al-modal-box, html[data-ar-skin="studio"] #al-autocomplete { color: #f1f5f9 !important; background: #141d2e !important; border: 1px solid rgba(129,140,248,0.45) !important; }
+      html[data-ar-skin="studio"] .al-ac-code { color: #7dd3fc; }
+      html[data-ar-skin="studio"] .al-ac-item:hover, html[data-ar-skin="studio"] .al-ac-item.is-active { background: #3b5bdb !important; color: #fff !important; }
+      html[data-ar-skin="studio"] #al-mini-bolt { background: #121824 !important; color: #818cf8 !important; border: 1px solid rgba(129,140,248,0.5) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.6) !important; }
+
+      /* SKIN 2: STUDIO LIGHT */
+      html[data-ar-skin="light"] #al-panel { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif !important; background: #f1f5f9 !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #94a3b8 !important; box-shadow: 0 16px 36px -6px rgba(15,23,42,0.24), inset 0 1px 0 #fff !important; }
+      html[data-ar-skin="light"] #al-header { color: #0f172a !important; border-bottom: 1px solid #cbd5e1 !important; padding-bottom: 7px !important; }
+      html[data-ar-skin="light"] .al-area-pill { background: #e0e7ff; color: #1e3a8a; border: 1px solid #6366f1; }
+      html[data-ar-skin="light"] #al-editor-container { background: #e2e8f0 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important; }
+      html[data-ar-skin="light"] .al-tab-btn { background: linear-gradient(180deg, #fff 0%, #f8fafc 100%) !important; color: #1e293b !important; border: 1px solid #94a3b8 !important; border-radius: 6px !important; }
+      html[data-ar-skin="light"] .al-tab-btn:hover:not(:disabled) { background: #fff !important; color: #2b44b8 !important; border-color: #3b5bdb !important; }
+      html[data-ar-skin="light"] .al-tab-btn.active { color: #fff !important; border: 1px solid #1e3a8a !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) !important; }
+      html[data-ar-skin="light"] .al-row-ico { background: rgba(15,23,42,0.06) !important; border: 1px solid rgba(15,23,42,0.12) !important; }
+      html[data-ar-skin="light"] #al-lista input, html[data-ar-skin="light"] #al-quick-search, html[data-ar-skin="light"] .al-ind-text, html[data-ar-skin="light"] #al-wand-text { background: #fff !important; color: #0f172a !important; border: 1px solid #94a3b8 !important; border-radius: 6px !important; }
+      html[data-ar-skin="light"] #al-lista input:focus, html[data-ar-skin="light"] #al-quick-search:focus, html[data-ar-skin="light"] .al-ind-text:focus, html[data-ar-skin="light"] #al-wand-text:focus { border-color: #3b5bdb !important; box-shadow: 0 0 0 2px rgba(59,91,219,0.22) !important; }
+      html[data-ar-skin="light"] .al-item.is-selected, html[data-ar-skin="light"] .al-item.is-current { border-left-color: #3b5bdb !important; background-color: rgba(59,91,219,0.14) !important; border-radius: 6px; }
+      html[data-ar-skin="light"] .al-tab-btn.state-inicio { color: #fff !important; border-radius: 8px !important; border: 1px solid #1e3a8a !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) !important; }
+      html[data-ar-skin="light"] .al-tab-btn.state-proceso { background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important; color: #fff !important; border-radius: 8px !important; }
+      html[data-ar-skin="light"] .al-tab-btn.state-exito { background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important; color: #fff !important; border-radius: 8px !important; }
+      html[data-ar-skin="light"] #al-status-bar { background: #e2e8f0 !important; color: #1e293b !important; border: 1px solid #cbd5e1 !important; }
+      html[data-ar-skin="light"] #al-tooltip, html[data-ar-skin="light"] .al-modal-box, html[data-ar-skin="light"] #al-autocomplete { background: #fff !important; color: #0f172a !important; border: 1px solid #94a3b8 !important; }
+      html[data-ar-skin="light"] .al-ac-code { color: #1d4ed8; }
+      html[data-ar-skin="light"] .al-ac-item:hover, html[data-ar-skin="light"] .al-ac-item.is-active { background: #3b5bdb !important; color: #fff !important; }
+      html[data-ar-skin="light"] .al-ac-item.is-active .al-ac-code, html[data-ar-skin="light"] .al-ac-item:hover .al-ac-code { color: #e0f2fe; }
+      html[data-ar-skin="light"] #al-mini-bolt { background: linear-gradient(135deg, #3b5bdb, #2b44b8) !important; color: #fff !important; box-shadow: 0 8px 22px rgba(30,58,138,0.38) !important; }
+      html[data-ar-skin="light"] .al-wand-handle { stroke: #334155 !important; }
+
+      /* SKIN 3: TEAL SGSS */
+      html[data-ar-skin="teal"] #al-panel, html[data-ar-skin="teal"] .al-modal-box { font-family: Tahoma, "Segoe UI", sans-serif !important; background: linear-gradient(180deg, rgba(8,30,40,0.95) 0%, rgba(4,15,20,0.98) 100%) !important; backdrop-filter: blur(16px) !important; color: #E0F7FA !important; border: 1px solid rgba(77,208,225,0.45) !important; box-shadow: 0 12px 32px rgba(0,0,0,0.72) !important; padding: 9px !important; border-radius: 8px !important; }
+      html[data-ar-skin="teal"] #al-header { color: #00E5FF !important; border-bottom: 1px solid rgba(77,208,225,0.22) !important; }
+      html[data-ar-skin="teal"] .al-area-pill { background: rgba(0,229,255,0.16); color: #00E5FF; border: 1px solid rgba(0,229,255,0.5); }
+      html[data-ar-skin="teal"] #al-editor-container { background: rgba(13,59,76,0.45) !important; border-radius: 6px !important; border: 1px solid rgba(77,208,225,0.24) !important; }
+      html[data-ar-skin="teal"] .al-tab-btn { background: linear-gradient(180deg, rgba(16,68,88,0.85) 0%, rgba(9,42,56,0.9) 100%) !important; color: #B2EBF2 !important; border: 1px solid rgba(77,208,225,0.28) !important; border-radius: 5px !important; }
+      html[data-ar-skin="teal"] .al-tab-btn:hover:not(:disabled) { background: rgba(22,86,110,0.95) !important; color: #fff !important; border-color: rgba(0,229,255,0.55) !important; }
+      html[data-ar-skin="teal"] .al-tab-btn.active { background: linear-gradient(180deg, rgba(0,184,212,0.45) 0%, rgba(0,131,143,0.55) 100%) !important; color: #00E5FF !important; border: 1px solid rgba(0,229,255,0.75) !important; }
+      html[data-ar-skin="teal"] .al-row-ico { background: rgba(0,229,255,0.1) !important; border: 1px solid rgba(77,208,225,0.22) !important; }
+      html[data-ar-skin="teal"] #al-lista input, html[data-ar-skin="teal"] #al-quick-search, html[data-ar-skin="teal"] .al-ind-text, html[data-ar-skin="teal"] #al-wand-text { background: rgba(6,22,30,0.85) !important; color: #fff !important; border: 1px solid rgba(0,229,255,0.28) !important; border-radius: 4px !important; }
+      html[data-ar-skin="teal"] #al-lista input:focus, html[data-ar-skin="teal"] #al-quick-search:focus, html[data-ar-skin="teal"] .al-ind-text:focus { border-color: #00E5FF !important; box-shadow: 0 0 0 2px rgba(0,229,255,0.3) !important; }
+      html[data-ar-skin="teal"] .al-item.is-selected, html[data-ar-skin="teal"] .al-item.is-current { background-color: rgba(77,208,225,0.18) !important; border-left-color: #00E5FF !important; border-radius: 5px; }
+      html[data-ar-skin="teal"] .al-tab-btn.state-inicio { background: linear-gradient(180deg, #00e676 0%, #00c853 100%) !important; color: #002211 !important; border-radius: 6px !important; border: 1px solid #69f0ae !important; }
+      html[data-ar-skin="teal"] .al-tab-btn.state-proceso { background: linear-gradient(180deg, #ff5252 0%, #d32f2f 100%) !important; color: #fff !important; border-radius: 6px !important; }
+      html[data-ar-skin="teal"] .al-tab-btn.state-exito { background: linear-gradient(180deg, #00e5ff 0%, #00b8d4 100%) !important; color: #000 !important; border-radius: 6px !important; }
+      html[data-ar-skin="teal"] #al-status-bar { background: rgba(13,59,76,0.45) !important; border: 1px solid rgba(77,208,225,0.22) !important; }
+      html[data-ar-skin="teal"] #al-tooltip, html[data-ar-skin="teal"] #al-autocomplete { background: rgba(8,30,40,0.98) !important; color: #E0F7FA !important; border: 1px solid #4dd0e1 !important; }
+      html[data-ar-skin="teal"] .al-ac-code { color: #00E5FF; }
+      html[data-ar-skin="teal"] .al-ac-item:hover, html[data-ar-skin="teal"] .al-ac-item.is-active { background: #00838f !important; color: #fff !important; }
+      html[data-ar-skin="teal"] #al-mini-bolt { background: #051720 !important; color: #00e5ff !important; border: 1px solid rgba(0,229,255,0.5) !important; box-shadow: 0 10px 26px rgba(0,0,0,0.7) !important; }
+
+      /* SKIN 4: WIN95 CLASSIC */
+      html[data-ar-skin="win95"] #al-panel, html[data-ar-skin="win95"] .al-modal-box { font-family: Tahoma, "MS Sans Serif", sans-serif !important; background: #c0c0c0 !important; color: #000 !important; border-top: 2px solid #fff !important; border-left: 2px solid #fff !important; border-right: 2px solid #808080 !important; border-bottom: 2px solid #808080 !important; box-shadow: 1px 1px 0 1px #000 !important; padding: 4px !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] #al-header { background: linear-gradient(90deg, #000080, #1084d0) !important; color: #fff !important; }
+      html[data-ar-skin="win95"] .al-area-pill { background: #c0c0c0; color: #000080; border: 1px solid #fff; border-radius: 0; }
+      html[data-ar-skin="win95"] .al-tab-btn { background: #c0c0c0 !important; color: #000 !important; border-top: 2px solid #fff !important; border-left: 2px solid #fff !important; border-right: 2px solid #808080 !important; border-bottom: 2px solid #808080 !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] .al-tab-btn.active { border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #fff !important; border-bottom: 2px solid #fff !important; background: #dfdfdf !important; color: #000080 !important; }
+      html[data-ar-skin="win95"] .al-row-ico { background: #dfdfdf !important; border-top: 1px solid #fff !important; border-left: 1px solid #fff !important; border-right: 1px solid #808080 !important; border-bottom: 1px solid #808080 !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] #al-editor-container, html[data-ar-skin="win95"] #al-status-bar { border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #fff !important; border-bottom: 2px solid #fff !important; background: #c0c0c0 !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] #al-lista input, html[data-ar-skin="win95"] #al-quick-search, html[data-ar-skin="win95"] .al-ind-text, html[data-ar-skin="win95"] #al-wand-text { background: #fff !important; color: #000 !important; border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #fff !important; border-bottom: 2px solid #fff !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] .al-item.is-selected, html[data-ar-skin="win95"] .al-item.is-current { background-color: rgba(0,0,128,0.14) !important; border-left: 3px solid #000080 !important; }
+      html[data-ar-skin="win95"] .al-tab-btn.state-proceso { background: #d32f2f !important; color: #fff !important; }
+      html[data-ar-skin="win95"] .al-tab-btn.state-exito { background: #2e7d32 !important; color: #fff !important; }
+      html[data-ar-skin="win95"] #al-tooltip, html[data-ar-skin="win95"] #al-autocomplete { background: #ffffe1 !important; color: #000 !important; border: 1px solid #000 !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] .al-ac-code { color: #000080; }
+      html[data-ar-skin="win95"] .al-ac-item:hover, html[data-ar-skin="win95"] .al-ac-item.is-active { background: #000080 !important; color: #fff !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] .al-ac-item.is-active .al-ac-code, html[data-ar-skin="win95"] .al-ac-item:hover .al-ac-code { color: #ffff00; }
+      html[data-ar-skin="win95"] #al-mini-bolt { border: 2px outset #fff !important; background: #c0c0c0 !important; color: #000080 !important; }
+
+      /* PRIORIDAD FINAL: BURBUJA MINIMIZADA CIRCULAR SOBRE TODOS LOS SKINS */
+      html[data-ar-skin] #al-panel.al-minimized, #al-panel.al-minimized { width: 52px !important; height: 52px !important; min-width: 52px !important; min-height: 52px !important; border-radius: 50% !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: transparent !important; backdrop-filter: none !important; resize: none !important; overflow: visible !important; }
+      html[data-ar-skin] #al-panel.al-minimized #al-full-content, #al-panel.al-minimized #al-full-content { display: none !important; }
+      html[data-ar-skin] #al-panel.al-minimized #al-mini, #al-panel.al-minimized #al-mini { display: flex !important; align-items: center !important; justify-content: center !important; width: 52px !important; height: 52px !important; }
+    `;
+    document.head.appendChild(styleEl);
+  }
+
+  function habilitarArrastreYResize(panel) {
+    const savedW = parseInt(localStorage.getItem(LS.PANEL_WIDTH) || '0', 10);
+    if (savedW >= 342 && savedW <= 580) panel.style.width = `${savedW}px`;
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        if (panel.classList.contains('al-minimized')) return;
+        const w = Math.round(panel.offsetWidth);
+        if (w >= 342 && w <= 580) localStorage.setItem(LS.PANEL_WIDTH, String(w));
+      });
+      ro.observe(panel);
+    }
+
+    const hdr = document.getElementById('al-header');
+    if (!hdr) return;
+    let dragging = false, startX = 0, startY = 0, origRight = 0, origBottom = 0;
+
+    hdr.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origRight = window.innerWidth - rect.right;
+      origBottom = window.innerHeight - rect.bottom;
+      e.preventDefault();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const nextRight = Math.max(6, Math.min(window.innerWidth - panel.offsetWidth - 6, origRight - (e.clientX - startX)));
+      const nextBottom = Math.max(6, Math.min(window.innerHeight - panel.offsetHeight - 6, origBottom - (e.clientY - startY)));
+      panel.style.left = 'auto';
+      panel.style.right = `${nextRight}px`;
+      panel.style.bottom = `${nextBottom}px`;
+    });
+
+    window.addEventListener('mouseup', () => { dragging = false; });
+  }
+
+  function inyectarPanelLab() {
+    if (document.getElementById('al-panel')) return;
+    aplicarSkinDOM();
+    inyectarEstilosSkins();
+    ICO = buildUIIcons();
+
+    const panel = document.createElement('div');
+    panel.id = 'al-panel';
+    if (sessionStorage.getItem(STORAGE.min) === '1') panel.classList.add('al-minimized');
+
+    panel.innerHTML = `
+      <div id="al-full-content">
+        <div id="al-header" title="Arrastrar panel · Alt+A mostrar/minimizar">
+          <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+            <span class="al-drag-grip">⋮⋮</span>
+            <span id="al-hdr-area-ico">${ICO.area}</span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(AREA_META.titulo)}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" id="al-btn-menu" class="al-tab-btn" style="padding:2px 6px!important;" title="Menú y Ajustes (⚙️)">${ICO.menu}</button>
+            <button type="button" id="al-btn-min" class="al-tab-btn" style="padding:2px 7px!important;font-weight:800;" title="Minimizar (Alt+A)">—</button>
+          </div>
+        </div>
+
+        <div id="al-quick-search-wrap">
+          <input type="text" id="al-quick-search" autocomplete="off" spellcheck="false" placeholder="🔍 Buscar y añadir ${AREA_META.sustantivoSing.toLowerCase()}..." />
+        </div>
+
+        <div id="al-tabs-container"></div>
+
+        <div id="al-editor-container">
+          <div class="al-grid-header">
+            <span id="al-grid-hdr-ico" title="Clic: Seleccionar / Deseleccionar todas las filas">${renderIconoOficial(AREA_META.emojiBase, 14)}</span>
+            <span id="al-col-mode-toggle" style="cursor:pointer;text-align:left;padding-left:4px;" title="Alternar Nombre / Código CPS">Abc ${AREA_META.sustantivo} ⇄</span>
+            <span>${IS_IMG ? 'Mod.' : 'Muestra'}</span>
+            <span title="Indicaciones">📝</span>
+            <span></span>
+          </div>
+          <div id="al-lista"></div>
+          <button type="button" id="al-btn-add-row" class="al-tab-btn" style="width:100%;">+ Añadir ${AREA_META.sustantivoSing}</button>
+        </div>
+
+        <div class="al-action-row">
+          <button type="button" id="al-btn-smart" class="al-tab-btn al-smart-btn state-inicio">
+            <div id="al-smart-prog"></div>
+            <span id="al-smart-text">▶ Iniciar</span>
+          </button>
+          <button type="button" id="al-btn-reset-run" class="al-tab-btn" style="padding:0 9px!important;" title="Reiniciar estado e ignorar marcas de grilla SGSS en la siguiente pasada">${ICO.reset}</button>
+        </div>
+
+        <div id="al-status-bar">
+          <span id="al-status-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Listo</span>
+          <span style="opacity:0.75;flex-shrink:0;">v${APP_VERSION}</span>
+        </div>
+      </div>
+
+      <div id="al-mini" style="display:none;" title="Clic: Abrir panel\nCtrl+Clic: Iniciar directo\nAlt+A: Mostrar/Ocultar">
+        <div id="al-mini-bolt"><span id="al-mini-ico">${ICO.areaMini}</span></div>
+      </div>
+
+      <!-- Modal Varita Mágica -->
+      <div id="al-wand-modal" class="al-modal-overlay">
+        <div class="al-modal-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <b style="font-size:12px;">✨ Texto libre a ${escapeHtml(AREA_META.etiquetaArea)}</b>
+            <button type="button" id="al-wand-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
+          </div>
+          <textarea id="al-wand-text" style="width:100%;height:110px;resize:none;padding:6px;font-family:Consolas,monospace;font-size:11px;margin-bottom:8px;" placeholder="${escapeHtml(AREA_META.wandPlaceholder)}"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button type="button" id="al-wand-cancel" class="al-tab-btn">Cancelar</button>
+            <button type="button" id="al-wand-ok" class="al-tab-btn active">Cargar en ${ICO.rayo} TEMP</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Menú Unificado ⚙️ -->
+      <div id="al-menu-modal" class="al-modal-overlay">
+        <div class="al-modal-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+            <b style="display:flex;align-items:center;gap:5px;"><span id="al-menu-title-ico">${ICO.menu}</span> Menú (${escapeHtml(AREA_META.etiquetaArea)})</b>
+            <button type="button" id="al-menu-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
+          </div>
+
+          <div class="al-menu-sec">
+            <div class="al-menu-lbl"><span>Paquete activo</span><span id="al-menu-pack-name" style="font-weight:800;"></span></div>
+            <div class="al-menu-row" style="margin-bottom:4px;">
+              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">${ICO.copiar} Guardar como nuevo</button>
+            </div>
+            <div class="al-menu-row">
+              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">${ICO.escoba} Vaciar lista</button>
+              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn">${ICO.basura} Eliminar paquete</button>
+            </div>
+          </div>
+
+          <div class="al-menu-sec">
+            <div class="al-menu-lbl"><span id="al-menu-appear-lbl">${ICO.tema} Apariencia Global y Motor</span></div>
+            <div class="al-menu-seg cols-4">
+              <button type="button" class="al-tab-btn" data-set-skin="studio">Dark</button>
+              <button type="button" class="al-tab-btn" data-set-skin="light">Light</button>
+              <button type="button" class="al-tab-btn" data-set-skin="teal">Teal</button>
+              <button type="button" class="al-tab-btn" data-set-skin="win95">Win95</button>
+            </div>
+            <div class="al-menu-seg cols-2">
+              <button type="button" class="al-tab-btn" data-set-icon="noto">Iconos Noto</button>
+              <button type="button" class="al-tab-btn" data-set-icon="fluent">Iconos 3D</button>
+            </div>
+            <div class="al-menu-seg cols-3">
+              <button type="button" class="al-tab-btn" data-set-speed="turbo">Turbo</button>
+              <button type="button" class="al-tab-btn" data-set-speed="std">Estándar</button>
+              <button type="button" class="al-tab-btn" data-set-speed="audit">Pausado</button>
+            </div>
+            <div class="al-menu-seg cols-2" style="margin-bottom:0;">
+              <button type="button" id="al-menu-sound-on" class="al-tab-btn" data-set-mute="0">${ICO.sonido} Sonido On</button>
+              <button type="button" id="al-menu-sound-off" class="al-tab-btn" data-set-mute="1">${ICO.silencio} Silencio</button>
+            </div>
+          </div>
+
+          <div class="al-menu-row">
+            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">${ICO.manual} Manual y Atajos</button>
+            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn">${ICO.basura} Fábrica</button>
+          </div>
+          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.8;">
+            <b>ESSI Tools</b> · v${APP_VERSION}<br>
+            Desarrollado por <b>Stanyyer Isai Garcia Aguilar</b>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Manual y Atajos 📖 -->
+      <div id="al-help-modal" class="al-modal-overlay">
+        <div class="al-modal-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <b>📖 Manual Rápido y Atajos (v${APP_VERSION})</b>
+            <button type="button" id="al-help-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
+          </div>
+          <ul style="margin:0;padding-left:16px;line-height:1.45;font-size:11px;">
+            <li><b>Buscador superior:</b> Escribe nombre, alias o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
+            <li><b>Selección en icono de fila:</b> <code>Clic</code> selecciona, <code>Ctrl+Clic</code> suma/quita, <code>Shift+Clic</code> rango, clic en cabecera selecciona todas.</li>
+            <li><b>Omitir / Reactivar (⊘):</b> <b>Clic derecho</b> sobre el icono de la fila.</li>
+            <li><b>Copiar / Pegar / Borrar filas:</b> Selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code> (o <code>Supr</code> para borrar).</li>
+            <li><b>Fusión 1-clic:</b> <b>Clic derecho sobre otra pestaña</b> suma sus exámenes al paquete actual sin duplicar.</li>
+            <li><b>Deshacer / Rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
+            <li><b>Renombrar etiqueta local:</b> <code>Ctrl + Clic derecho</code> sobre un examen (vacío restaura el nombre oficial).</li>
+            <li><b>Muestra (Lab):</b> <b>Clic derecho</b> sobre el badge de muestra (<code>SANG/ORI/HEC...</code>) para corregirla.</li>
+            <li><b>Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene inyección · <code>Ctrl+Clic</code> en burbuja inicia directo · <code>Ctrl+Enter</code> añade fila.</li>
+          </ul>
+          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.85;">
+            ESSI Tools — Auto-Laboratorio / Imagenología • v${APP_VERSION} · <b>Stanyyer Isai Garcia Aguilar</b>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(panel);
+    habilitarArrastreYResize(panel);
+
+    const initItems = getItems();
+    if (getHistoryPtr() < 0) pushHistory(initItems, getPaqueteActual(), 'Inicio');
+
+    renderTabs();
+    renderHeaderColMode();
+    renderLista();
+    actualizarEditor();
+    actualizarBotonInicioSegunSGSS();
+
+    // Buscador rápido superior (añade directo a la lista activa sin depender de TEMP)
+    const quickInp = document.getElementById('al-quick-search');
+    if (quickInp) {
+      quickInp.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val.length >= 2) renderAutocomplete(quickInp, val);
+        else closeAutocomplete();
+      });
+      quickInp.addEventListener('blur', () => {
+        setTimeout(() => { if (acActiveInput === quickInp) closeAutocomplete(); }, 130);
+      });
+      quickInp.addEventListener('keydown', (e) => {
+        if (acActiveInput === quickInp && acResults.length > 0) {
+          if (e.key === 'ArrowDown') { e.preventDefault(); highlightAutocomplete(acSelectedIdx + 1); return; }
+          if (e.key === 'ArrowUp') { e.preventDefault(); highlightAutocomplete(acSelectedIdx - 1); return; }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAutocomplete(); quickInp.blur(); return; }
+          if (e.key === 'Enter' && acSelectedIdx >= 0 && acResults[acSelectedIdx]) {
+            e.preventDefault();
+            selectAutocompleteItem(acResults[acSelectedIdx]);
+            return;
+          }
+        }
+        if (e.key === 'Enter' && quickInp.value.trim()) {
+          e.preventDefault();
+          const cod = resolverEntradaLab(quickInp.value, '');
+          if (cod && cod.length >= 3) {
+            quickInp.value = '';
+            closeAutocomplete();
+            agregarDesdeBuscadorRapido({ codigo: cod });
+          }
+        }
+      });
+    }
+
+    // Eventos principales del panel
+    document.getElementById('al-btn-min').addEventListener('click', toggleMinimize);
+    document.getElementById('al-mini').addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        iniciarSecuencia();
+      } else {
+        toggleMinimize();
+      }
+    });
+
+    document.getElementById('al-col-mode-toggle').addEventListener('click', () => {
+      localStorage.setItem(LS.VIEW_MODE, getViewMode() === 'code' ? 'name' : 'code');
+      playSound('pop');
+      renderHeaderColMode();
+      renderLista();
+    });
+
+    document.getElementById('al-grid-hdr-ico').addEventListener('click', () => {
+      if (bloqueadoPorInyeccion()) return;
+      const items = getItems();
+      if (selectedRowIndices.size === items.length) clearSelection();
+      else selectedRowIndices = new Set(items.map((_, idx) => idx));
+      playSound('pop');
+      actualizarVisual(getStepIdx());
+      const sb = document.getElementById('al-status-text');
+      if (sb) sb.textContent = textoResumenEstado();
+    });
+
+    const btnAddRow = document.getElementById('al-btn-add-row');
+    if (btnAddRow) btnAddRow.addEventListener('click', agregarFilaVacia);
+
+    document.getElementById('al-btn-smart').addEventListener('click', () => {
+      if (getActivo()) detenerEmergencia(-1, true);
+      else iniciarSecuencia();
+    });
+
+    document.getElementById('al-btn-reset-run').addEventListener('click', () => {
+      if (getActivo()) detenerEmergencia(-1, true);
+      ignorarGrillaSGSS = true;
+      lastErrorIdx = -1;
+      clearSelection();
+      playSound('pop');
+      renderLista();
+      actualizarBotonInicioSegunSGSS();
+      notificarEstadoTemporal('↺ Estado reiniciado (se ignorarán marcas SGSS en la próxima pasada)');
+    });
+
+    // Menú ⚙️ y Modales
+    document.getElementById('al-btn-menu').addEventListener('click', () => {
+      closeAllModals();
+      sincronizarMenuAcciones();
+      setModalOpenState(true);
+      document.getElementById('al-menu-modal').style.display = 'flex';
+      playSound('pop');
+    });
+    document.getElementById('al-menu-close').addEventListener('click', closeAllModals);
+    document.getElementById('al-help-close').addEventListener('click', closeAllModals);
+    document.getElementById('al-wand-close').addEventListener('click', closeAllModals);
+    document.getElementById('al-wand-cancel').addEventListener('click', closeAllModals);
+
+    document.getElementById('al-menu-clone').addEventListener('click', () => {
+      if (bloqueadoPorInyeccion()) return;
+      const nom = prompt(`Guardar paquete actual como nuevo (${AREA_META.etiquetaArea}):`);
+      if (!nom || !nom.trim()) return;
+      const n = nom.trim().toUpperCase();
+      const items = getItems();
+      setPaqueteActual(n);
+      autoGuardar(items, n, `Clonar en ${n}`);
+      closeAllModals();
+      playSound('pop');
+      renderTabs();
+      renderLista();
+      actualizarBotonInicioSegunSGSS();
+      notificarEstadoTemporal(`📋 Guardado como "${n}"`);
+    });
+
+    document.getElementById('al-menu-clear').addEventListener('click', () => {
+      if (bloqueadoPorInyeccion()) return;
+      const nom = getPaqueteActual();
+      autoGuardar([EMPTY_ROW()], nom, `Vaciar ${nom}`);
+      setOpenNotes([]);
+      clearSelection();
+      closeAllModals();
+      playSound('pop');
+      renderLista();
+      actualizarBotonInicioSegunSGSS();
+      notificarEstadoTemporal(`🧹 Lista "${nom}" vaciada (Ctrl+Z deshacer)`);
+    });
+
+    document.getElementById('al-menu-delete').addEventListener('click', () => {
+      if (bloqueadoPorInyeccion()) return;
+      const nom = getPaqueteActual();
+      if (nom === '⚡ TEMP') return;
+      if (!confirm(`¿Eliminar el paquete "${nom}" de ${AREA_META.etiquetaArea}?`)) return;
+      const custom = getCustomPacksMap();
+      delete custom[nom];
+      localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+      if (PAQUETES_DEFECTO[nom]) {
+        const del = getDeletedDefaults();
+        if (!del.includes(nom)) {
+          del.push(nom);
+          localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(del));
+        }
+      }
+      setPaqueteActual('⚡ TEMP');
+      const base = clonarItems('⚡ TEMP');
+      setItems(base);
+      pushHistory(base, '⚡ TEMP', `Eliminar ${nom}`);
+      closeAllModals();
+      playSound('pop');
+      renderTabs();
+      renderLista();
+      actualizarBotonInicioSegunSGSS();
+      notificarEstadoTemporal(`🗑️ Paquete "${nom}" eliminado`);
+    });
+
+    document.querySelectorAll('#al-menu-modal [data-set-skin]').forEach(b => {
+      b.addEventListener('click', () => {
+        setSkinActual(b.dataset.setSkin);
+        sincronizarMenuAcciones();
+        playSound('pop');
+      });
+    });
+
+    document.querySelectorAll('#al-menu-modal [data-set-icon]').forEach(b => {
+      b.addEventListener('click', () => {
+        setIconMode(b.dataset.setIcon);
+        aplicarIconosEnDOM();
+        renderTabs();
+        renderLista();
+        sincronizarMenuAcciones();
+        playSound('pop');
+      });
+    });
+
+    document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
+      b.addEventListener('click', () => {
+        setSpeedMode(b.dataset.setSpeed);
+        sincronizarMenuAcciones();
+        playSound(b.dataset.setSpeed);
+        notificarEstadoTemporal(`[ ${SPEEDS[b.dataset.setSpeed].badge} ]`);
+      });
+    });
+
+    document.querySelectorAll('#al-menu-modal [data-set-mute]').forEach(b => {
+      b.addEventListener('click', () => {
+        setMuted(b.dataset.setMute);
+        sincronizarMenuAcciones();
+        if (b.dataset.setMute === '0') playSound('pop');
+      });
+    });
+
+    document.getElementById('al-menu-help').addEventListener('click', () => {
+      document.getElementById('al-menu-modal').style.display = 'none';
+      setModalOpenState(true);
+      document.getElementById('al-help-modal').style.display = 'flex';
+      playSound('pop');
+    });
+
+    document.getElementById('al-menu-factory').addEventListener('click', () => {
+      if (bloqueadoPorInyeccion()) return;
+      if (!confirm(`¿Restablecer los paquetes por defecto de ${AREA_META.etiquetaArea}?`)) return;
+      localStorage.removeItem(LS.CUSTOM_PACKS);
+      localStorage.removeItem(LS.DELETED_DEFAULTS);
+      setPaqueteActual('⚡ TEMP');
+      const base = clonarItems('⚡ TEMP');
+      setItems(base);
+      closeAllModals();
+      playSound('pop');
+      renderTabs();
+      renderLista();
+      actualizarBotonInicioSegunSGSS();
+      notificarEstadoTemporal('↺ Paquetes de fábrica restaurados');
+    });
+
+    document.getElementById('al-wand-ok').addEventListener('click', () => {
+      const raw = document.getElementById('al-wand-text').value;
+      closeAllModals();
+      if (raw && raw.trim()) {
+        const items = parsearTextoLaboratorio(raw);
+        if (items.length) {
+          setPaqueteActual('⚡ TEMP');
+          autoGuardar(items, '⚡ TEMP', 'Varita mágica');
+          sessionStorage.setItem(STORAGE.editor, '1');
+          actualizarEditor();
+          renderTabs();
+          renderLista();
+          actualizarBotonInicioSegunSGSS();
+          playSound('done');
+        } else {
+          playSound('error');
+          showToast(`No se identificaron ${AREA_META.sustantivo.toLowerCase()} en el catálogo`, 'error');
+        }
+      }
+    });
+
+    document.addEventListener('mousedown', (e) => {
+      const box = document.getElementById('al-autocomplete');
+      if (box && box.style.display === 'block' && !box.contains(e.target) && e.target !== acActiveInput) {
+        closeAutocomplete();
+      }
+    });
+
+    // Atajos de teclado globales (Alt+L, Escape, Ctrl+C/V, Supr, Ctrl+Z/Y)
+    document.addEventListener('keydown', (e) => {
+      const panelEl = document.getElementById('al-panel');
+      if (!panelEl) return;
+
+      // Alt + A: Mostrar / Minimizar panel (sin choque con Alt+L del HUD Clínico)
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        toggleMinimize();
+        return;
+      }
+
+      const isOpen = !panelEl.classList.contains('al-minimized');
+      const activeEl = document.activeElement;
+      const isEditable = Boolean(activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable));
+
+      if (e.key === 'Escape') {
+        if (getActivo()) {
+          e.preventDefault();
+          detenerEmergencia(-1, true);
+          return;
+        }
+        const anyModal = ['al-wand-modal', 'al-menu-modal', 'al-help-modal'].some(id => {
+          const m = document.getElementById(id);
+          return m && m.style.display === 'flex';
+        });
+        if (anyModal) {
+          e.preventDefault();
+          closeAllModals();
+          return;
+        }
+        if (acActiveInput) {
+          e.preventDefault();
+          closeAutocomplete();
+          return;
+        }
+        if (isOpen && !isEditable && selectedRowIndices.size > 0) {
+          e.preventDefault();
+          clearSelection();
+          actualizarVisual(getStepIdx());
+          const sb = document.getElementById('al-status-text');
+          if (sb) sb.textContent = textoResumenEstado();
+          return;
+        }
+      }
+
+      // Permitir Ctrl+Z / Ctrl+Y incluso si el cursor está en una fila recién creada vacía
+      if (isOpen && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        const inEmptyRow = Boolean(activeEl && activeEl.classList && activeEl.classList.contains('al-cod') && !activeEl.value.trim());
+        if (k === 'z' && (!isEditable || inEmptyRow)) {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if (k === 'y' && (!isEditable || inEmptyRow)) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+      }
+
+      if (!isOpen || isEditable) return;
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey && selectedRowIndices.size > 0) {
+        e.preventDefault();
+        eliminarFilasSeleccionadas();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'c' && selectedRowIndices.size > 0) {
+          if (copiarFilasSeleccionadas()) e.preventDefault();
+        } else if (k === 'v') {
+          if (pegarFilasEnActual()) e.preventDefault();
+        } else if (k === 'z') {
+          e.preventDefault();
+          undo();
+        } else if (k === 'y') {
+          e.preventDefault();
+          redo();
+        }
+      }
+    });
+  }
+
+  // Reaccionar en vivo a cambios de Apariencia Global desde el Popup o desde Auto-Receta
+  window.addEventListener('sgss-appearance-changed', () => {
+    aplicarSkinDOM();
+    if (document.getElementById('al-panel')) {
+      aplicarIconosEnDOM();
+      renderTabs();
+      renderLista();
+      sincronizarMenuAcciones();
+    }
+  });
+
+  // ==========================================
+  // 9. CARGA OFFLINE DE CATÁLOGO E ICONOS MV3
+  // ==========================================
+  async function cargarRecursosOfflineMV3() {
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
+      const fetchJson = rel => fetch(chrome.runtime.getURL(rel)).then(r => r.ok ? r.json() : null).catch(() => null);
+      const [catArr, icoObj] = await Promise.all([
+        fetchJson(AREA_META.catalogFile),
+        fetchJson('data/iconos_essalud.json')
+      ]);
+
+      if (icoObj && typeof icoObj === 'object') {
+        iconosExternos = {
+          noto: icoObj.noto || {},
+          fluent: icoObj.fluent || {}
+        };
+      }
+
+      if (Array.isArray(catArr)) {
+        for (const item of catArr) {
+          if (!item || !item.CODIGO || !item.NOMBRE) continue;
+          const cod = String(item.CODIGO).trim().toUpperCase();
+          if (!CATALOGO_AREA[cod]) {
+            CATALOGO_AREA[cod] = String(item.NOMBRE).trim();
+          }
+          CATALOGO_META[cod] = {
+            tipo: item.TIPO || 'EXAMEN',
+            corto: item.CORTO ? String(item.CORTO).trim() : '',
+            alias: Array.isArray(item.ALIAS) ? item.ALIAS : [],
+            muestra: item.MUESTRA ? String(item.MUESTRA).trim().toUpperCase() : '',
+            modalidad: item.MODALIDAD ? String(item.MODALIDAD).trim().toUpperCase() : '',
+            contraste: item.CONTRASTE ? String(item.CONTRASTE).trim().toUpperCase() : '',
+            peso: Math.max(PESOS_PRIORITARIOS[cod] || 0, Number(item.PESO) || 50)
+          };
+        }
+      }
+    }
+    rebuildSearchIndex();
+  }
+
+  async function init() {
+    await cargarRecursosOfflineMV3();
+    inyectarPanelLab();
+    if (getActivo()) {
+      setTimeout(ejecutar, getPauseMs());
+    }
+  }
+
+  init();
+  } // fin __bootAutoLaboratorio
+
+  function startLabMV3() {
+    const launch = async () => {
+      const ok = await esperarFormularioLab(3500);
+      if (!ok) return;
+      __bootAutoLaboratorio();
+    };
+    const go = () => {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', launch, { once: true });
+      else setTimeout(launch, 120);
+    };
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(['mod_lab'], (res) => {
+        if (res && res.mod_lab === false) return;
+        go();
+      });
+    } else {
+      go();
+    }
+  }
+
+  startLabMV3();
+})();

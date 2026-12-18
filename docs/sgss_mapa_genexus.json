@@ -1,0 +1,693 @@
+{
+  "$schema_note": "Contrato maestro del sistema SGSS/ESSI (GeneXus) sin PII. Pensado para compartirse entre Antigravity, el simulador local y la extensión MV3.",
+  "meta": {
+    "sistema": "SGSS / ESSI (EsSalud - GeneXus)",
+    "version_observada": "V2.2026.048",
+    "fecha_captura": "2026-12-17",
+    "base_url": "http://sgss.essalud/sgss/servlet/",
+    "contiene_pii": false
+  },
+  "arquitectura_genexus": {
+    "patron_eventos": "GX_setevent('...'); gxSubmit(); (con GX_setgridevent(gridId, row) en botones de grilla)",
+    "tipo_navegacion": "Principalmente POST con recarga completa de página; en subformularios activos inyecta Web Components con prefijo dinámico (ej. W0062, W0077, W0184).",
+    "regla_selectores_wc": "Nunca hardcodear el número de Web Component (ej. W0077, W0184) en la extensión; usar selectores por sufijo ([id$=\"_SOLEXDCPSCOD\"], [name$=\"INGRESAR\"], table[id$=\"MIGRILLA\"]).",
+    "errores_servidor": {
+      "selector": ".ErrorViewer",
+      "mensajes_exactos_capturados": [
+        "Material en Almacén Bloqueado: <nombre_material>",
+        "Receta se grabó con éxito"
+      ],
+      "estado": "parcialmente_capturado"
+    },
+    "estructura_marco_comun": {
+      "cabecera_paciente": [
+        "TABLE3_MPAGE",
+        "MPW0009TABLE3"
+      ],
+      "pestanas_atencion": {
+        "tabla": "MPW0010TABGRID",
+        "emergencia_cantidad": 9,
+        "emergencia_tabs": [
+          "Atención Medica",
+          "Procedimientos",
+          "Receta",
+          "Exam.Aux.",
+          "Sol.Intercon.",
+          "Otras Atenc.",
+          "CITT",
+          "Reac.Adversas",
+          "Referencia"
+        ],
+        "hospitalizacion_cantidad": 11,
+        "hospitalizacion_extra": [
+          "Informe Fam.",
+          "Cuidador Entrenado"
+        ]
+      }
+    }
+  },
+  "pantallas": {
+    "hbusatentopico": {
+      "estado": "verificado",
+      "servlet": "hbusatentopico",
+      "modulo_extension": "modules/monitor-topico.js",
+      "modulo_sgss": "Emergencia — Lista de Tópico",
+      "tabla_pacientes": {
+        "id": "W0062MIGRID",
+        "prefijo_wc_observado": "W0062",
+        "filas_por_pagina": 20,
+        "sufijos_fila": "_0001.._0020",
+        "columnas_visibles": [
+          "Ingreso",
+          "Última Atención",
+          "Documento",
+          "Apellidos y Nombre Paciente",
+          "Edad",
+          "Acto Médico",
+          "Ubicado en Tópico",
+          "Prioridad",
+          "Estado",
+          "CamaEtiq",
+          "Res. Lab.",
+          "",
+          "¿Con Atención Médica?"
+        ],
+        "nota_documento": "Tipo y número de documento vienen unificados en una sola columna 'Documento'.",
+        "clave_unica_recomendada": {
+          "input_hidden": "W0062ADMEMEACTMEDNUM_XXXX",
+          "motivo": "Acto Médico es único incluso para RN, CE, Pasaporte o pacientes sin DNI."
+        },
+        "hidden_por_fila": [
+          "W0062_FECHORING_XXXX",
+          "W0062_FECHORATE_XXXX",
+          "W0062_DOCUMENTO_XXXX",
+          "W0062_APENOMPAC_XXXX",
+          "W0062_EDADATE_XXXX",
+          "W0062ADMEMEACTMEDNUM_XXXX",
+          "W0062_ADMEMDTOPEMEDES_XXXX",
+          "W0062_ADMEMEPRIATEDESCOR_XXXX",
+          "W0062_ESTPEEDES_XXXX",
+          "W0062_CAMETIQCOD_XXXX",
+          "GXimgW0062_BMPRES_XXXX",
+          "W0062_SOLEXANUM_XXXX",
+          "W0062_RESATENINTECOD_UA_XXXX",
+          "W0062ADMEMDINGFEC_XXXX",
+          "W0062ADMEMDINGHOR_XXXX",
+          "W0062_ESTFIRMDES_XXXX",
+          "W0062_ATEEMESECNUM_GRILLA_XXXX",
+          "W0062ADMEMEULTPRIATECOD_XXXX",
+          "W0062ESTPEECOD_XXXX",
+          "W0062ADMEMDSECNUM_XXXX",
+          "W0062ADMEMDTOPEMECOD_XXXX",
+          "W0062ADMEMDATEFLG_XXXX",
+          "W0062ADMEMEPACSECNUM_XXXX"
+        ],
+        "paginacion_eventos": [
+          "W0062E'INICIO'",
+          "W0062E'ATRAS'",
+          "W0062E'SIGUIENTE'",
+          "W0062E'FINAL'"
+        ],
+        "checkbox_fila": "input[name$=\"_SELE_XXXX\"]",
+        "botones_pie": {
+          "seleccionar": {
+            "name_suffix": "SELECCIONAR",
+            "label": "Seleccionar",
+            "onclick_observado": "GX_setgridevent( 45,  21);GX_setevent('W0062E\\'SELECCIONAR\\'.');"
+          },
+          "firma_digital": {
+            "name_suffix": "BTNFIRMADIGITAL",
+            "label": "Firma Digital",
+            "onclick_observado": "GX_setgridevent( 45,  21);GX_setevent('W0062E\\'FIRMADIGITAL\\'.');"
+          }
+        },
+        "eventos_por_fila": {
+          "ver_resultado_lab": "W0062E'VERRESULTADO'.XXXX",
+          "historial_atencion": "W0062E'HISTORIALATENEMER'.XXXX",
+          "fuga_paciente": "W0062E'FUGAPACIENTE'.XXXX (con confirm() que expone nombre PII)"
+        },
+        "hidden_control_paginacion": [
+          "W0062_POSICION",
+          "W0062_RESNEX",
+          "W0062_RESPRE",
+          "W0062_TOTPAG",
+          "W0062nRC_Migrid",
+          "W0062Migrid_nFirstRecordOnPage",
+          "W0062Migrid_nEOF",
+          "W0062_PARSOLFIRDIG"
+        ]
+      },
+      "refrescar": {
+        "selector": "#IMAGE3",
+        "onclick_contenedor": "GX_setevent('E\\'REFTOPICO\\'.');gxSubmit();",
+        "comportamiento": "POST con recarga completa de página (NO es AJAX)."
+      },
+      "filtros": {
+        "topico": "select[name=\"_TOPEMECOD\"]",
+        "periodo": "input[name=\"_PERIODO\"]",
+        "pre_alta": "input[name=\"_PREALTA\"]",
+        "busqueda_doc": {
+          "tipo_doc": "select[name=\"_ASETIPDOC\"]",
+          "numero_doc": {
+            "selector": "#_ASEDOCNUM",
+            "maxlength": 15
+          },
+          "boton": "#IMAGE4",
+          "evento": "E'BUSCARDNI'"
+        },
+        "topicos_opciones_observadas": [
+          "TRIAJE",
+          "MEDICINA 1",
+          "PEDIATRIA 1",
+          "GINECOLOGIA",
+          "TOP. TRAUMATOLOGIA",
+          "TOP. CIRUGIA",
+          "SHOCK TRAUMA",
+          "SALA OBSERVACION ADULTOS",
+          "SALA OBSERVACION NIÑOS",
+          "ENFERMERIA",
+          "OBSTETRICIA"
+        ],
+        "combo_seleccion_wc": "select[name$=\"_CMBOSELE\"]"
+      },
+      "senales_especiales": {
+        "resultados_lab_listos": "a[onclick*=\"W0062E'VERRESULTADO'\"]",
+        "riesgo_pii_dom": "Enlaces FUGAPACIENTE incluyen el nombre del paciente dentro de confirm(...)."
+      },
+      "programacion_asignada": {
+        "tabla": "GRIDPROG",
+        "filtros": {
+          "fecha": {
+            "selector": "#_PROPERFEC",
+            "maxlength": 10,
+            "evento": "E'BUSCAPROGA'",
+            "boton": "#IMGBUSFECPROG"
+          },
+          "emergencia": "select[name=\"_EMECOD\"]",
+          "tipo_doc_profesional": "select#_TIPDOCIDENPERCODBUS",
+          "buscar_profesional": {
+            "evento": "E'BUSCAPROGAMED'",
+            "boton": "#IMGBUSPROGMED"
+          }
+        },
+        "columnas": [
+          "Servicio Hospitalario",
+          "Actividad",
+          "Actividad Específica",
+          "Fec Turno",
+          "HInTur",
+          "HFinTur",
+          "Estado",
+          ""
+        ],
+        "evento_seleccionar": "E'SELPROGRA'.XXXX",
+        "hidden_por_fila": [
+          "_SERVHOSDESCOR_XXXX",
+          "_ACTDESCOR_XXXX",
+          "_ACTESPNOM_XXXX",
+          "_PROPERFECAUX_XXXX",
+          "_PROPERTURHORINIAUX_XXXX",
+          "_PROPERTURHORFINAUX_XXXX",
+          "_ESTPROGCITNOM_XXXX",
+          "_AREHOSCODAUX_XXXX",
+          "_SERVHOSCODAUX_XXXX",
+          "_ACTCODAUX_XXXX",
+          "_ACTESPCODAUX_XXXX",
+          "_ESTPROGCITCODAUX_XXXX"
+        ]
+      },
+      "extension_detectada_en_captura": [
+        "button#ess-btn-view"
+      ],
+      "fecha_ultima_verificacion": "2026-12-17"
+    },
+    "hbusmatselreccas": {
+      "estado": "verificado",
+      "servlet": "hbusmatselreccas",
+      "modulo_extension": "modules/auto-receta.js",
+      "modulo_sgss": "Popup de búsqueda de medicamentos/materiales (Farmacia)",
+      "busqueda": {
+        "codigo": {
+          "selector": "#_MATCOD",
+          "maxlength": 9,
+          "evento": "E'BUSCA1'",
+          "lupa": "#IMAGE1"
+        },
+        "descripcion": {
+          "selector": "#_MATDES",
+          "maxlength": 100,
+          "evento": "E'BUSCA2'",
+          "lupa": "#IMAGE2"
+        },
+        "hidden_almacen": [
+          "_TIPALMCOD",
+          "_ALMCOD"
+        ]
+      },
+      "grilla_resultados": {
+        "id": "MIGRID",
+        "columnas": [
+          "Codigo",
+          "Descripcion",
+          "Unidad",
+          "Disponible"
+        ],
+        "hidden_por_fila": [
+          "_MATCOD1_XXXX",
+          "_MATDES1_XXXX",
+          "_UNIATECOD_XXXX",
+          "_SALDIS_XXXX"
+        ],
+        "paginacion_eventos": [
+          "E'INICIO'",
+          "E'ATRAS'",
+          "E'SIGUIENTE'",
+          "E'FINAL'"
+        ],
+        "cerrar": "input[name=\"BTN_CANCEL\"]"
+      },
+      "errores_observados": {
+        "selector": ".ErrorViewer",
+        "patron_bloqueo": "Material en Almacén Bloqueado: <nombre_material>"
+      },
+      "bug_extension_detectado": "auto-receta.js inyecta su UI (ar-btn-*) también dentro de este popup."
+    },
+    "hregrecetaemer": {
+      "estado": "verificado_antes_y_despues_de_grabar",
+      "servlet": "hregrecetaemer",
+      "modulo_extension": "modules/auto-receta.js",
+      "modulo_sgss": "Emergencia — Registro de Receta",
+      "formulario_ingreso": {
+        "codigo_material": {
+          "selector": "#_MATCOD",
+          "maxlength": 9
+        },
+        "descripcion": {
+          "selector": "#_MATDES",
+          "maxlength": 100
+        },
+        "cantidad": {
+          "selector": "#_CANTSOL",
+          "maxlength": 10
+        },
+        "dias": {
+          "selector": "#_DIASCAN",
+          "maxlength": 3
+        },
+        "diagnostico": {
+          "selector": "select[name=\"_SOLMADDIAGCOD\"]"
+        },
+        "indicaciones": {
+          "selector": "#_INDICACIONES",
+          "maxlength": 100
+        },
+        "lupa_buscar": "#BUSDESCODIGO",
+        "evento_buscar": "EENTER."
+      },
+      "grilla_medicamentos": {
+        "id": "MIGRILLA",
+        "filas_observadas": 27,
+        "sufijos_fila": "_0001.._0027",
+        "hidden_por_fila": [
+          "MATCOD_XXXX",
+          "MATDES_XXXX",
+          "UNIATECOD_XXXX"
+        ],
+        "editables_por_fila": {
+          "cantidad": {
+            "selector": "#_SOLMADCAN_XXXX",
+            "maxlength": 6
+          },
+          "dias": {
+            "selector": "#_SOLMADDIASCAN_XXXX",
+            "maxlength": 4
+          },
+          "diagnostico": {
+            "selector": "select[name=\"_DIAGCOD1_XXXX\"]"
+          },
+          "indicaciones": {
+            "selector": "#_SOLMADIND_XXXX",
+            "maxlength": 100
+          }
+        }
+      },
+      "estado_post_grabacion": {
+        "mensaje_exito": "Receta se grabó con éxito",
+        "cabecera_emitida": "#TBL_RESSOLMAT (Nro Receta Emitida + Fecha de Emision)",
+        "prefijo_wc_observado": "W0077",
+        "grilla_grabada": "table[id$=\"MIGRILLA\"] (ej. #W0077MIGRILLA)",
+        "columnas_grilla": [
+          "Código",
+          "Descripción",
+          "Unidad",
+          "Vía Adm.Medicamento",
+          "Cantidad Solicitada",
+          "Días de Duración",
+          "Estado",
+          "Diagnóstico",
+          "Indicaciones"
+        ],
+        "hidden_por_fila_wc": [
+          "W0077MATCOD_XXXX",
+          "W0077MATDES_XXXX",
+          "W0077UNIATECOD_XXXX",
+          "W0077SOLMADCAN_XXXX",
+          "W0077SOLMADDIASCAN_XXXX",
+          "W0077ESTATEMATDES_XXXX",
+          "W0077SOLMADIND_XXXX"
+        ],
+        "botones_wc": {
+          "actualizar_dx": "input[name$=\"BTNACTDX\"]",
+          "eliminar_item": "<WC>E_ELIBMP",
+          "ver_consumo": "<WC>E'VERCONSUMO'"
+        }
+      },
+      "botones": {
+        "grabar": {
+          "name": "BTNCONFMAT",
+          "label": "Grabar",
+          "onclick": "GX_setgridevent(21, 28);GX_setevent('E\\'CONFIMA_MAT\\'.');",
+          "nota": "El evento real de EsSalud tiene el typo CONFIMA_MAT (sin la R)."
+        },
+        "agregar_kit": {
+          "name": "BTNAGREGARKIT",
+          "label": "Agregar Kit",
+          "evento": "E'AGREGAR_KIT'",
+          "tabla_kit": "GRIDKIT"
+        },
+        "otros": [
+          "BTNELIMINAR",
+          "BTNIMPTICKET",
+          "BTN_FIRMA",
+          "BTN_ENTER1",
+          "BTN_ENTER2",
+          "BUTTON1"
+        ]
+      },
+      "hidden_clinicos_utiles": [
+        "_SALACT",
+        "_MATFACCNV",
+        "_VIAADMMEDCOD",
+        "_VIAADMMEDDES",
+        "_FLGMATSIC",
+        "_FLGTIPNARCO",
+        "_SOLMATDOCNUM",
+        "_ACTMEDNUM"
+      ],
+      "bugs_reportados_auto_receta": [
+        "Off-by-one en marcado de stock: cuando un medicamento no tiene stock o está bloqueado en almacén, se pinta en rojo la medicina SIGUIENTE en lugar de la que realmente falló.",
+        "Falta notificación explícita/toast real que indique 'Medicamento agotado en stock' (o 'bloqueado en almacén') cuando ocurre el fallo."
+      ]
+    },
+    "hsolexaauxformhosemev2": {
+      "estado": "verificado_antes_y_despues_de_grabar",
+      "servlet": "hsolexaauxformhosemev2",
+      "modulo_extension": "modules/auto-laboratorio.js",
+      "modulo_sgss": "Exámenes Auxiliares (Patología Clínica, Imagenología y Anatomía Patológica)",
+      "deteccion_modo": {
+        "nota_critica": "Patología Clínica, Imagenología y Anatomía Patológica comparten el mismo servlet y los mismos nodos ocultos en el DOM (incluidos #TBL_SEDA_CONT y #TBL_INFO_COMP_CITO).",
+        "criterio_recomendado": "Detectar modo leyendo texto visible del encabezado ('PATOLOGIA CLINICA' vs 'IMAGENOLOGIA' vs Anatomía Patológica) o el valor del hidden _SOLEXATIPEXACOD + visibilidad real."
+      },
+      "cabecera_comun": {
+        "servicio": "select#_SOLEXASERVHOSCOD",
+        "indicaciones_generales": {
+          "selector": "textarea#_SOLEXAIND",
+          "maxlength": 600
+        },
+        "tipo_estudio": "select[name=\"_SOLEXATIPESTCOD\"]",
+        "evento_tipo_estudio": "E'DEFINE_TIPO_ESTUDIO'",
+        "lupa_buscar": "#BUSDESCODIGO"
+      },
+      "estado_1_sin_solicitud_aun": {
+        "condicion": "Número de Solicitud == 0 (antes de grabar el 1.er examen)",
+        "codigo_examen": {
+          "selector": "input#_CPSCOD",
+          "maxlength": 10
+        },
+        "evento_buscar": "E'BUSCAR'.",
+        "indicaciones_examen": {
+          "selector": "input#_SOLEXDIND",
+          "tag": "INPUT",
+          "maxlength": 200
+        },
+        "contraste": "select[name=\"_SOLEXDCONTRFLG\"]",
+        "sedacion": "select[name=\"_SOLEXDSEDAFLG\"]",
+        "boton_seleccionar": {
+          "name": "BTN_AGREGAR_LISTA",
+          "evento": "E'AGREGAR A LISTA'"
+        },
+        "boton_grabar": {
+          "name": "BTN_GRABAR",
+          "label": "Grabar",
+          "onclick": "GX_setgridevent(142, 1);GX_setevent('E\\'GRABAR\\'.');"
+        }
+      },
+      "estado_2_solicitud_creada": {
+        "condicion": "Número de Solicitud > 0 (después de grabar el 1.er examen; GeneXus monta un Web Component)",
+        "prefijo_wc_observado": "W0184",
+        "selectores_resilientes": {
+          "codigo_examen": {
+            "selector": "input[id$=\"_SOLEXDCPSCOD\"]",
+            "maxlength": 10
+          },
+          "indicaciones_examen": {
+            "selector": "textarea[id$=\"_SOLEXDIND\"]",
+            "tag": "TEXTAREA",
+            "maxlength": 200
+          },
+          "contraste": "select[name$=\"_SOLEXDCONTRFLG\"]",
+          "sedacion": "select[name$=\"_SOLEXDSEDAFLG\"]",
+          "boton_agregar": {
+            "selector": "input[name$=\"INGRESAR\"]",
+            "label": "Agregar Examen",
+            "onclick_observado": "GX_setgridevent(112, 1);GX_setevent('W0184E\\'GRABAR\\'.');"
+          },
+          "grilla_solicitados": "table[id$=\"MIGRILLA\"]",
+          "columnas_grilla": [
+            "Codigo",
+            "Descripción Examen",
+            "Perfil",
+            "Indicaciones",
+            "Resultado"
+          ]
+        },
+        "hidden_por_fila_wc": [
+          "W0184SOLEXDCPSCOD_XXXX",
+          "W0184SOLEXDCPSDES_XXXX",
+          "W0184SOLEXDIND_XXXX",
+          "W0184SOLEXDRES_XXXX",
+          "W0184SOLEXARESFLG_XXXX"
+        ],
+        "evento_eliminar_fila": "<WC>E_ELIREP.CLICK.XXXX",
+        "tamizaje_vih_wc": {
+          "tabla": "W0184TBLTAMVIH",
+          "selects": [
+            "W0184_ANTPERFISTAZPOBTIP",
+            "W0184_ANTPERFISTAZCONTIP"
+          ]
+        }
+      },
+      "plantillas_nativas": {
+        "tabla_contenedor": "TBL_PLANTILLA",
+        "select_grupo": "select[name=\"_PSEAGGRPCOD\"]",
+        "grillas": [
+          "GRID_PLANTILLA",
+          "GRID_PLANTILLA_CONFIRMAR",
+          "GRIDSOLEXAGEN"
+        ],
+        "botones": [
+          "BTN_PLANTILLA_SELECCIONAR",
+          "BTN_PLANTILLA_CONFIRMAR"
+        ]
+      },
+      "anatomia_patologica_embebida": {
+        "citologia": {
+          "tabla": "TBL_INFO_COMP_CITO",
+          "campos": [
+            "_SOLEXAGESTANTE",
+            "_SOLEXAPARIDAD",
+            "_SOLEXAGESTACION",
+            "_SOLEXAPARTOS",
+            "_SOLEXATRATHORM",
+            "_SOLEXAFCHULTPAP",
+            "_SOLEXAIVAA",
+            "_SOLEXASOSPCANCER",
+            "_SOLEXAOBSER"
+          ]
+        },
+        "necropsia": {
+          "tabla": "TBL_INFO_COMP_NECRO",
+          "campos": [
+            "_SOLEXAFCHDEF",
+            "_SOLEXAHORDEF"
+          ]
+        },
+        "resumen_clinico": {
+          "tabla": "TBL_INFOR_CLINICA",
+          "campos": {
+            "_SOLEXARESUHC": {
+              "tag": "TEXTAREA",
+              "maxlength": 800
+            },
+            "_SOLEXAHALLOPE": {
+              "tag": "TEXTAREA",
+              "maxlength": 600
+            },
+            "_SOLEXAPROCQX": {
+              "tag": "INPUT",
+              "maxlength": 80
+            }
+          }
+        }
+      }
+    },
+    "hatencmedhospv2": {
+      "estado": "verificado",
+      "servlet": "hatencmedhospv2",
+      "modulo_extension": "modules/hud-clinico.js",
+      "modulo_sgss": "Hospitalización — Atención Médica / Evolución",
+      "textareas_clinicos": {
+        "anamnesis": {
+          "selector": "#_ATENHOSANAM",
+          "maxlength": 2500
+        },
+        "examen_clinico": {
+          "selector": "#_ATENHOSEXAMCLIN",
+          "maxlength": 2500
+        },
+        "evolucion": {
+          "selector": "#_ATENHOSEVOL",
+          "maxlength": 2500
+        },
+        "plan_trabajo": {
+          "selector": "#_ATENHOSPLANTRA",
+          "maxlength": 2500
+        },
+        "indicaciones": {
+          "selector": "#_ATENHOSINDI",
+          "maxlength": 2500
+        }
+      },
+      "signos_vitales": {
+        "pa_sistolica": {
+          "selector": "#_SIGVITPREARTSIST",
+          "maxlength": 3
+        },
+        "pa_diastolica": {
+          "selector": "#_SIGVITPREARTDIAS",
+          "maxlength": 3
+        },
+        "fc_pulso": {
+          "selector": "#_SIGVITPULSO",
+          "maxlength": 3
+        },
+        "pvc": {
+          "selector": "#_SIGVITPREVENCEN",
+          "maxlength": 2
+        },
+        "fr": {
+          "selector": "#_SIGVITRESP",
+          "maxlength": 3
+        },
+        "sat_o2": {
+          "selector": "#_SIGVITSATO2",
+          "maxlength": 3
+        },
+        "fio2": {
+          "selector": "#_SIGVITFIO2",
+          "maxlength": 4
+        },
+        "temperatura": {
+          "selector": "#_SIGVITTEMP",
+          "maxlength": 4
+        },
+        "peso_kg": {
+          "selector": "#_SIGVITPESO",
+          "maxlength": 7
+        },
+        "talla_m": {
+          "selector": "#_SIGVITTALLA",
+          "maxlength": 4
+        }
+      },
+      "escalas": {
+        "dolor_eva": "select#_SIGVITESCDOL",
+        "glasgow": [
+          "_SIGVITESCGLAAO",
+          "_SIGVITESCGLARV",
+          "_SIGVITESCGLARM"
+        ],
+        "pulmonary_score": [
+          "_SIGVITSPSIBIL",
+          "_SIGVITSPECM"
+        ]
+      },
+      "diagnosticos": {
+        "grilla": "GRIDDIAG",
+        "codigo_cie10": {
+          "selector": "#_DIAGCOD",
+          "maxlength": 7
+        },
+        "busqueda_texto": {
+          "selector": "#_DIAGDESBUS",
+          "maxlength": 70
+        },
+        "filas_hidden": [
+          "CTLDIAGCOD_XXXX",
+          "CTLDIAGDES_XXXX"
+        ],
+        "filas_tipo": "select[name=\"CTLTIPODIAGCOD_XXXX\"]"
+      },
+      "tamizaje_neonatal": {
+        "tabla": "TBLTAMNEO",
+        "prefijo_selects": "_TAMNEO"
+      },
+      "cierre_y_botones": {
+        "resultado_atencion": "select#_RESATENINTECOD",
+        "fecha_probable_alta": {
+          "selector": "#_ATENHOSFECPROALTA",
+          "maxlength": 10
+        },
+        "grabar": {
+          "name": "BTN_ENTER",
+          "label": "Grabar",
+          "onclick": "GX_setgridevent(127, 5);GX_setevent('E\\'GRABAR\\'.');"
+        },
+        "regresar": {
+          "name": "BUTTON3",
+          "evento": "E'SALIR'"
+        }
+      }
+    },
+    "hatencemetopicov2": {
+      "estado": "pendiente_captura",
+      "servlet": "hatencemetopicov2",
+      "modulo_extension": "modules/hud-clinico.js",
+      "modulo_sgss": "Emergencia — Atención Médica en Tópico",
+      "pendiente_verificar": [
+        "Confirmar si los textareas llevan prefijo _ATEEME* en lugar de _ATENHOS* y su maxlength real.",
+        "Confirmar IDs de signos vitales y botón Grabar en Emergencia."
+      ]
+    }
+  },
+  "latencias_y_sincronizacion": {
+    "verificado_en_hospital": false,
+    "estrategia_recomendada": "Priorizar detección de estado en el DOM (MutationObserver o polling liviano sobre cambios de valor/tabla/botón) y usar timeouts solo como techo de seguridad, porque la latencia del servidor SGSS varía por hora.",
+    "mediciones_pendientes_ms": {
+      "hbusatentopico_post_refrescar_ms": null,
+      "hregrecetaemer_buscar_codigo_ms": null,
+      "hregrecetaemer_grabar_item_ms": null,
+      "hsolexaaux_buscar_codigo_ms": null,
+      "hsolexaaux_grabar_primer_examen_ms": null,
+      "hsolexaaux_agregar_examen_wc_ms": null,
+      "hatencmedhospv2_grabar_ms": null
+    }
+  },
+  "brechas_por_resolver": [
+    "Corregir en auto-receta.js el off-by-one que pinta de rojo el medicamento SIGUIENTE en lugar del agotado/bloqueado, y emitir notificación real ('Medicamento agotado en stock' / 'Material en almacén bloqueado').",
+    "Evitar que auto-receta.js inyecte su UI (ar-btn-*) dentro del popup hbusmatselreccas.",
+    "Capturar DOM de hatencemetopicov2 (Atención Médica en Emergencia).",
+    "Capturar textos restantes de .ErrorViewer (sin stock, duplicado, examen inválido, sesión expirada).",
+    "Verificar en la extensión por qué auto-laboratorio.js y hud-clinico.js no inyectaron su UI en hsolexaauxformhosemev2 ni en hatencmedhospv2."
+  ]
+}

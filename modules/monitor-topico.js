@@ -1,0 +1,1018 @@
+(function () {
+  'use strict';
+
+  function __initMonitor() {
+    // ESSI Tools — Monitor de Tópico v2.1 (Contrato real SGSS hbusatentopico)
+    // - Solo monta el HUD si existe #IMAGE3
+    // - Soporta grilla real SGSS table[id$="MIGRID"] (Web Component dinámico ej. W0062MIGRID)
+    // - Prioriza clave única Acto Médico (input[name*="ADMEMEACTMEDNUM_"]) para DNI/CE/Pasaporte/RN
+    // - Soporta recarga completa POST GeneXus en #IMAGE3 sin absorber pacientes nuevos
+    // - Expiración diaria de START_TS y seenMap con TTL + protección de filas visibles
+    // - Cero PII en ntfy.sh y jamás lee atributos onclick (FUGAPACIENTE expone PII en confirm)
+
+    const CFG = {
+      NTFY_TOPIC_DEFAULT: '',             // Configurable en popup.html (tópico aleatorio largo)
+      REFRESH_SEC: 30,
+      MAX_SEEN: 2500,
+      SEEN_TTL_MS: 24 * 60 * 60 * 1000,   // 24 horas para purga de vistos no presentes en tabla
+      START_MAX_AGE_MS: 24 * 60 * 60 * 1000, // Expiración máxima de base de referencia (24h / cambio de día)
+      START_TOLERANCE_MS: 20 * 60 * 1000, // 20 min de tolerancia ante desfase de reloj PC vs Servidor
+      PENDING_SCAN_TTL_MS: 60 * 1000,     // Ventana para reconocer recarga completa iniciada por #IMAGE3
+      CHANGE_DETECT_TIMEOUT_MS: 5000,     // Tiempo máx esperando que el DOM empiece a cambiar tras clic
+      STABILIZE_TIMEOUT_MS: 12000,        // Tiempo máx total esperando que la tabla termine de cargar
+      STABILIZE_INTERVAL_MS: 600,
+      BOOT_TIMEOUT_MS: 20000,
+      HUD_HIDDEN_BY_DEFAULT: true,
+      ENABLE_AUDIO: true,
+      ENABLE_HIGHLIGHT: false,
+      ENABLE_SCROLL: false,
+      ENABLE_LOGS: true
+    };
+
+    const KEYS = {
+      ENABLED: 'sgss_enabled_v22',
+      START_TS: 'sgss_start_ts_v22',
+      START_DAY: 'sgss_start_day_v22',
+      START_SAVED_AT: 'sgss_start_saved_at_v22',
+      CALIBRATED: 'sgss_calibrated_v22',
+      PENDING_SCAN_TS: 'sgss_pending_scan_ts_v22',
+      SEEN: 'sgss_seen_v22',
+      HUD_VISIBLE: 'sgss_hud_visible_v22',
+      NTFY_ENABLED: 'sgss_ntfy_enabled_v22',
+      AUDIO_ENABLED: 'sgss_audio_enabled_v22'
+    };
+
+    const UI = {
+      PANEL_ID: 'sgss-panel-v22',
+      OPEN_ID: 'sgss-open-v22',
+      STYLE_ID: 'sgss-style-v22',
+      LOG_MAX: 8
+    };
+
+    let countdown = CFG.REFRESH_SEC;
+    let countdownTimer = null;
+    let cycleTimer = null;
+    let audioCtx = null;
+    let seenMap = new Map(); // Map<key, lastSeenTs>
+    let scanning = false;
+    let booted = false;
+    let tableRoot = null;
+    let lastNew = 0;
+    let logLines = [];
+    let notifyQueue = Promise.resolve();
+    let activeNtfyTopic = CFG.NTFY_TOPIC_DEFAULT;
+
+    const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+    const lnorm = s => norm(s).toLowerCase();
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const now = () => Date.now();
+    const hhmmss = () => {
+      const d = new Date();
+      return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+    };
+    const getTodayDayKey = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const fmtTs = ts => {
+      if (!ts) return '--:--';
+      const d = new Date(ts);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    const escapeHtml = str => String(str || '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+
+    const lsGet = (k, fallback = null) => {
+      try {
+        const v = localStorage.getItem(k);
+        return v === null ? fallback : v;
+      } catch {
+        return fallback;
+      }
+    };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+    const lsDel = k => { try { localStorage.removeItem(k); } catch {} };
+
+    const getEnabled = () => lsGet(KEYS.ENABLED, '1') !== '0';
+    const setEnabled = v => lsSet(KEYS.ENABLED, v ? '1' : '0');
+    const getHudVisible = () => lsGet(KEYS.HUD_VISIBLE, CFG.HUD_HIDDEN_BY_DEFAULT ? '0' : '1') === '1';
+    const setHudVisible = v => lsSet(KEYS.HUD_VISIBLE, v ? '1' : '0');
+    const getNtfyEnabled = () => lsGet(KEYS.NTFY_ENABLED, '1') !== '0';
+    const setNtfyEnabled = v => lsSet(KEYS.NTFY_ENABLED, v ? '1' : '0');
+    const getAudioEnabled = () => lsGet(KEYS.AUDIO_ENABLED, CFG.ENABLE_AUDIO ? '1' : '0') !== '0';
+    const setAudioEnabled = v => lsSet(KEYS.AUDIO_ENABLED, v ? '1' : '0');
+    const getStartTs = () => {
+      const n = Number(lsGet(KEYS.START_TS, '0'));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const setStartTs = ts => lsSet(KEYS.START_TS, String(ts));
+    const getStartDay = () => lsGet(KEYS.START_DAY, '') || '';
+    const setStartDay = day => lsSet(KEYS.START_DAY, day);
+    const getStartSavedAt = () => {
+      const n = Number(lsGet(KEYS.START_SAVED_AT, '0'));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const setStartSavedAt = ts => lsSet(KEYS.START_SAVED_AT, String(ts));
+    const isCalibrated = () => lsGet(KEYS.CALIBRATED, '0') === '1';
+    const setCalibrated = v => lsSet(KEYS.CALIBRATED, v ? '1' : '0');
+    const setPendingScanTs = ts => lsSet(KEYS.PENDING_SCAN_TS, String(ts));
+    const clearPendingScanTs = () => lsDel(KEYS.PENDING_SCAN_TS);
+    const consumePendingScan = () => {
+      const ts = Number(lsGet(KEYS.PENDING_SCAN_TS, '0'));
+      clearPendingScanTs();
+      return Number.isFinite(ts) && ts > 0 && (now() - ts) <= CFG.PENDING_SCAN_TTL_MS;
+    };
+
+    function isBaseExpired() {
+      const startTs = getStartTs();
+      const startDay = getStartDay();
+      const savedAt = getStartSavedAt();
+      if (!startTs || !startDay) return true;
+      if (startDay !== getTodayDayKey()) return true;
+      if (savedAt > 0 && (now() - savedAt) > CFG.START_MAX_AGE_MS) return true;
+      return false;
+    }
+
+    function loadNtfyTopicFromStorage() {
+      return new Promise(resolve => {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+          chrome.storage.local.get(['ntfy_topic'], (res) => {
+            activeNtfyTopic = String((res && res.ntfy_topic) || '').trim();
+            resolve(activeNtfyTopic);
+          });
+        } else {
+          activeNtfyTopic = CFG.NTFY_TOPIC_DEFAULT;
+          resolve(activeNtfyTopic);
+        }
+      });
+    }
+
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'local' || !changes.ntfy_topic) return;
+        activeNtfyTopic = String(changes.ntfy_topic.newValue || '').trim();
+        refreshHUD();
+        addLog(activeNtfyTopic ? 'Tópico ntfy actualizado' : 'Tópico ntfy vacío', 'info');
+      });
+    }
+
+    function loadSeen() {
+      seenMap = new Map();
+      const cutoff = now() - CFG.SEEN_TTL_MS;
+      try {
+        const parsed = JSON.parse(lsGet(KEYS.SEEN, '{}'));
+        if (Array.isArray(parsed)) {
+          // Compatibilidad con formato antiguo (array de claves)
+          const ts = now();
+          for (const key of parsed) {
+            if (typeof key === 'string' && key) seenMap.set(key, ts);
+          }
+        } else if (parsed && typeof parsed === 'object') {
+          for (const [key, tsRaw] of Object.entries(parsed)) {
+            const ts = Number(tsRaw);
+            if (key && Number.isFinite(ts) && ts >= cutoff) {
+              seenMap.set(key, ts);
+            }
+          }
+        }
+      } catch {
+        seenMap = new Map();
+      }
+    }
+
+    function persistSeen(protectedKeys = []) {
+      const protectedSet = new Set(protectedKeys.filter(Boolean));
+      const cutoff = now() - CFG.SEEN_TTL_MS;
+
+      for (const [key, ts] of seenMap.entries()) {
+        if (!protectedSet.has(key) && ts < cutoff) {
+          seenMap.delete(key);
+        }
+      }
+
+      if (seenMap.size > CFG.MAX_SEEN) {
+        const entries = [...seenMap.entries()].sort((a, b) => a[1] - b[1]);
+        const excess = seenMap.size - CFG.MAX_SEEN;
+        let removed = 0;
+        for (const [key] of entries) {
+          if (removed >= excess) break;
+          if (protectedSet.has(key)) continue;
+          seenMap.delete(key);
+          removed++;
+        }
+      }
+
+      const obj = {};
+      for (const [k, v] of seenMap.entries()) obj[k] = v;
+      lsSet(KEYS.SEEN, JSON.stringify(obj));
+    }
+
+    const hasSeen = key => !!key && seenMap.has(key);
+
+    function touchVisibleSeen(rows) {
+      const ts = now();
+      let touched = false;
+      for (const row of rows) {
+        if (row.key && seenMap.has(row.key)) {
+          seenMap.set(row.key, ts);
+          touched = true;
+        }
+      }
+      return touched;
+    }
+
+    function rememberMany(keys, protectedKeys = []) {
+      const ts = now();
+      let changed = false;
+      for (const key of keys) {
+        if (key) {
+          if (!seenMap.has(key)) changed = true;
+          seenMap.set(key, ts);
+        }
+      }
+      if (changed || protectedKeys.length > 0) {
+        persistSeen(protectedKeys);
+      }
+    }
+
+    const clearSeen = () => {
+      seenMap = new Map();
+      lsDel(KEYS.SEEN);
+    };
+
+    function addLog(msg, type = 'info') {
+      if (!CFG.ENABLE_LOGS) return;
+      const color = type === 'ok' ? '#86efac' : type === 'warn' ? '#fde68a' : type === 'err' ? '#fca5a5' : '#93c5fd';
+      logLines.unshift({ msg: `${hhmmss()} ${msg}`, color });
+      if (logLines.length > UI.LOG_MAX) logLines.pop();
+      renderLog();
+    }
+
+    function renderLog() {
+      const p = document.getElementById(UI.PANEL_ID); if (!p) return;
+      const el = p.querySelector('.sgss-log'); if (!el) return;
+      el.innerHTML = logLines.map(l => `<div style="color:${l.color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(l.msg)}</div>`).join('');
+    }
+
+    function getBtn() { return document.getElementById('IMAGE3'); }
+
+    function parseIngresoToTs(s) {
+      const cleaned = norm(s);
+      const m = cleaned.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (!m) return 0;
+      const [, dd, mm, yyyy, hh, mi, ss] = m;
+      return new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(mi), Number(ss || 0)).getTime();
+    }
+
+    function scoreRow(cells) {
+      const text = lnorm(cells.join(' | '));
+      let s = 0;
+      if (cells.length >= 8) s += 2;
+      if (parseIngresoToTs(cells[0] || '') > 0) s += 4;
+      if (/\b(d\.?n\.?i\.?|c\.?e\.?|carnet|pasap\w*|p\.?t\.?p\.?|c\.?p\.?p\.?|c\.?n\.?v\.?|r\.?n\.?|sin\s*doc|s\/d|acta|otro)\b/i.test(text)) s += 2;
+      const docCell = (cells[2] || '').replace(/[^a-zA-Z0-9-]/g, '');
+      if (docCell.length >= 4 || /\b\d{8,12}\b/.test(text)) s += 2;
+      if (/(fuga|atendido|pendiente|espera|en atenci[oó]n|alta|observ|triaje)/i.test(text)) s += 1;
+      if (/(top\.|topico|tópico|emerg|pediat|medicina|cirug|ginec|traum|shock|obst)/i.test(text)) s += 1;
+      if (/apellidos y nombre paciente/i.test(text)) s -= 15;
+      if (/^ingreso\b/i.test(text)) s -= 15;
+      if (/tipo\s*doc/i.test(text)) s -= 10;
+      return s;
+    }
+
+    function locateTableRoot(forceRescan = false) {
+      if (!forceRescan && tableRoot && document.contains(tableRoot)) return tableRoot;
+      tableRoot = null;
+
+      // Prioridad 1: Grilla real de SGSS/GeneXus (prefijo WC dinámico ej. W0062MIGRID)
+      const gxGrids = [...document.querySelectorAll('table[id$="MIGRID"]')];
+      for (const tbl of gxGrids) {
+        if (tbl.offsetParent !== null) {
+          tableRoot = tbl.tBodies && tbl.tBodies.length ? tbl.tBodies[0] : tbl;
+          return tableRoot;
+        }
+      }
+
+      // Prioridad 2: Heurística general (compatibilidad simulador y tablas alternativas)
+      const candidates = [...document.querySelectorAll('tbody, table')];
+      let best = null;
+      let bestScore = -1;
+      for (const el of candidates) {
+        const rows = [...el.querySelectorAll('tr')].slice(0, 15);
+        if (!rows.length) continue;
+        let score = 0;
+        for (const tr of rows) {
+          const cells = [...tr.querySelectorAll('td')].map(td => norm(td.innerText));
+          if (!cells.length) continue;
+          score += scoreRow(cells);
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = el;
+        }
+      }
+      if (bestScore >= 5) tableRoot = best;
+      return tableRoot;
+    }
+
+    function readRowHidden(tr, pattern) {
+      const inp = tr.querySelector(`input[name*="${pattern}"], input[id*="${pattern}"]`);
+      return inp ? norm(inp.value) : '';
+    }
+
+    function getAllPatientRows(forceRescan = false) {
+      const root = locateTableRoot(forceRescan);
+      if (!root) return [];
+      const trs = root.querySelectorAll('tr');
+      const out = [];
+      for (const tr of trs) {
+        if (tr.offsetParent === null) continue;
+        const tds = tr.querySelectorAll('td');
+        if (!tds || tds.length < 8) continue;
+
+        // Leer hidden inputs GeneXus por fila cuando existan (nunca leer atributos onclick por PII)
+        const gxActoMed = readRowHidden(tr, 'ADMEMEACTMEDNUM_');
+        const gxIngreso = readRowHidden(tr, '_FECHORING_');
+        const gxDoc = readRowHidden(tr, '_DOCUMENTO_');
+        const gxNombre = readRowHidden(tr, '_APENOMPAC_');
+        const gxEdad = readRowHidden(tr, '_EDADATE_');
+        const gxTopico = readRowHidden(tr, '_ADMEMDTOPEMEDES_');
+        const gxPrioridad = readRowHidden(tr, '_ADMEMEPRIATEDESCOR_');
+        const gxEstado = readRowHidden(tr, '_ESTPEEDES_');
+
+        const cells = [];
+        for (const td of tds) cells.push(norm(td.innerText));
+
+        const ingreso = gxIngreso || cells[0] || '';
+        const ingresoTs = parseIngresoToTs(ingreso);
+        const nombre = gxNombre || cells[3] || '';
+
+        // En SGSS real (13 cols) col[2] trae "Tipo + Nro" unificados; en simulador legacy col[1]=Tipo, col[2]=Nro
+        const docSource = gxDoc || cells[2] || '';
+        const rawDocClean = docSource.replace(/[^a-zA-Z0-9-]/g, '').replace(/^-+|-+$/g, '').trim();
+        const rawDoc = /[a-zA-Z0-9]/.test(rawDocClean) ? rawDocClean : '';
+        const fallbackDoc = (cells.join(' | ').match(/\b\d{8,12}\b/) || [])[0] || '';
+        const docId = rawDoc || fallbackDoc;
+        const actoMed = gxActoMed || cells[5] || '';
+
+        const isGxStructured = Boolean(gxActoMed || gxIngreso || gxNombre);
+        const score = isGxStructured ? 10 : scoreRow(cells);
+
+        if (score < 5 || ingresoTs <= 0 || !nombre) continue;
+
+        // Clave única: priorizar Acto Médico (único incluso para RN, CE, Pasaporte o sin DNI)
+        const key = gxActoMed
+          ? `ACT:${gxActoMed}`
+          : `${docId || (actoMed ? `ACT:${actoMed}` : `NOM:${lnorm(nombre)}`)}__${ingreso}`;
+
+        out.push({
+          tr,
+          tipoDoc: cells[1] || '',
+          dni: docId,
+          actoMed,
+          ingreso,
+          nombre,
+          edad: gxEdad || cells[4] || '',
+          hcl: actoMed,
+          topico: gxTopico || cells[6] || '',
+          prioridad: gxPrioridad || cells[7] || '',
+          estado: gxEstado || cells[8] || '',
+          hasLabReady: Boolean(tr.querySelector('a[onclick*="VERRESULTADO"]')),
+          ingresoTs,
+          key,
+          top: tr.getBoundingClientRect().top
+        });
+      }
+      out.sort((a, b) => a.top - b.top);
+      return out;
+    }
+
+    // Obtiene la hora de referencia priorizando el reloj de la tabla del servidor SGSS
+    function computeAnchorTimestamp(rows) {
+      const validTs = (rows || []).map(r => r.ingresoTs).filter(ts => ts > 0);
+      if (validTs.length > 0) {
+        return Math.max(...validTs);
+      }
+      return now();
+    }
+
+    function rolloverDailyIfNeeded(rows) {
+      const today = getTodayDayKey();
+      if (getStartDay() === today) return;
+      const anchorTs = Math.max(getStartTs(), computeAnchorTimestamp(rows));
+      setStartTs(anchorTs);
+      setStartDay(today);
+      setStartSavedAt(now());
+      persistSeen((rows || []).map(r => r.key));
+      addLog(`Cambio de día aplicado (${today})`, 'info');
+    }
+
+    function ensureAudio() {
+      if (!getAudioEnabled()) return;
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      } catch {}
+    }
+
+    function beep() {
+      if (!getAudioEnabled()) return;
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      try {
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(820, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.05, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.14);
+      } catch {}
+    }
+
+    function injectStyle() {
+      if (document.getElementById(UI.STYLE_ID)) return;
+      if (document.documentElement && !document.documentElement.getAttribute('data-ar-skin')) {
+        document.documentElement.setAttribute('data-ar-skin', localStorage.getItem('ar_skin_v3') || 'light');
+      }
+      const s = document.createElement('style');
+      s.id = UI.STYLE_ID;
+      s.textContent = `
+        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:276px;border-radius:12px;padding:11px 12px;font-family:"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
+        #${UI.PANEL_ID}.hidden{display:none}
+        #${UI.PANEL_ID} .top-row{display:flex;align-items:center;gap:10px}
+        #${UI.PANEL_ID} .icon-wrap{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:12px}
+        #${UI.PANEL_ID} .meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+        #${UI.PANEL_ID} .count{font-size:26px;font-weight:700;line-height:1;letter-spacing:-.8px}
+        #${UI.PANEL_ID} .status{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+        #${UI.PANEL_ID} .badge{display:inline-block;font-size:10px;padding:2px 8px;border-radius:999px;color:#fff;font-weight:700;width:fit-content}
+        #${UI.PANEL_ID} .bar-wrap{margin-top:8px;height:5px;border-radius:999px;overflow:hidden}
+        #${UI.PANEL_ID} .bar{width:0%;height:100%;transition:width 1s linear}
+        #${UI.PANEL_ID} .subline{margin-top:7px;font-size:10.5px;display:flex;justify-content:space-between;font-weight:600}
+        #${UI.PANEL_ID} .ntfy-row{margin-top:6px;display:flex;align-items:center;gap:5px;font-size:10.5px;cursor:pointer;font-weight:600}
+        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:Consolas,"Courier New",monospace;font-size:9.8px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
+        #${UI.PANEL_ID} .actions{margin-top:8px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:10.5px;font-weight:600;cursor:pointer}
+        #${UI.OPEN_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483646;width:44px;height:44px;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0;margin:0;line-height:1;border-radius:50%;cursor:pointer;font-size:19px;transition:transform .16s ease}
+        #${UI.OPEN_ID}:hover{transform:scale(1.07)}
+        #${UI.OPEN_ID}.hide{display:none}
+        .sgss-new-row{background-color:#fff59d !important;outline:2px solid #d32f2f !important}
+
+        /* SKIN 1: STUDIO LIGHT (Predeterminado) */
+        html[data-ar-skin="light"] #${UI.PANEL_ID}{background:#f1f5f9;color:#0f172a;border:1px solid #94a3b8;box-shadow:0 16px 36px -6px rgba(15,23,42,.24),inset 0 1px 0 #fff}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .icon-wrap{background:#e2e8f0;border:1px solid #cbd5e1}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .count{color:#2b44b8}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .status, html[data-ar-skin="light"] #${UI.PANEL_ID} .subline, html[data-ar-skin="light"] #${UI.PANEL_ID} .ntfy-row{color:#334155}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .bar-wrap{background:#cbd5e1}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#3b5bdb,#10b981)}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid #cbd5e1;background:#0f172a;border-radius:6px;padding:5px 6px}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .actions button{background:linear-gradient(180deg,#fff,#f8fafc);color:#1e293b;border:1px solid #94a3b8}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .actions button:hover{border-color:#3b5bdb;color:#2b44b8}
+        html[data-ar-skin="light"] #${UI.OPEN_ID}{background:linear-gradient(135deg,#3b5bdb,#2b44b8);color:#fff;border:1px solid #1e3a8a;box-shadow:0 8px 22px rgba(30,58,138,.36)}
+
+        /* SKIN 2: STUDIO DARK */
+        html[data-ar-skin="studio"] #${UI.PANEL_ID}{background:linear-gradient(#121824,#121824) padding-box,linear-gradient(135deg,rgba(255,255,255,.28),rgba(99,102,241,.42),rgba(255,255,255,.06)) border-box;color:#f1f5f9;border:1px solid transparent;box-shadow:0 16px 36px -6px rgba(0,0,0,.7)}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .icon-wrap{background:#182234;border:1px solid rgba(255,255,255,.1)}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .count{background:linear-gradient(135deg,#818cf8,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .status, html[data-ar-skin="studio"] #${UI.PANEL_ID} .subline, html[data-ar-skin="studio"] #${UI.PANEL_ID} .ntfy-row{color:#cbd5e1}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .bar-wrap{background:rgba(255,255,255,.08)}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#6366f1,#34d399)}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid rgba(255,255,255,.08)}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .actions button{background:linear-gradient(180deg,#253352,#1a253d);color:#e2e8f0;border:1px solid rgba(255,255,255,.14)}
+        html[data-ar-skin="studio"] #${UI.OPEN_ID}{background:#121824;color:#fff;border:1px solid rgba(129,140,248,.5);box-shadow:0 10px 26px rgba(0,0,0,.6)}
+
+        /* SKIN 3: TEAL SGSS */
+        html[data-ar-skin="teal"] #${UI.PANEL_ID}{background:linear-gradient(180deg,rgba(8,30,40,.95),rgba(4,15,20,.98));color:#e0f7fa;border:1px solid rgba(77,208,225,.45);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.72)}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .icon-wrap{background:rgba(13,59,76,.6);border:1px solid rgba(77,208,225,.3)}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .count{color:#00e5ff}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .status, html[data-ar-skin="teal"] #${UI.PANEL_ID} .subline, html[data-ar-skin="teal"] #${UI.PANEL_ID} .ntfy-row{color:#b2ebf2}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .bar-wrap{background:rgba(77,208,225,.15)}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#00e5ff,#00e676)}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid rgba(77,208,225,.22)}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .actions button{background:linear-gradient(180deg,#104458,#092a38);color:#e0f7fa;border:1px solid rgba(77,208,225,.32);border-radius:5px}
+        html[data-ar-skin="teal"] #${UI.OPEN_ID}{background:#051720;color:#00e5ff;border:1px solid rgba(0,229,255,.55);box-shadow:0 10px 26px rgba(0,0,0,.7)}
+
+        /* SKIN 4: WIN95 CLASSIC */
+        html[data-ar-skin="win95"] #${UI.PANEL_ID}{background:#c0c0c0;color:#000;border-radius:0;border-top:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #808080;border-bottom:2px solid #808080;box-shadow:1px 1px 0 1px #000;font-family:Tahoma,"MS Sans Serif",sans-serif}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .icon-wrap{background:#dfdfdf;border-radius:0;border:1px inset #808080}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .count{color:#000080}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .bar-wrap{background:#fff;border:1px inset #808080;border-radius:0}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .bar{background:#000080}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .sgss-log{background:#000;border:2px inset #808080;padding:4px 5px}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .actions button{background:#c0c0c0;color:#000;border-radius:0;border-top:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #808080;border-bottom:2px solid #808080}
+        html[data-ar-skin="win95"] #${UI.OPEN_ID}{background:#c0c0c0;color:#000080;border:2px outset #fff}
+      `;
+      (document.head || document.documentElement).appendChild(s);
+    }
+
+    function buildHUD() {
+      if (!document.body) return;
+      injectStyle();
+      let panel = document.getElementById(UI.PANEL_ID);
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.id = UI.PANEL_ID;
+        if (!getHudVisible()) panel.classList.add('hidden');
+        panel.innerHTML = `
+          <div class="top-row">
+            <div class="icon-wrap"><svg class="sgss-bell" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8c-5.5 0-10 4.5-10 10v5.2c0 1.9-.7 3.8-2 5.1l-1.7 1.8c-.8.8-.2 2.1 1 2.1h25.4c1.2 0 1.8-1.3 1-2.1L36 28.3c-1.3-1.3-2-3.2-2-5.1V18c0-5.5-4.5-10-10-10z" fill="#f59e0b"/><circle cx="24" cy="34" r="2.4" fill="#fde68a"/></svg></div>
+            <div class="meta"><div class="count">${CFG.REFRESH_SEC}s</div><div class="status">Iniciando...</div><div class="badge" style="background:rgba(31,41,55,.55)">Sin nuevos</div></div>
+          </div>
+          <div class="bar-wrap"><div class="bar"></div></div>
+          <div class="subline"><span>Base: <span class="start-hhmm">--:--</span></span><span>Vistos: <span class="seen-count">0</span></span></div>
+          <div class="ntfy-row" title="Clic para activar/desactivar envío externo ntfy (cero PII)"><span>📲</span><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
+          <div class="sgss-log"></div>
+          <div class="actions"><button type="button" class="btn-toggle">Pausar</button><button type="button" class="btn-audio">Sonido</button><button type="button" class="btn-now">Ahora</button><button type="button" class="btn-test">Test ntfy</button><button type="button" class="btn-reset">Reset base</button><button type="button" class="btn-hide">Ocultar</button></div>
+        `;
+        document.body.appendChild(panel);
+      }
+      let open = document.getElementById(UI.OPEN_ID);
+      if (!open) {
+        open = document.createElement('button');
+        open.type = 'button';
+        open.id = UI.OPEN_ID;
+        open.title = 'Abrir Monitor de Tópico';
+        open.textContent = '🔔';
+        if (getHudVisible()) open.classList.add('hide');
+        document.body.appendChild(open);
+      }
+      bindUI();
+      refreshHUD('Iniciando...');
+    }
+
+    function bindUI() {
+      const p = document.getElementById(UI.PANEL_ID);
+      const ob = document.getElementById(UI.OPEN_ID);
+      if (!p || !ob) return;
+
+      p.querySelector('.btn-toggle').onclick = () => {
+        setEnabled(!getEnabled());
+        refreshHUD(getEnabled() ? 'Vigilando' : 'Pausado');
+        addLog(getEnabled() ? 'Reanudado' : 'Pausado', 'warn');
+        if (getEnabled() && !cycleTimer) scheduleNextCycle(CFG.REFRESH_SEC);
+      };
+      p.querySelector('.btn-audio').onclick = () => {
+        setAudioEnabled(!getAudioEnabled());
+        ensureAudio();
+        if (getAudioEnabled()) beep();
+        addLog(`Audio ${getAudioEnabled() ? 'ON' : 'OFF'}`, getAudioEnabled() ? 'ok' : 'warn');
+        refreshHUD(getAudioEnabled() ? 'Audio ON' : 'Audio OFF');
+      };
+      p.querySelector('.btn-now').onclick = async () => {
+        addLog('Refresh manual', 'info');
+        await doScan(true);
+      };
+      p.querySelector('.btn-test').onclick = () => sendTestNtfy();
+      p.querySelector('.btn-reset').onclick = () => {
+        const rows = getAllPatientRows(true);
+        const anchorTs = computeAnchorTimestamp(rows);
+        setStartTs(anchorTs);
+        setStartDay(getTodayDayKey());
+        setStartSavedAt(now());
+        setCalibrated(rows.length > 0);
+        clearSeen();
+        if (rows.length > 0) {
+          const keys = rows.map(r => r.key);
+          rememberMany(keys, keys);
+        }
+        lastNew = 0;
+        addLog(
+          rows.length > 0
+            ? `Base reseteada ${fmtTs(anchorTs)} (${rows.length} pac.)`
+            : 'Base reseteada (tabla vacía, calibrará luego)',
+          'warn'
+        );
+        refreshHUD('Base reseteada');
+      };
+      p.querySelector('.btn-hide').onclick = () => {
+        setHudVisible(false);
+        p.classList.add('hidden');
+        ob.classList.remove('hide');
+      };
+      p.querySelector('.ntfy-row').onclick = () => {
+        setNtfyEnabled(!getNtfyEnabled());
+        addLog(`ntfy ${getNtfyEnabled() ? 'ON' : 'OFF'}`, getNtfyEnabled() ? 'ok' : 'warn');
+        refreshHUD(getNtfyEnabled() ? 'ntfy ON' : 'ntfy OFF');
+      };
+      ob.onclick = () => {
+        ensureAudio();
+        setHudVisible(true);
+        p.classList.remove('hidden');
+        ob.classList.add('hide');
+      };
+    }
+
+    function refreshHUD(status) {
+      const p = document.getElementById(UI.PANEL_ID);
+      const ob = document.getElementById(UI.OPEN_ID);
+      if (!p || !ob) return;
+      const enabled = getEnabled();
+      const st = status !== undefined ? status : (enabled ? (lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando') : 'Pausado');
+      p.querySelector('.count').textContent = `${countdown}s`;
+      p.querySelector('.status').textContent = st;
+      p.querySelector('.btn-toggle').textContent = enabled ? 'Pausar' : 'Reanudar';
+      p.querySelector('.btn-audio').textContent = getAudioEnabled() ? 'Sonido ON' : 'Sonido OFF';
+      p.querySelector('.start-hhmm').textContent = getStartTs() ? fmtTs(getStartTs()) : '--:--';
+      p.querySelector('.seen-count').textContent = String(seenMap.size);
+      const topicEl = p.querySelector('.ntfy-topic-label');
+      if (topicEl) {
+        topicEl.textContent = activeNtfyTopic ? activeNtfyTopic : 'Sin tópico (configurar en Popup)';
+      }
+      const ntfyState = p.querySelector('.ntfy-state');
+      if (ntfyState) {
+        const active = getNtfyEnabled() && !!activeNtfyTopic;
+        ntfyState.textContent = !getNtfyEnabled() ? 'OFF' : (activeNtfyTopic ? 'ON' : 'LOCAL');
+        ntfyState.style.color = active ? '#34d399' : (getNtfyEnabled() ? '#fbbf24' : '#f87171');
+      }
+      const badge = p.querySelector('.badge');
+      if (!enabled) {
+        badge.textContent = 'Pausado';
+        badge.style.background = 'rgba(107,114,128,.55)';
+      } else if (lastNew > 0) {
+        badge.textContent = `Nuevos: ${lastNew}`;
+        badge.style.background = 'linear-gradient(135deg,rgba(245,158,11,.65),rgba(239,68,68,.55))';
+      } else {
+        badge.textContent = 'Sin nuevos';
+        badge.style.background = 'rgba(31,41,55,.55)';
+      }
+      const pct = ((CFG.REFRESH_SEC - countdown) / CFG.REFRESH_SEC) * 100;
+      p.querySelector('.bar').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      if (getHudVisible()) {
+        p.classList.remove('hidden');
+        ob.classList.add('hide');
+      } else {
+        p.classList.add('hidden');
+        ob.classList.remove('hide');
+      }
+    }
+
+    function sendLocalNotification(title, body) {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {
+            void chrome.runtime.lastError;
+          });
+        }
+      } catch {}
+    }
+
+    function sendNtfy(title, body, cb) {
+      if (!getNtfyEnabled()) {
+        addLog('ntfy desactivado (solo alerta local)', 'info');
+        if (cb) cb(false);
+        return;
+      }
+      notifyQueue = notifyQueue.then(() => new Promise(resolve => {
+        try {
+          const topic = String(activeNtfyTopic || '').trim();
+          if (!topic) {
+            addLog('Sin tópico ntfy (configurar en Popup)', 'warn');
+            if (cb) cb(false);
+            resolve();
+            return;
+          }
+          if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'SGSS_SEND_NTFY', topic, title, body }, (r) => {
+              const err = chrome.runtime.lastError;
+              const ok = !err && Boolean(r && r.ok);
+              addLog(
+                ok ? `ntfy OK ${r.status || 200}` : `ntfy ERROR ${(err && err.message) || (r && (r.status || r.error)) || 'red'}`,
+                ok ? 'ok' : 'err'
+              );
+              if (cb) cb(ok);
+              resolve();
+            });
+          } else {
+            addLog('ntfy no disponible', 'err');
+            if (cb) cb(false);
+            resolve();
+          }
+        } catch {
+          addLog('ntfy exception', 'err');
+          if (cb) cb(false);
+          resolve();
+        }
+      }));
+    }
+
+    // CERO PII: Jamás envía nombres, iniciales, DNI/CE ni HCL fuera del navegador
+    function notifyNewPatients(nuevos, allRows) {
+      const count = nuevos.length;
+      const enEspera = (allRows || []).filter(r => /pendiente|espera/i.test(r.estado)).length || (allRows ? allRows.length : count);
+      const title = count === 1
+        ? 'SGSS: Nuevo paciente en Topico'
+        : `SGSS: ${count} nuevos pacientes en Topico`;
+      const body = [
+        count === 1
+          ? `Nuevo paciente en Topico (En espera: ${enEspera})`
+          : `${count} nuevos pacientes en Topico (En espera: ${enEspera})`,
+        `Total en lista: ${allRows ? allRows.length : count}`,
+        `Hora alerta: ${hhmmss()}`
+      ].join('\n');
+
+      // Respaldo offline inmediato (notificación local del sistema operativo)
+      sendLocalNotification(title, body);
+      // Notificación remota sin PII (si el tópico está configurado y activo)
+      sendNtfy(title, body);
+    }
+
+    function sendTestNtfy() {
+      const title = 'SGSS Test Monitor';
+      const body = `Prueba de conexion Monitor Topico (v1.2)\nPrivacidad: Cero PII\nHora: ${hhmmss()}`;
+      addLog('Enviando prueba (local + ntfy)...', 'info');
+      sendLocalNotification(title, body);
+      sendNtfy(title, body, ok => refreshHUD(ok ? 'Test ntfy OK' : (activeNtfyTopic ? 'Test ntfy FALLO' : 'Solo alerta local')));
+    }
+
+    function seedSeenFromCurrent() {
+      const rows = getAllPatientRows(true);
+      if (rows.length > 0) {
+        const keys = rows.map(r => r.key);
+        rememberMany(keys, keys);
+      }
+      refreshHUD();
+      return rows;
+    }
+
+    function clearHighlights() {
+      if (!CFG.ENABLE_HIGHLIGHT) return;
+      document.querySelectorAll('.sgss-new-row').forEach(el => el.classList.remove('sgss-new-row'));
+    }
+
+    function highlightRow(row) {
+      if (!CFG.ENABLE_HIGHLIGHT || !row || !row.tr) return;
+      row.tr.classList.add('sgss-new-row');
+      if (CFG.ENABLE_SCROLL) {
+        try { row.tr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {}
+      }
+    }
+
+    function buildSnapshot(rows) {
+      return rows.slice(0, 12).map(r => `${r.key}_${r.estado}`).join('||');
+    }
+
+    // Evalúa las filas actuales contra la base de referencia y seenMap (usado en doScan y tras recarga completa)
+    function evaluateRows(rows, source = 'scan') {
+      if (!rows.length) {
+        lastNew = 0;
+        refreshHUD('Sin filas');
+        addLog(source === 'scan' ? 'Tabla vacía tras refresh' : 'Tabla vacía en espera', 'info');
+        return 0;
+      }
+
+      const visibleKeys = rows.map(r => r.key);
+      touchVisibleSeen(rows);
+
+      // Si el monitor arrancó con la tabla vacía, calibra el reloj base con la primera carga real del servidor
+      if (!isCalibrated()) {
+        const anchorTs = computeAnchorTimestamp(rows);
+        setStartTs(anchorTs);
+        setStartDay(getTodayDayKey());
+        setStartSavedAt(now());
+        setCalibrated(true);
+        addLog(`Reloj base calibrado: ${fmtTs(anchorTs)}`, 'ok');
+      }
+
+      const thresholdTs = getStartTs() - CFG.START_TOLERANCE_MS;
+      const candidates = rows
+        .filter(r => r.ingresoTs > 0 && r.ingresoTs >= thresholdTs)
+        .sort((a, b) => a.ingresoTs - b.ingresoTs);
+
+      const nuevos = candidates.filter(r => !hasSeen(r.key));
+
+      if (!nuevos.length) {
+        persistSeen(visibleKeys);
+        lastNew = 0;
+        refreshHUD('Sin nuevos');
+        addLog(`Sin nuevos (${candidates.length} en rango)`, 'ok');
+        rolloverDailyIfNeeded(rows);
+        return 0;
+      }
+
+      rememberMany(nuevos.map(r => r.key), visibleKeys);
+      lastNew = nuevos.length;
+
+      for (const row of nuevos) {
+        highlightRow(row);
+        addLog(`NUEVO (${row.ingreso}) · P:${row.prioridad || '-'} · ${row.estado || '-'}`, 'warn');
+      }
+      beep();
+      notifyNewPatients(nuevos, rows);
+      refreshHUD(`Nuevos: ${nuevos.length}`);
+      rolloverDailyIfNeeded(rows);
+      return nuevos.length;
+    }
+
+    // Espera inteligente en 2 fases:
+    // 1) Detecta mutación en el DOM o cambio de firma respecto al estado previo al clic.
+    // 2) Una vez detectado el cambio (o agotado el tiempo de respuesta de red), espera 2 lecturas idénticas.
+    async function waitForStableRows(beforeSnap) {
+      const startTime = now();
+      const changeDeadline = startTime + CFG.CHANGE_DETECT_TIMEOUT_MS;
+      const totalDeadline = startTime + CFG.STABILIZE_TIMEOUT_MS;
+
+      let domMutated = false;
+      const obsTarget = document.body || document.documentElement;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          if (pContainsMutation(m.target)) continue;
+          domMutated = true;
+          break;
+        }
+      });
+
+      function pContainsMutation(targetNode) {
+        const panel = document.getElementById(UI.PANEL_ID);
+        return panel && panel.contains(targetNode);
+      }
+
+      if (obsTarget) {
+        observer.observe(obsTarget, { childList: true, subtree: true, characterData: true });
+      }
+
+      try {
+        while (now() < changeDeadline) {
+          await wait(250);
+          const currentRows = getAllPatientRows(true);
+          const currentSnap = buildSnapshot(currentRows);
+          if (domMutated || currentSnap !== beforeSnap) {
+            break;
+          }
+        }
+
+        let prevSnap = null;
+        while (now() < totalDeadline) {
+          await wait(CFG.STABILIZE_INTERVAL_MS);
+          const rows = getAllPatientRows(true);
+          const snap = buildSnapshot(rows);
+          if (prevSnap !== null && snap === prevSnap) {
+            return rows;
+          }
+          prevSnap = snap;
+        }
+
+        return getAllPatientRows(true);
+      } finally {
+        observer.disconnect();
+      }
+    }
+
+    async function doScan(manual = false) {
+      if (scanning) {
+        addLog('Scan omitido: ya en curso', 'warn');
+        return;
+      }
+      if (!getEnabled() && !manual) return;
+
+      const btn = getBtn();
+      if (!btn) {
+        refreshHUD('Sin botón');
+        addLog('Sin botón IMAGE3', 'err');
+        return;
+      }
+      if (btn.disabled || btn.getAttribute('disabled') !== null) {
+        addLog('IMAGE3 deshabilitado', 'warn');
+        return;
+      }
+
+      scanning = true;
+      clearHighlights();
+      refreshHUD('Actualizando');
+
+      try {
+        const preClickRows = getAllPatientRows(true);
+        const beforeSnap = buildSnapshot(preClickRows);
+
+        // Marca intención de escaneo antes de clicar #IMAGE3 por si GeneXus hace recarga completa
+        setPendingScanTs(now());
+        btn.click();
+
+        const rows = await waitForStableRows(beforeSnap);
+        clearPendingScanTs();
+        evaluateRows(rows, 'scan');
+      } catch (e) {
+        clearPendingScanTs();
+        addLog(`Error scan: ${e.message || e}`, 'err');
+        refreshHUD('Error scan');
+      } finally {
+        scanning = false;
+      }
+    }
+
+    function startCountdown() {
+      if (countdownTimer) clearInterval(countdownTimer);
+      countdownTimer = setInterval(() => {
+        if (!getEnabled()) {
+          refreshHUD('Pausado');
+          return;
+        }
+        countdown--;
+        if (countdown < 0) countdown = CFG.REFRESH_SEC;
+        refreshHUD();
+      }, 1000);
+    }
+
+    function scheduleNextCycle(delaySec) {
+      if (cycleTimer) clearTimeout(cycleTimer);
+      cycleTimer = setTimeout(async () => {
+        cycleTimer = null;
+        if (getEnabled()) {
+          countdown = CFG.REFRESH_SEC;
+          await doScan(false);
+        }
+        scheduleNextCycle(CFG.REFRESH_SEC);
+      }, delaySec * 1000);
+    }
+
+    // Verifica primero la existencia de #IMAGE3 antes de montar el HUD
+    async function waitForBootReady() {
+      const deadline = now() + CFG.BOOT_TIMEOUT_MS;
+      while (now() < deadline) {
+        if (document.body && getBtn()) {
+          locateTableRoot(true);
+          return true;
+        }
+        await wait(400);
+      }
+      return false;
+    }
+
+    async function boot() {
+      if (booted) return;
+      booted = true;
+
+      if (document.readyState === 'loading') {
+        await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
+      }
+
+      // Requisito 1: NO llamar a buildHUD() si no existe #IMAGE3
+      const ready = await waitForBootReady();
+      if (!ready) {
+        booted = false;
+        return;
+      }
+
+      await loadNtfyTopicFromStorage();
+      loadSeen();
+      buildHUD();
+      ensureAudio();
+      addLog('Monitor v2.1 listo', 'info');
+
+      const wasPendingReload = consumePendingScan();
+      const expired = isBaseExpired();
+      const hasExistingSession = !expired || (wasPendingReload && getStartTs() > 0);
+
+      if (!hasExistingSession) {
+        // Arranque nuevo o expiración diaria: establecer nueva base y sembrar filas actuales sin alertar
+        clearSeen();
+        const initialRows = seedSeenFromCurrent();
+        const anchorTs = computeAnchorTimestamp(initialRows);
+        setStartTs(anchorTs);
+        setStartDay(getTodayDayKey());
+        setStartSavedAt(now());
+        setCalibrated(initialRows.length > 0);
+
+        addLog(`Base diaria: ${fmtTs(anchorTs)} (tol. -20m)`, 'ok');
+        addLog(
+          initialRows.length > 0
+            ? `Pacientes iniciales: ${initialRows.length}`
+            : 'Tabla vacía al inicio (calibrará al primer ingreso)',
+          initialRows.length > 0 ? 'ok' : 'warn'
+        );
+      } else {
+        // Sesión activa del mismo día (incluye recarga completa GeneXus tras #IMAGE3):
+        // NO llamar a seedSeenFromCurrent(); evaluar filas para detectar pacientes nuevos
+        const currentRows = getAllPatientRows(true);
+        addLog(
+          wasPendingReload ? 'Recarga #IMAGE3 detectada: evaluando...' : `Base activa ${fmtTs(getStartTs())}: verificando...`,
+          'info'
+        );
+        evaluateRows(currentRows, wasPendingReload ? 'post-reload' : 'boot-check');
+      }
+
+      countdown = CFG.REFRESH_SEC;
+      startCountdown();
+      scheduleNextCycle(CFG.REFRESH_SEC);
+      refreshHUD(lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando');
+      addLog('Monitor activo', 'ok');
+    }
+
+    boot();
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(['mod_monitor'], (res) => {
+      if (res && res.mod_monitor === false) return;
+      __initMonitor();
+    });
+  } else {
+    __initMonitor();
+  }
+})();

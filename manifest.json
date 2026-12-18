@@ -1,0 +1,120 @@
+{
+  "manifest_version": 3,
+  "name": "ESSI Tools",
+  "version": "2.1.0",
+  "description": "Suite clínica offline para EsSalud SGSS/ESSI: Auto-Receta, Auto-Laboratorio/Imágenes, HUD de Formato Clínico y Monitor de Tópico.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://sgss.essalud/*",
+    "https://sgss.essalud/*",
+    "https://ntfy.sh/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "ESSI Tools",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://sgss.essalud/*",
+        "https://sgss.essalud/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "file:///*simulador-sgss-v4.html*"
+      ],
+      "js": [
+        "modules/presets-bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://sgss.essalud/sgss/servlet/*",
+        "https://sgss.essalud/sgss/servlet/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "file:///*simulador-sgss-v4.html*"
+      ],
+      "js": [
+        "modules/hud-clinico.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "http://sgss.essalud/*",
+        "https://sgss.essalud/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "file:///*simulador-sgss-v4.html*"
+      ],
+      "exclude_matches": [
+        "http://sgss.essalud/sgss/servlet/hbusmatselreccas*",
+        "https://sgss.essalud/sgss/servlet/hbusmatselreccas*"
+      ],
+      "js": [
+        "modules/auto-receta.js"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "http://sgss.essalud/sgss/servlet/hsolexaauxformhosemev2*",
+        "https://sgss.essalud/sgss/servlet/hsolexaauxformhosemev2*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "file:///*simulador-sgss-v4.html*"
+      ],
+      "js": [
+        "modules/auto-laboratorio.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "http://sgss.essalud/sgss/servlet/hbusatentopico*",
+        "https://sgss.essalud/sgss/servlet/hbusatentopico*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "file:///*simulador-sgss-v4.html*"
+      ],
+      "js": [
+        "modules/monitor-topico.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "data/diccionario_maestro_essalud.json",
+        "data/presets_receta.json",
+        "data/iconos_essalud.json",
+        "data/skins_essalud.css",
+        "data/laboratorio.json",
+        "data/imagenes.json"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

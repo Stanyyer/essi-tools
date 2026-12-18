@@ -1,0 +1,19 @@
+# Sistema Operativo y Editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.tmp
+*.bak
+
+# Respaldos locales con datos del usuario
+sgss-suite-backup-*.json
+Recetas_EsSalud_*.json
+
+# Capturas o dumps temporales (evitar subir PII por error)
+*.mhtml
+*.har
+*.csv
+*.log
+.vscode/
+.idea/

@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SIMULADOR SGSS / ESSI v4.0 — Entorno Local Multi-Pantalla</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Tahoma, Arial, sans-serif;
+      background: #e5e7eb;
+      color: #0f172a;
+      font-size: 13px;
+    }
+    /* Barra superior tipo SGSS EsSalud */
+    .sgss-topbar {
+      background: linear-gradient(90deg, #003b73, #005fa3);
+      color: #fff;
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 3px solid #00b4d8;
+    }
+    .sgss-brand {
+      font-weight: bold;
+      font-size: 14px;
+      letter-spacing: 0.2px;
+    }
+    .sgss-badge {
+      background: rgba(255, 255, 255, 0.16);
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+    /* Navegación multi-pantalla */
+    .sim-nav {
+      background: #0f172a;
+      padding: 8px 16px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .sim-nav a {
+      text-decoration: none;
+      color: #cbd5e1;
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: bold;
+      transition: all 0.15s ease;
+    }
+    .sim-nav a:hover {
+      background: #334155;
+      color: #fff;
+    }
+    .sim-nav a.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .sim-container {
+      max-width: 1060px;
+      margin: 16px auto 90px auto;
+      background: #fff;
+      border: 1px solid #94a3b8;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      padding: 16px 20px 20px 20px;
+    }
+    .sim-pac-bar {
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .sim-controls {
+      padding: 8px 12px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+    .sgss-section-header {
+      background: #00d4ff;
+      color: #003366;
+      font-weight: bold;
+      padding: 6px 10px;
+      font-size: 13px;
+      text-transform: uppercase;
+      border: 1px solid #00a8cc;
+      margin-top: 12px;
+      margin-bottom: 10px;
+    }
+    .sgss-sub-header {
+      background: #e0f2f1;
+      padding: 6px 10px;
+      border-left: 5px solid #009688;
+      margin-top: 14px;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .ErrorViewer {
+      display: none;
+      margin: 10px 0;
+      padding: 8px 10px;
+      background: #fee2e2;
+      border: 1px solid #ef4444;
+      color: #991b1b;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    table.form-tbl {
+      width: 100%;
+      border-spacing: 8px;
+      font-size: 13px;
+    }
+    table.Grid {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    table.Grid th {
+      background: #1e3a8a;
+      color: #fff;
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      text-align: left;
+    }
+    table.Grid td {
+      padding: 5px 8px;
+      border: 1px solid #cbd5e1;
+    }
+    .btn {
+      padding: 6px 12px;
+      cursor: pointer;
+      border: 1px solid #94a3b8;
+      background: #fff;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0369a1;
+      color: #fff;
+    }
+    .btn-success {
+      background: #16a34a;
+      border-color: #15803d;
+      color: #fff;
+    }
+    .btn-danger {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #b91c1c;
+    }
+    .btn-arrow {
+      display: inline-block;
+      padding: 3px 8px;
+      background: #e2e8f0;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
+      cursor: pointer;
+      text-decoration: none;
+      color: #0f172a;
+      font-weight: bold;
+      vertical-align: middle;
+    }
+    textarea.sgss-ta {
+      width: 100%;
+      min-height: 95px;
+      padding: 8px;
+      font-family: Tahoma, Arial, sans-serif;
+      font-size: 12px;
+      border: 1px solid #94a3b8;
+      resize: vertical;
+    }
+    #consola {
+      margin-top: 18px;
+      padding: 10px;
+      background: #0f172a;
+      color: #4ade80;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      height: 150px;
+      overflow-y: auto;
+      border-radius: 6px;
+      border: 1px solid #334155;
+    }
+    .pill-info {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: bold;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+  </style>
+</head>
+<body>
+  <div class="sgss-topbar">
+    <div class="sgss-brand">EsSalud Servicios de Salud Inteligentes — SIMULADOR LOCAL SGSS v4.0</div>
+    <div class="sgss-badge" id="sim-active-badge">Cargando vista...</div>
+  </div>
+
+  <nav class="sim-nav" id="sim-nav">
+    <a href="?vista=receta" data-vista="receta">💊 Receta (Auto-Receta)</a>
+    <a href="?vista=patologia" data-vista="patologia">🧪 Ex. Aux: Patología Clínica</a>
+    <a href="?vista=imagenologia" data-vista="imagenologia">🩻 Ex. Aux: Imagenología</a>
+    <a href="?vista=anatomia" data-vista="anatomia">🔬 Ex. Aux: Anatomía Patológica</a>
+    <a href="?vista=atencion" data-vista="atencion">📝 Atención Médica (HUD)</a>
+    <a href="?vista=topico" data-vista="topico">🔔 Lista de Tópico (Monitor)</a>
+  </nav>
+
+  <div class="sim-container">
+    <div class="sim-pac-bar">
+      <div>
+        <div><strong>Apellidos y Nombres :</strong> <span id="MPW0009TXBAPENOM">-</span></div>
+        <div style="margin-top:3px;"><strong>Nro Historia Clínica :</strong> <span id="sim-hc">-</span> &nbsp;|&nbsp; <strong>Servicio :</strong> PEDIATRÍA / EMERGENCIA (SIMULADO)</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn" id="sim-btn-pac">👤 Cambiar Paciente</button>
+        <button type="button" class="btn btn-danger" id="sim-btn-reset-vista">🗑️ Limpiar Vista</button>
+      </div>
+    </div>
+
+    <div id="gxErrorViewer" class="ErrorViewer"></div>
+
+    <!-- Contenedor dinámico de la pantalla activa -->
+    <div id="sim-stage"></div>
+
+    <div id="consola"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const params = new URLSearchParams(location.search);
+      const VISTA = (params.get('vista') || 'receta').toLowerCase();
+
+      const PACIENTES = [
+        { nombre: 'PACIENTE DE PRUEBA SIMULADOR', hc: '123456789' },
+        { nombre: 'QUISPE MAMANI MARIA ELENA', hc: '45891203' },
+        { nombre: 'HUAMAN ROJAS MATEO (RN)', hc: '90014522' }
+      ];
+
+      const STATE_KEY = 'sim_sgss_v4_state';
+      function loadState() {
+        try {
+          const raw = sessionStorage.getItem(STATE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return {
+          pacIdx: 0,
+          receta: { reloadMode: false, failStock: false, items: [] },
+          lab: { reloadMode: false, failCod: false, patologia: [], imagenologia: [] },
+          topico: {
+            reloadMode: false,
+            clockOffsetMin: 0,
+            rows: null
+          }
+        };
+      }
+      function saveState() {
+        try { sessionStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      const state = loadState();
+      const pac = PACIENTES[state.pacIdx] || PACIENTES[0];
+
+      document.getElementById('MPW0009TXBAPENOM').textContent = pac.nombre;
+      document.getElementById('sim-hc').textContent = pac.hc;
+
+      document.querySelectorAll('#sim-nav a').forEach(a => {
+        if (a.dataset.vista === VISTA) a.classList.add('active');
+      });
+
+      const elErr = document.getElementById('gxErrorViewer');
+      const elStage = document.getElementById('sim-stage');
+      const elConsola = document.getElementById('consola');
+      const elBadge = document.getElementById('sim-active-badge');
+
+      function log(msg) {
+        const time = new Date().toISOString().substring(11, 23);
+        const div = document.createElement('div');
+        div.innerHTML = `<span style="color:#94a3b8;">[${time}]</span> &gt; ${msg}`;
+        elConsola.appendChild(div);
+        elConsola.scrollTop = elConsola.scrollHeight;
+      }
+
+      function setErrorGX(msg) {
+        if (!msg) {
+          elErr.style.display = 'none';
+          elErr.textContent = '';
+        } else {
+          elErr.textContent = msg;
+          elErr.style.display = 'block';
+        }
+      }
+
+      document.getElementById('sim-btn-pac').addEventListener('click', () => {
+        state.pacIdx = (state.pacIdx + 1) % PACIENTES.length;
+        state.receta.items = [];
+        state.lab.patologia = [];
+        state.lab.imagenologia = [];
+        saveState();
+        location.reload();
+      });
+
+      document.getElementById('sim-btn-reset-vista').addEventListener('click', () => {
+        if (VISTA === 'receta') state.receta.items = [];
+        else if (VISTA === 'patologia') state.lab.patologia = [];
+        else if (VISTA === 'imagenologia') state.lab.imagenologia = [];
+        else if (VISTA === 'topico') state.topico.rows = [];
+        saveState();
+        location.reload();
+      });
+
+      // ============================================================
+      // VISTA 1: RECETA (Compatible con Auto-Receta)
+      // ============================================================
+      function renderReceta() {
+        elBadge.textContent = 'Vista: Receta (hregrecetaemer)';
+        elStage.innerHTML = `
+          <div class="sim-controls">
+            <label style="cursor:pointer;"><input type="checkbox" id="sim-chk-reload" ${state.receta.reloadMode ? 'checked' : ''}> Simular recarga completa GeneXus (<code>location.reload()</code>)</label>
+            <label style="cursor:pointer;color:#b91c1c;"><input type="checkbox" id="sim-chk-fail" ${state.receta.failStock ? 'checked' : ''}> Simular error SGSS (Sin Stock / Almacén)</label>
+          </div>
+
+          <div class="sgss-sub-header">Medicamento a Recetar</div>
+          <table class="form-tbl">
+            <tr>
+              <td style="width:155px;"><b>Código SAP:</b></td>
+              <td>
+                <input type="text" id="MATCOD" name="_MATCOD" placeholder="Ej: 010050035" style="padding:4px 6px;width:130px;">
+                <a href="#" id="flechita" onclick="javascript:EENTER(); return false;" class="btn-arrow">➡️</a>
+                <span id="span_MATDES" style="margin-left:10px;color:#0f172a;font-weight:bold;font-size:12px;"></span>
+              </td>
+            </tr>
+            <tr>
+              <td><b>CANT. SOLICITADA:</b></td>
+              <td><input type="text" id="CANTSOL" name="_CANTSOL" disabled style="padding:4px 6px;width:90px;"></td>
+            </tr>
+            <tr>
+              <td><b>Días Duración:</b></td>
+              <td><input type="text" id="DIASCAN" name="_DIASCAN" disabled style="padding:4px 6px;width:90px;"></td>
+            </tr>
+            <tr>
+              <td><b>Indicaciones:</b></td>
+              <td><input type="text" id="INDICACIONES" name="_INDICACIONES" disabled style="width:94%;padding:4px 6px;"></td>
+            </tr>
+          </table>
+
+          <div style="margin-top:6px;">
+            <input type="button" value="Graba Medicina" id="BTNCONFMAT" name="BTNCONFMAT" disabled class="btn btn-success" style="opacity:0.55;">
+          </div>
+
+          <div class="sgss-sub-header" style="background:#eff6ff;border-left-color:#2563eb;">
+            Receta Grabada en SGSS (<span id="sim-count">0</span> ítems · WC <code>W0077MIGRILLA</code>)
+          </div>
+          <table id="W0077MIGRILLA" class="Grid">
+            <thead>
+              <tr>
+                <th>#</th><th>Código SAP</th><th>Descripción</th><th>Cant.</th><th>Días</th><th>Indicaciones</th><th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="sim-grid-body"></tbody>
+          </table>
+        `;
+
+        const elCod = document.getElementById('MATCOD');
+        const elDes = document.getElementById('span_MATDES');
+        const elCant = document.getElementById('CANTSOL');
+        const elDias = document.getElementById('DIASCAN');
+        const elInd = document.getElementById('INDICACIONES');
+        const elBtn = document.getElementById('BTNCONFMAT');
+
+        function setFormEnabled(enabled) {
+          elCant.disabled = !enabled;
+          elDias.disabled = !enabled;
+          elInd.disabled = !enabled;
+          elBtn.disabled = !enabled;
+          elBtn.style.opacity = enabled ? '1' : '0.55';
+        }
+
+        function renderGrid() {
+          const tbody = document.getElementById('sim-grid-body');
+          document.getElementById('sim-count').textContent = String(state.receta.items.length);
+          if (!state.receta.items.length) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:10px;">Sin medicamentos grabados aún.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = state.receta.items.map((it, idx) => {
+            const rowNum = String(idx + 1).padStart(4, '0');
+            return `<tr id="W0077MigrillaContainerRow_${rowNum}">
+              <td>${idx + 1}</td>
+              <td style="font-family:monospace;"><span id="span_W0077MATCOD_${rowNum}">${it.codigo}</span><input type="hidden" name="W0077MATCOD_${rowNum}" value="${it.codigo}"></td>
+              <td>${it.desc}</td>
+              <td style="text-align:center;">${it.cant}</td>
+              <td style="text-align:center;">${it.dias}</td>
+              <td>${it.ind || '-'}</td>
+              <td style="text-align:center;"><button type="button" class="btn sim-del" data-idx="${idx}">✕</button></td>
+            </tr>`;
+          }).join('');
+          tbody.querySelectorAll('.sim-del').forEach(b => b.addEventListener('click', () => {
+            state.receta.items.splice(Number(b.dataset.idx), 1);
+            saveState();
+            renderGrid();
+          }));
+        }
+
+        window.EENTER = function () {
+          const cod = (elCod.value || '').trim().padStart(9, '0');
+          setErrorGX('');
+          if (!elCod.value.trim()) {
+            setErrorGX('Ingrese un código de material válido.');
+            log('[ERROR] Flechita presionada sin código SAP.');
+            return;
+          }
+          log(`[POSTBACK EENTER] Validando SAP <b style="color:#fde047;">${cod}</b>...`);
+          setTimeout(() => {
+            if (state.receta.failStock) {
+              setFormEnabled(false);
+              elDes.textContent = '';
+              setErrorGX(`Material en Almacén Bloqueado: MEDICAMENTO SIMULADO [${cod}] (Sin Stock)`);
+              log(`<span style="color:#f87171;">[ERROR GX]</span> Bloqueado / Sin stock simulado para ${cod}.`);
+              return;
+            }
+            if (state.receta.items.some(x => x.codigo === cod)) {
+              setFormEnabled(false);
+              setErrorGX(`EL ITEM ${cod} YA EXISTE EN LA RECETA.`);
+              log(`<span style="color:#f87171;">[ERROR GX]</span> Duplicado ${cod}.`);
+              return;
+            }
+            elDes.textContent = `MEDICAMENTO SIMULADO [${cod}]`;
+            setFormEnabled(true);
+            log(`[SISTEMA] Campos habilitados para ${cod}.`);
+          }, 60);
+        };
+
+        elBtn.addEventListener('click', () => {
+          const cod = (elCod.value || '').trim().padStart(9, '0');
+          const cant = (elCant.value || '').trim();
+          const dias = (elDias.value || '').trim();
+          const ind = (elInd.value || '').trim();
+          if (!elCod.value.trim() || !cant || !dias) {
+            setErrorGX('Faltan campos obligatorios (Código, Cantidad o Días).');
+            return;
+          }
+          setErrorGX('');
+          state.receta.items.push({ codigo: cod, desc: elDes.textContent || `MEDICAMENTO [${cod}]`, cant, dias, ind });
+          saveState();
+          setFormEnabled(false);
+          log(`<span style="color:#38bdf8;">[GRABADO RECETA]</span> ${cod} | Cant: ${cant} | Días: ${dias}`);
+          if (state.receta.reloadMode) {
+            setTimeout(() => location.reload(), 150);
+            return;
+          }
+          setTimeout(() => {
+            elCod.value = ''; elDes.textContent = ''; elCant.value = ''; elDias.value = ''; elInd.value = '';
+            setErrorGX('Receta se grabó con éxito');
+            renderGrid();
+            elCod.dispatchEvent(new Event('input', { bubbles: true }));
+          }, 80);
+        });
+
+        document.getElementById('sim-chk-reload').addEventListener('change', e => { state.receta.reloadMode = e.target.checked; saveState(); });
+        document.getElementById('sim-chk-fail').addEventListener('change', e => { state.receta.failStock = e.target.checked; saveState(); });
+        renderGrid();
+        log('[SIMULADOR v4.0] Vista RECETA lista. Auto-Receta debería montarse automáticamente.');
+      }
+
+      // ============================================================
+      // VISTAS 2 y 3: EXÁMENES AUXILIARES (Patología Clínica / Imagenología)
+      // ============================================================
+      function renderExAux(tipo) {
+        const isImg = tipo === 'imagenologia';
+        const titulo = isImg
+          ? 'SOLICITUD DE EXAMENES AUXILIARES URGENCIAS / EMERGENCIA - IMAGENOLOGIA'
+          : 'SOLICITUD DE EXAMENES AUXILIARES URGENCIAS / EMERGENCIA - PATOLOGIA CLINICA';
+        const listKey = isImg ? 'imagenologia' : 'patologia';
+
+        elBadge.textContent = `Vista: Ex. Aux. (${isImg ? 'IMAGENOLOGIA' : 'PATOLOGIA CLINICA'})`;
+        const items = state.lab[listKey] || [];
+        const hasSolicitud = items.length > 0;
+
+        elStage.innerHTML = `
+          <div class="sim-controls">
+            <label style="cursor:pointer;"><input type="checkbox" id="lab-chk-reload" ${state.lab.reloadMode ? 'checked' : ''}> Simular recarga completa GeneXus tras Grabar/Agregar</label>
+            <label style="cursor:pointer;color:#b91c1c;"><input type="checkbox" id="lab-chk-fail" ${state.lab.failCod ? 'checked' : ''}> Simular código inválido</label>
+            <span class="pill-info">Estado Master-Detail: ${hasSolicitud ? 'Solicitud creada (Botón: Agregar Examen)' : 'Nueva solicitud (Botón: Grabar)'}</span>
+          </div>
+
+          <div class="sgss-section-header">${titulo}</div>
+          <div style="font-size:12px;margin-bottom:8px;color:#334155;">
+            <b>Número de Solicitud:</b> <span id="sim-num-sol">${hasSolicitud ? '2026-004812' : '0'}</span> &nbsp;|&nbsp;
+            <b>Fecha:</b> ${new Date().toLocaleDateString('es-PE')}
+          </div>
+
+          <div class="sgss-sub-header">Ingrese datos del examen a solicitar (${hasSolicitud ? 'Estado 2 · WC W0184' : 'Estado 1 · Solicitud nueva'})</div>
+          <table class="form-tbl">
+            <tr>
+              <td style="width:155px;"><b>Código CPS:</b></td>
+              <td>
+                ${hasSolicitud
+                  ? `<input type="text" id="W0184_SOLEXDCPSCOD" name="W0184_SOLEXDCPSCOD" maxlength="10" placeholder="${isImg ? 'Ej: 71020' : 'Ej: 85025'}" style="padding:4px 6px;width:130px;">`
+                  : `<input type="text" id="_CPSCOD" name="_CPSCOD" maxlength="10" placeholder="${isImg ? 'Ej: 71020' : 'Ej: 85025'}" style="padding:4px 6px;width:130px;">`}
+                <img id="BUSDESCODIGO" alt="Buscar" title="Validar código CPS"
+                     src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%230284c7'/><path d='M9 7l7 5-7 5z' fill='white'/></svg>"
+                     style="vertical-align:middle;cursor:pointer;margin-left:4px;">
+                <span id="${hasSolicitud ? 'span_W0184_SOLEXDCPSDES' : 'span__CPSDES'}" style="margin-left:10px;font-weight:bold;color:#0f172a;"></span>
+              </td>
+            </tr>
+            <tr>
+              <td><b>Indicaciones:</b></td>
+              <td>
+                ${hasSolicitud
+                  ? '<textarea id="W0184_SOLEXDIND" name="W0184_SOLEXDIND" maxlength="200" style="width:94%;min-height:42px;padding:4px 6px;" placeholder="Opcional (máx 200 caracteres)"></textarea>'
+                  : '<input type="text" id="_SOLEXDIND" name="_SOLEXDIND" maxlength="200" style="width:94%;padding:4px 6px;" placeholder="Opcional (máx 200 caracteres)">'}
+              </td>
+            </tr>
+          </table>
+
+          <div style="margin-top:8px;display:flex;gap:8px;" id="lab-action-bar">
+            ${hasSolicitud
+              ? '<input type="button" id="W0184INGRESAR" name="W0184INGRESAR" value="Agregar Examen" class="btn btn-primary">'
+              : '<input type="button" id="BTN_GRABAR" name="BTN_GRABAR" value="Grabar" class="btn btn-success">'}
+            <input type="button" value="Regresar" class="btn" onclick="location.href='?vista=receta'">
+          </div>
+
+          <div class="sgss-sub-header" style="background:#eff6ff;border-left-color:#2563eb;">
+            Exámenes Solicitados (<span id="lab-count">0</span> · <code>${hasSolicitud ? 'W0184MIGRILLA' : 'Sin solicitud'}</code>)
+          </div>
+          <table id="W0184MIGRILLA" class="Grid">
+            <thead><tr><th>#</th><th>Código CPS</th><th>Descripción Examen</th><th>Indicaciones</th><th>Acción</th></tr></thead>
+            <tbody id="lab-grid-body"></tbody>
+          </table>
+        `;
+
+        const inpCod = document.getElementById(hasSolicitud ? 'W0184_SOLEXDCPSCOD' : '_CPSCOD');
+        const btnFlecha = document.getElementById('BUSDESCODIGO');
+        const spanDes = document.getElementById(hasSolicitud ? 'span_W0184_SOLEXDCPSDES' : 'span__CPSDES');
+        const inpInd = document.getElementById(hasSolicitud ? 'W0184_SOLEXDIND' : '_SOLEXDIND');
+
+        function renderLabGrid() {
+          const arr = state.lab[listKey] || [];
+          document.getElementById('lab-count').textContent = String(arr.length);
+          const tbody = document.getElementById('lab-grid-body');
+          if (!arr.length) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:10px;">Sin exámenes solicitados aún.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = arr.map((it, idx) => {
+            const rowNum = String(idx + 1).padStart(4, '0');
+            return `<tr>
+              <td>${idx + 1}</td>
+              <td style="font-family:monospace;">${it.cod}<input type="hidden" name="W0184SOLEXDCPSCOD_${rowNum}" value="${it.cod}"></td>
+              <td>${it.desc}</td>
+              <td>${it.ind || '-'}</td>
+              <td style="text-align:center;"><button type="button" class="btn lab-del" data-idx="${idx}">✕</button></td>
+            </tr>`;
+          }).join('');
+          tbody.querySelectorAll('.lab-del').forEach(b => b.addEventListener('click', () => {
+            state.lab[listKey].splice(Number(b.dataset.idx), 1);
+            saveState();
+            location.reload();
+          }));
+        }
+
+        btnFlecha.addEventListener('click', () => {
+          const cod = (inpCod.value || '').trim().toUpperCase();
+          setErrorGX('');
+          if (!cod) {
+            setErrorGX('Ingrese un código CPS.');
+            return;
+          }
+          log(`[POSTBACK BUSDESCODIGO] Validando CPS <b style="color:#fde047;">${cod}</b>...`);
+          setTimeout(() => {
+            if (state.lab.failCod) {
+              spanDes.textContent = '';
+              setErrorGX(`CÓDIGO CPS ${cod} NO ENCONTRADO EN CATÁLOGO.`);
+              log(`<span style="color:#f87171;">[ERROR GX]</span> CPS inválido: ${cod}`);
+              return;
+            }
+            spanDes.textContent = `${isImg ? 'ESTUDIO IMAGEN' : 'EXAMEN LAB'} SIMULADO [${cod}]`;
+            log(`[SISTEMA] CPS ${cod} validado OK.`);
+          }, 70);
+        });
+
+        function handleSaveExam() {
+          const cod = (inpCod.value || '').trim().toUpperCase();
+          if (!cod) {
+            setErrorGX('Debe ingresar y validar un código CPS antes de grabar.');
+            return;
+          }
+          setErrorGX('');
+          const firstTime = state.lab[listKey].length === 0;
+          state.lab[listKey].push({
+            cod,
+            desc: spanDes.textContent || `EXAMEN [${cod}]`,
+            ind: (inpInd.value || '').trim()
+          });
+          saveState();
+          log(`<span style="color:#38bdf8;">[${firstTime ? 'GRABAR' : 'AGREGAR EXAMEN'}]</span> CPS ${cod} registrado.`);
+          if (firstTime || state.lab.reloadMode) {
+            setTimeout(() => location.reload(), 160);
+          } else {
+            inpCod.value = '';
+            spanDes.textContent = '';
+            inpInd.value = '';
+            renderLabGrid();
+          }
+        }
+
+        const btnAction = document.getElementById('BTN_GRABAR') || document.getElementById('W0184INGRESAR');
+        if (btnAction) btnAction.addEventListener('click', handleSaveExam);
+
+        document.getElementById('lab-chk-reload').addEventListener('change', e => { state.lab.reloadMode = e.target.checked; saveState(); });
+        document.getElementById('lab-chk-fail').addEventListener('change', e => { state.lab.failCod = e.target.checked; saveState(); });
+        renderLabGrid();
+        log(`[SIMULADOR v4.0] Vista ${isImg ? 'IMAGENOLOGÍA' : 'PATOLOGÍA CLÍNICA'} lista. Auto-Laboratorio debería cargar solo ${isImg ? 'imagenes.json' : 'laboratorio.json'}.`);
+      }
+
+      // ============================================================
+      // VISTA 4: ANATOMÍA PATOLÓGICA (Sin _CPSCOD — prueba de no-interferencia)
+      // ============================================================
+      function renderAnatomia() {
+        elBadge.textContent = 'Vista: Ex. Aux. (ANATOMIA PATOLOGICA)';
+        elStage.innerHTML = `
+          <div class="sgss-section-header">SOLICITUD DE EXAMENES AUXILIARES URGENCIAS / EMERGENCIA - ANATOMIA PATOLOGICA</div>
+          <p style="font-size:12px;color:#475569;">Incluye nodos ocultos (como en el SGSS real) para comprobar que <code>auto-laboratorio.js</code> no se monta ni interfiere aquí.</p>
+          <div style="display:none;"><input type="text" id="_CPSCOD" name="_CPSCOD"><table id="TBL_SEDA_CONT"></table></div>
+          <table id="TBL_INFO_COMP_CITO" class="form-tbl">
+            <tr>
+              <td style="width:155px;"><b>Indicaciones Generales:</b></td>
+              <td><textarea id="_SOLEXAIND" maxlength="600" class="sgss-ta" style="min-height:60px;" placeholder="Observaciones clínicas..."></textarea></td>
+            </tr>
+            <tr>
+              <td><b>Tipo de Estudio:</b></td>
+              <td>
+                <select name="_SOLEXATIPESTCOD" style="padding:5px;width:260px;">
+                  <option>[Seleccionar]</option>
+                  <option>BIOPSIA QUIRÚRGICA</option>
+                  <option>CITOLOGÍA DE LÍQUIDOS</option>
+                </select>
+              </td>
+            </tr>
+          </table>
+        `;
+        log('[SIMULADOR v4.0] Vista ANATOMÍA PATOLÓGICA lista. Auto-Laboratorio NO debe aparecer.');
+      }
+
+      // ============================================================
+      // VISTA 5: ATENCIÓN MÉDICA (Compatible con HUD Formato Clínico)
+      // ============================================================
+      function renderAtencion() {
+        elBadge.textContent = 'Vista: Atención Médica (hatencmedhospv2)';
+        elStage.innerHTML = `
+          <div class="sgss-section-header">ATENCIÓN MÉDICA — EVOLUCIÓN / TÓPICO (hatencmedhospv2)</div>
+          <p style="font-size:12px;color:#475569;">Haz clic en cualquier cuadro de texto y pulsa <code>Ctrl + Espacio</code> (o el botón flotante <b>📝 Formato</b>) para probar plantillas SOAP / Examen Físico por servicio.</p>
+
+          <div class="sgss-sub-header">Anamnesis (<code>#_ATENHOSANAM</code>)</div>
+          <textarea id="_ATENHOSANAM" class="sgss-ta" maxlength="2500">madre acude con menor refiriendo fiebre desde hace 24 horas, hiporexia y rinorrea. niega vomitos.</textarea>
+
+          <div class="sgss-sub-header">Examen Clínico (<code>#_ATENHOSEXAMCLIN</code>)</div>
+          <textarea id="_ATENHOSEXAMCLIN" class="sgss-ta" maxlength="2500">areg, afebril, ventilando espontaneamente
+piel normocromica hidratada llc menor 2 seg
+torax mv pasa bien en ahp no rales</textarea>
+
+          <div class="sgss-sub-header">Evolución (<code>#_ATENHOSEVOL</code>)</div>
+          <textarea id="_ATENHOSEVOL" class="sgss-ta" maxlength="2500" style="min-height:70px;"></textarea>
+
+          <div class="sgss-sub-header">Plan de Trabajo (<code>#_ATENHOSPLANTRA</code>)</div>
+          <textarea id="_ATENHOSPLANTRA" class="sgss-ta" maxlength="2500" style="min-height:70px;">ss hemograma, pcr, examen de orina</textarea>
+
+          <div class="sgss-sub-header">Indicaciones (<code>#_ATENHOSINDI</code>)</div>
+          <textarea id="_ATENHOSINDI" class="sgss-ta" maxlength="2500" style="min-height:70px;">paracetamol 15 mg/kg condicional a fiebre. reevaluar con resultados.</textarea>
+        `;
+        log('[SIMULADOR v4.0] Vista ATENCIÓN MÉDICA lista. Haz foco en un textarea para probar HUD Clínico.');
+      }
+
+      // ============================================================
+      // VISTA 6: LISTA DE TÓPICO (Compatible con Monitor Tópico v22)
+      // ============================================================
+      function formatIngreso(dateObj) {
+        const p = n => String(n).padStart(2, '0');
+        return `${p(dateObj.getDate())}/${p(dateObj.getMonth() + 1)}/${dateObj.getFullYear()} ${p(dateObj.getHours())}:${p(dateObj.getMinutes())}`;
+      }
+
+      function renderTopico() {
+        elBadge.textContent = 'Vista: Lista de Tópico (hbusatentopico)';
+
+        if (!Array.isArray(state.topico.rows)) {
+          const baseNow = Date.now() + (state.topico.clockOffsetMin || 0) * 60000;
+          state.topico.rows = [
+            {
+              ingreso: formatIngreso(new Date(baseNow - 25 * 60000)),
+              doc: 'D.N.I',
+              dni: '74125896',
+              nombre: 'PEREZ LOPEZ MATEO',
+              edad: '4A 2M',
+              hcl: '338101',
+              topico: 'TOP. PEDIATRIA 1',
+              prioridad: 'III',
+              estado: 'PENDIENTE'
+            },
+            {
+              ingreso: formatIngreso(new Date(baseNow - 10 * 60000)),
+              doc: 'D.N.I',
+              dni: '76543210',
+              nombre: 'DIAZ TORRES VALERIA',
+              edad: '1A 8M',
+              hcl: '338204',
+              topico: 'TOP. PEDIATRIA 1',
+              prioridad: 'II',
+              estado: 'PENDIENTE'
+            }
+          ];
+          saveState();
+        }
+
+        // Cola de pacientes pendientes por aparecer al siguiente clic en IMAGE3
+        let pendingQueue = [];
+
+        elStage.innerHTML = `
+          <div class="sim-controls">
+            <button type="button" class="btn btn-primary" id="top-btn-add">➕ Encolar Nuevo Paciente (aparece al refrescar)</button>
+            <button type="button" class="btn" id="top-btn-add-now">⚡ Inyectar Paciente Ya</button>
+            <label style="cursor:pointer;"><input type="checkbox" id="top-chk-reload" ${state.topico.reloadMode ? 'checked' : ''}> #IMAGE3 hace recarga completa (reproduce bug GeneXus)</label>
+            <label>Desfase reloj servidor:
+              <select id="top-sel-offset" style="padding:3px;">
+                <option value="-15" ${state.topico.clockOffsetMin === -15 ? 'selected' : ''}>-15 min</option>
+                <option value="0" ${state.topico.clockOffsetMin === 0 ? 'selected' : ''}>0 min (igual PC)</option>
+                <option value="15" ${state.topico.clockOffsetMin === 15 ? 'selected' : ''}>+15 min</option>
+              </select>
+            </label>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div class="sgss-section-header" style="margin:0;flex:1;">PACIENTES EN TÓPICO DE EMERGENCIA</div>
+            <button type="button" id="IMAGE3" class="btn btn-success" style="margin-left:10px;" title="Botón real de refresco SGSS (#IMAGE3)">🔄 Buscar / Refrescar (#IMAGE3)</button>
+          </div>
+
+          <table id="W0062MIGRID" class="Grid">
+            <thead>
+              <tr>
+                <th>Ingreso</th>
+                <th>Última Atención</th>
+                <th>Documento</th>
+                <th>Apellidos y Nombre Paciente</th>
+                <th>Edad</th>
+                <th>Acto Médico</th>
+                <th>Ubicado en Tópico</th>
+                <th>Prioridad</th>
+                <th>Estado</th>
+                <th>CamaEtiq</th>
+                <th>Res. Lab.</th>
+                <th></th>
+                <th>¿Atenc.?</th>
+              </tr>
+            </thead>
+            <tbody id="topico-tbody"></tbody>
+          </table>
+        `;
+
+        const NOMBRES_DEMO = [
+          'SALAZAR VERA LUCAS', 'CHAVEZ QUISPE SOFIA', 'MENDOZA RUIZ THIAGO',
+          'CASTILLO FLORES EMMA', 'ROJAS PAREDES GAEL', 'VARGAS CRUZ CAMILA'
+        ];
+
+        function createRandomPatient() {
+          const ts = Date.now() + (state.topico.clockOffsetMin || 0) * 60000;
+          const dni = String(Math.floor(70000000 + Math.random() * 29000000));
+          const nombre = NOMBRES_DEMO[Math.floor(Math.random() * NOMBRES_DEMO.length)];
+          return {
+            ingreso: formatIngreso(new Date(ts)),
+            doc: 'D.N.I',
+            dni,
+            nombre,
+            edad: `${Math.floor(1 + Math.random() * 10)}A`,
+            hcl: String(Math.floor(300000 + Math.random() * 99999)),
+            topico: 'TOP. PEDIATRIA 1',
+            prioridad: Math.random() > 0.5 ? 'II' : 'III',
+            estado: 'PENDIENTE'
+          };
+        }
+
+        function renderTopicoRows() {
+          const tbody = document.getElementById('topico-tbody');
+          if (!state.topico.rows.length) {
+            tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;color:#64748b;padding:12px;">Sin pacientes en tópico.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = state.topico.rows.map((r, idx) => {
+            const rowNum = String(idx + 1).padStart(4, '0');
+            const docFull = `${r.doc || 'DNI'} ${r.dni || ''}`.trim();
+            return `
+            <tr>
+              <td>${r.ingreso}<input type="hidden" name="W0062_FECHORING_${rowNum}" value="${r.ingreso}"></td>
+              <td>${r.ingreso}</td>
+              <td style="font-family:monospace;">${docFull}<input type="hidden" name="W0062_DOCUMENTO_${rowNum}" value="${docFull}"></td>
+              <td><b>${r.nombre}</b><input type="hidden" name="W0062_APENOMPAC_${rowNum}" value="${r.nombre}"></td>
+              <td>${r.edad}<input type="hidden" name="W0062_EDADATE_${rowNum}" value="${r.edad}"></td>
+              <td style="font-family:monospace;">${r.hcl}<input type="hidden" name="W0062ADMEMEACTMEDNUM_${rowNum}" value="${r.hcl}"></td>
+              <td>${r.topico}<input type="hidden" name="W0062_ADMEMDTOPEMEDES_${rowNum}" value="${r.topico}"></td>
+              <td>${r.prioridad}<input type="hidden" name="W0062_ADMEMEPRIATEDESCOR_${rowNum}" value="${r.prioridad}"></td>
+              <td>${r.estado}<input type="hidden" name="W0062_ESTPEEDES_${rowNum}" value="${r.estado}"></td>
+              <td>-</td>
+              <td>-</td>
+              <td></td>
+              <td>NO</td>
+            </tr>
+          `;
+          }).join('');
+        }
+
+        document.getElementById('top-btn-add').addEventListener('click', () => {
+          const p = createRandomPatient();
+          pendingQueue.push(p);
+          log(`[COLA TÓPICO] Encolado <b>${p.nombre}</b> (${p.dni}, ${p.ingreso}). Aparecerá en el próximo clic de #IMAGE3.`);
+        });
+
+        document.getElementById('top-btn-add-now').addEventListener('click', () => {
+          const p = createRandomPatient();
+          state.topico.rows.unshift(p);
+          saveState();
+          renderTopicoRows();
+          log(`[TÓPICO] Inyectado de inmediato: <b>${p.nombre}</b> (${p.dni}, ${p.ingreso}).`);
+        });
+
+        document.getElementById('IMAGE3').addEventListener('click', () => {
+          log('[POSTBACK #IMAGE3] Consultando tabla de tópico...');
+          if (pendingQueue.length > 0) {
+            while (pendingQueue.length) {
+              state.topico.rows.unshift(pendingQueue.shift());
+            }
+            saveState();
+          }
+          if (state.topico.reloadMode) {
+            log('<span style="color:#fde047;">[SGSS]</span> Simulando recarga completa en #IMAGE3...');
+            setTimeout(() => location.reload(), 200);
+          } else {
+            setTimeout(() => {
+              renderTopicoRows();
+              log(`[DOM] Tabla de tópico actualizada vía AJAX (${state.topico.rows.length} pacientes).`);
+            }, 350);
+          }
+        });
+
+        document.getElementById('top-chk-reload').addEventListener('change', e => { state.topico.reloadMode = e.target.checked; saveState(); });
+        document.getElementById('top-sel-offset').addEventListener('change', e => { state.topico.clockOffsetMin = Number(e.target.value); saveState(); });
+
+        renderTopicoRows();
+        log('[SIMULADOR v4.0] Vista TÓPICO lista. Monitor Tópico debería detectar #IMAGE3 y la tabla.');
+      }
+
+      if (VISTA === 'receta') renderReceta();
+      else if (VISTA === 'patologia') renderExAux('patologia');
+      else if (VISTA === 'imagenologia') renderExAux('imagenologia');
+      else if (VISTA === 'anatomia') renderAnatomia();
+      else if (VISTA === 'atencion') renderAtencion();
+      else if (VISTA === 'topico') renderTopico();
+      else renderReceta();
+    })();
+  </script>
+</body>
+</html>

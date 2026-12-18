@@ -1,0 +1,39 @@
+{
+  "OBSTÉTRICO": [
+    { "codigo": "020100144", "cantidad": "2", "dias": "1" },
+    { "codigo": "020100440", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100985", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100998", "cantidad": "1", "dias": "1" },
+    { "codigo": "020101305", "cantidad": "1", "dias": "1" }
+  ],
+  "GINECOLOGÍA": [
+    { "codigo": "020100144", "cantidad": "2", "dias": "1" },
+    { "codigo": "020100445", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100985", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100998", "cantidad": "1", "dias": "1" },
+    { "codigo": "020101305", "cantidad": "1", "dias": "1" }
+  ],
+  "PED < 1 AÑO": [
+    { "codigo": "020100144", "cantidad": "2", "dias": "1" },
+    { "codigo": "020100451", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100985", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100998", "cantidad": "1", "dias": "1" },
+    { "codigo": "020101305", "cantidad": "1", "dias": "1" }
+  ],
+  "PED > 1 AÑO": [
+    { "codigo": "020100144", "cantidad": "2", "dias": "1" },
+    { "codigo": "020100449", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100985", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100998", "cantidad": "1", "dias": "1" },
+    { "codigo": "020101305", "cantidad": "1", "dias": "1" }
+  ],
+  "CIRUGÍA": [
+    { "codigo": "020100144", "cantidad": "2", "dias": "1" },
+    { "codigo": "020100440", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100985", "cantidad": "1", "dias": "1" },
+    { "codigo": "020100998", "cantidad": "1", "dias": "1" },
+    { "codigo": "020101305", "cantidad": "1", "dias": "1" },
+    { "codigo": "020101257", "cantidad": "3", "dias": "1" },
+    { "codigo": "020101264", "cantidad": "3", "dias": "1" }
+  ]
+}
