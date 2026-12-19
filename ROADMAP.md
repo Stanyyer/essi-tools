@@ -15,4 +15,9 @@
 ## Fase 4 — Mejoras Quirúrgicas de Auto-Receta y Uniformidad (v2.2.0 — Completada)
 - [x] Presets extraídos a `data/presets_receta.json`, selectores GeneXus centralizados y exclusión de `hbusmatselreccas`.
 - [x] Fix doble clic en pestañas, blindaje de confirmación en `table[id$="MIGRILLA"]`, lectura de `#_SALACT` + fix off-by-one con toast explícito.
-- [x] Modo Continuidad / Re-recetar desde SGSS, etiqueta de origen en `⚡ TEMP`, memoria de correcciones + borde ámbar en Varita, resaltado Tall Man LASA en el buscador, re-anclaje en esquina, accesibilidad y limpieza de microcopy.
+- [x] Modo Continuidad / Re-recetar desde SGSS, etiqueta de origen en `⚡ Borrador`, memoria de correcciones + borde ámbar en Varita, resaltado Tall Man LASA en el buscador, re-anclaje en esquina, accesibilidad y limpieza de microcopy.
+
+## Fase 5 — Accesibilidad Clínica, Nombres Claros y Kit de Tienda (v2.3.0 — Completada)
+- [x] Renombrado amigable: **Editor Clínico** (antes HUD), **Avisos de Tópico** (antes Monitor), **`⚡ Borrador`** (1 clic abre la lista directo), `Cargar` (en vez de inyectar), `Sin datos del paciente` y `Guardar/Restaurar respaldo`.
+- [x] Mini-guía inicial de 3 pasos en el Popup (descartable), mensajes accionables de stock/bloqueo y soporte para `prefers-reduced-motion`.
+- [x] Nuevo icono vectorial de marca (`icons/icon16/48/128.png`), política de privacidad (`PRIVACY.md`) y kit de publicación Chrome Web Store / Edge Add-ons (`docs/TIENDA_Y_DIFUSION.md`).

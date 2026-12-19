@@ -100,6 +100,24 @@
     .qr-svg-wrap { display: inline-flex; padding: 6px; background: #fff; border-radius: 6px; border: 1px solid #e2e8f0; }
     .qr-url { margin-top: 5px; font-family: Consolas, monospace; font-size: 11px; word-break: break-all; color: #1e293b; }
     .qr-caption { margin-top: 3px; font-size: 11px; color: #475569; }
+    .welcome-card {
+      display: none;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid #93c5fd;
+      background: #eff6ff;
+      color: #1e3a8a;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .welcome-card.open { display: block; }
+    .welcome-card ul { margin: 5px 0 7px 16px; padding: 0; }
+    .welcome-card li { margin-bottom: 3px; }
+    .sub-tag { font-size: 10.5px; opacity: 0.72; font-weight: 500; margin-left: 4px; }
+    .foot-credits { text-align: center; font-size: 10.5px; opacity: 0.72; padding-top: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
     .status {
       margin-top: 5px;
       font-size: 11.5px;
@@ -141,6 +159,7 @@
     html[data-ar-skin="studio"] .status.ok { color: #6ee7b7; }
     html[data-ar-skin="studio"] .status.err { color: #fca5a5; }
     html[data-ar-skin="studio"] .status.warn { color: #fde68a; }
+    html[data-ar-skin="studio"] .welcome-card { background: #182540; border-color: rgba(129,140,248,0.45); color: #e2e8f0; }
 
     /* SKIN 3: TEAL SGSS */
     html[data-ar-skin="teal"] body { background: #04131a; color: #e0f7fa; font-family: Tahoma, "Segoe UI", sans-serif; }
@@ -158,6 +177,7 @@
     html[data-ar-skin="teal"] .status.ok { color: #69f0ae; }
     html[data-ar-skin="teal"] .status.err { color: #ff8a80; }
     html[data-ar-skin="teal"] .status.warn { color: #ffe57f; }
+    html[data-ar-skin="teal"] .welcome-card { background: rgba(0,172,193,0.16); border-color: rgba(0,229,255,0.45); color: #e0f7fa; border-radius: 8px; }
 
     /* SKIN 4: WIN95 CLASSIC */
     html[data-ar-skin="win95"] body { background: #c0c0c0; color: #000; font-family: Tahoma, "MS Sans Serif", sans-serif; padding: 6px; }
@@ -169,21 +189,32 @@
     html[data-ar-skin="win95"] button.btn { background: #c0c0c0; color: #000; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; }
     html[data-ar-skin="win95"] button.btn.active, html[data-ar-skin="win95"] button.btn-primary { background: #000080; color: #fff; border-color: #808080 #fff #fff #808080; }
     html[data-ar-skin="win95"] button.btn-ok { background: #2e7d32; color: #fff; }
+    html[data-ar-skin="win95"] .welcome-card { background: #ffffe1; color: #000; border: 1px solid #000; border-radius: 0; }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="hdr">
       <span>ESSI Tools</span>
-      <span class="ver">v2.2</span>
+      <span class="ver">v2.3</span>
+    </div>
+
+    <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
+      <b>Primer uso en 3 pasos:</b>
+      <ul>
+        <li><b>Recetas y Lab:</b> elige un paquete o haz 1 clic en <b>⚡ Borrador</b>.</li>
+        <li><b>Editor Clínico:</b> pulsa <b>Ctrl + Espacio</b> dentro de cualquier nota.</li>
+        <li><b>Avisos de Tópico:</b> escanea el <b>QR</b> al empezar tu guardia.</li>
+      </ul>
+      <button type="button" id="btn_welcome_ok" class="btn btn-primary" style="width:100%;">Entendido</button>
     </div>
 
     <div class="card">
-      <div class="section-title"><span>Módulos</span></div>
-      <label class="row"><span>Auto-Receta</span><input type="checkbox" id="mod_receta" checked></label>
-      <label class="row"><span>Auto-Laboratorio / Imágenes</span><input type="checkbox" id="mod_lab" checked></label>
-      <label class="row"><span>HUD Formato Clínico</span><input type="checkbox" id="mod_hud" checked></label>
-      <label class="row"><span>Monitor de Tópico</span><input type="checkbox" id="mod_monitor" checked></label>
+      <div class="section-title"><span>Herramientas</span></div>
+      <label class="row"><span>Auto-Receta <span class="sub-tag">Alt+Q</span></span><input type="checkbox" id="mod_receta" checked></label>
+      <label class="row"><span>Auto-Lab / Imágenes <span class="sub-tag">Alt+A</span></span><input type="checkbox" id="mod_lab" checked></label>
+      <label class="row"><span>Editor Clínico <span class="sub-tag">Ctrl+Espacio</span></span><input type="checkbox" id="mod_hud" checked></label>
+      <label class="row"><span>Avisos de Tópico</span><input type="checkbox" id="mod_monitor" checked></label>
     </div>
 
     <div class="card">
@@ -206,7 +237,7 @@
 
     <div class="card">
       <div class="section-title">
-        <span>Canal ntfy (Tópico)</span>
+        <span>Alertas al celular (Tópico)</span>
         <span id="shift_badge" class="shift-pill">Guardia 08:00–20:00</span>
       </div>
       <input
@@ -214,33 +245,34 @@
         id="ntfy_topic"
         class="input-text"
         readonly
-        aria-label="Canal ntfy de la guardia actual"
+        aria-label="Canal de alertas de la guardia actual"
         title="Se renueva automáticamente a las 08:00 y 20:00"
       >
       <div class="btn-row">
         <button type="button" id="btn_qr_ntfy" class="btn btn-primary" aria-label="Mostrar código QR de esta guardia">QR</button>
-        <button type="button" id="btn_copy_ntfy" class="btn" aria-label="Copiar enlace de ntfy">Copiar</button>
-        <button type="button" id="btn_rotate_ntfy" class="btn" title="Generar canal nuevo ahora (relevo adelantado)">Rotar</button>
+        <button type="button" id="btn_copy_ntfy" class="btn" aria-label="Copiar enlace de alertas">Copiar</button>
+        <button type="button" id="btn_rotate_ntfy" class="btn" title="Generar canal nuevo si hubo cambio de guardia antes de hora">Nuevo</button>
         <button type="button" id="btn_test_ntfy" class="btn btn-ok">Probar</button>
       </div>
       <div id="ntfy_qr_panel" class="qr-panel">
         <div id="ntfy_qr_svg" class="qr-svg-wrap"></div>
         <div id="ntfy_qr_url" class="qr-url"></div>
-        <div class="qr-caption">Escanea al iniciar guardia. Rota automáticamente a las 08:00 y 20:00.</div>
+        <div class="qr-caption">Escanea con la app gratuita <b>ntfy</b>. Cambia solo a las 08:00 y 20:00.</div>
       </div>
       <div id="ntfy_status" class="status" aria-live="polite"></div>
-      <div class="hint">Rotación automática a las 08:00 y 20:00 · Sin datos de pacientes.</div>
+      <div class="hint">Cambio automático 08:00 y 20:00 · Sin datos del paciente.</div>
     </div>
 
     <div class="card">
       <div class="section-title"><span>Respaldo de paquetes y plantillas</span></div>
       <div class="btn-row-2">
-        <button type="button" id="btn_export_json" class="btn">Exportar JSON</button>
-        <button type="button" id="btn_import_json" class="btn">Importar JSON</button>
+        <button type="button" id="btn_export_json" class="btn">Guardar respaldo</button>
+        <button type="button" id="btn_import_json" class="btn">Restaurar respaldo</button>
       </div>
       <input type="file" id="file_import_json" accept=".json,application/json" style="display:none">
       <div id="json_status" class="status" aria-live="polite"></div>
     </div>
+    <div class="foot-credits">ESSI Tools · Stanyyer Isai Garcia Aguilar</div>
   </div>
   <script src="modules/qr-offline.js"></script>
   <script src="popup.js"></script>

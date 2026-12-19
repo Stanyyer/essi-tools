@@ -1695,9 +1695,9 @@
     if (totalActivos > 0 && queue.length === 0) {
       actualizarSmartButton(`Ya en SGSS (${totalActivos}) · Usa ↺`, 'exito', 0);
     } else if (queue.length < totalActivos && queue.length > 0) {
-      actualizarSmartButton(`▶ Iniciar (+${queue.length} faltantes)`, 'inicio', 0);
+      actualizarSmartButton(`▶ Cargar ${queue.length} pendiente${queue.length > 1 ? 's' : ''}`, 'inicio', 0);
     } else {
-      actualizarSmartButton(`▶ Iniciar (${queue.length} ${AREA_META.sustantivo})`, 'inicio', 0);
+      actualizarSmartButton(`▶ Cargar (${queue.length} ${AREA_META.sustantivo.toLowerCase()})`, 'inicio', 0);
     }
   }
 
@@ -1711,7 +1711,7 @@
     const actual = getPaqueteActual();
     const esTemp = actual === '⚡ TEMP';
     const packLbl = document.getElementById('al-menu-pack-name');
-    if (packLbl) packLbl.textContent = actual;
+    if (packLbl) packLbl.textContent = esTemp ? '⚡ Borrador' : actual;
     const btnDel = document.getElementById('al-menu-delete');
     if (btnDel) btnDel.style.display = esTemp ? 'none' : 'inline-flex';
 
@@ -1735,7 +1735,7 @@
     setHtml('al-menu-delete', 'Eliminar paquete');
     setHtml('al-menu-help', 'Manual y atajos');
     setHtml('al-menu-factory', 'Restaurar fábrica');
-    setHtml('al-wand-ok', 'Cargar en TEMP');
+    setHtml('al-wand-ok', 'Cargar en Borrador');
   }
 
   function eliminarPaquete(nom) {
@@ -1780,18 +1780,20 @@
       btn.type = 'button';
       btn.className = 'al-tab-btn' + (isAct ? ' active' : '');
       if (p === '⚡ TEMP') {
-        btn.innerHTML = `${ICO.rayo} <span>TEMP</span>`;
+        btn.innerHTML = `${ICO.rayo} <span>Borrador</span>`;
+        btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar · Clic derecho: fusionar aquí';
       } else {
         const lbl = p.length > 12 ? p.substring(0, 12) + '.' : p;
         btn.textContent = lbl;
+        btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
       }
-      btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
 
       btn.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
         if (bloqueadoPorInyeccion()) return;
         const now = Date.now();
+        const esTempTab = (p === '⚡ TEMP');
         if (lastTabClickPack === p && (now - lastTabClickTs) < 420) {
           lastTabClickPack = null;
           lastTabClickTs = 0;
@@ -1803,7 +1805,15 @@
         }
         lastTabClickPack = p;
         lastTabClickTs = now;
-        if (p === getPaqueteActual()) return;
+        if (p === getPaqueteActual()) {
+          if (esTempTab && sessionStorage.getItem(STORAGE.editor) !== '1') {
+            sessionStorage.setItem(STORAGE.editor, '1');
+            playSound('pop');
+            actualizarEditor();
+            renderTabs();
+          }
+          return;
+        }
 
         const ae = document.activeElement;
         if (ae && ae.closest && ae.closest('#al-lista') && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
@@ -1817,6 +1827,10 @@
         pushHistory(cloned, p, `Cambio a ${p}`);
         clearSelection();
         lastErrorIdx = -1;
+        if (esTempTab && sessionStorage.getItem(STORAGE.editor) !== '1') {
+          sessionStorage.setItem(STORAGE.editor, '1');
+          actualizarEditor();
+        }
         renderTabs();
         renderLista();
         actualizarBotonInicioSegunSGSS();
@@ -1858,7 +1872,7 @@
     btnWand.type = 'button';
     btnWand.className = 'al-tab-btn';
     btnWand.innerHTML = SVG_WAND;
-    btnWand.title = 'Pegar texto libre (búsqueda clínica offline)';
+    btnWand.title = 'Pegar lista de exámenes o texto clínico';
     btnWand.onclick = () => {
       if (bloqueadoPorInyeccion()) return;
       setModalOpenState(true);
@@ -2305,6 +2319,7 @@
 
       #al-mini-bolt { display: flex !important; align-items: center !important; justify-content: center !important; width: 50px !important; height: 50px !important; border-radius: 50% !important; cursor: pointer !important; transition: transform 0.18s ease !important; }
       #al-mini-bolt:hover { transform: scale(1.08) !important; }
+      @media (prefers-reduced-motion: reduce) { #al-panel, #al-panel *, #al-toast-container * { animation: none !important; transition: none !important; } }
 
       /* SKIN 1: STUDIO DARK */
       html[data-ar-skin="studio"] #al-panel { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
@@ -2489,9 +2504,9 @@
         <div class="al-action-row">
           <button type="button" id="al-btn-smart" class="al-tab-btn al-smart-btn state-inicio">
             <div id="al-smart-prog"></div>
-            <span id="al-smart-text">▶ Iniciar</span>
+            <span id="al-smart-text">▶ Cargar</span>
           </button>
-          <button type="button" id="al-btn-reset-run" class="al-tab-btn" style="padding:0 9px!important;" title="Reiniciar estado e ignorar marcas de grilla SGSS en la siguiente pasada">${ICO.reset}</button>
+          <button type="button" id="al-btn-reset-run" class="al-tab-btn" style="padding:0 9px!important;" title="Reiniciar marcas para volver a cargar toda la lista">${ICO.reset}</button>
         </div>
 
         <div id="al-status-bar">
@@ -2514,7 +2529,7 @@
           <textarea id="al-wand-text" style="width:100%;height:110px;resize:none;padding:6px;font-family:Consolas,monospace;font-size:11px;margin-bottom:8px;" placeholder="${escapeHtml(AREA_META.wandPlaceholder)}"></textarea>
           <div style="display:flex;justify-content:flex-end;gap:6px;">
             <button type="button" id="al-wand-cancel" class="al-tab-btn">Cancelar</button>
-            <button type="button" id="al-wand-ok" class="al-tab-btn active">Cargar en ${ICO.rayo} TEMP</button>
+            <button type="button" id="al-wand-ok" class="al-tab-btn active">Cargar en ${ICO.rayo} Borrador</button>
           </div>
         </div>
       </div>
@@ -2539,7 +2554,7 @@
           </div>
 
           <div class="al-menu-sec">
-            <div class="al-menu-lbl"><span>Velocidad del motor</span></div>
+            <div class="al-menu-lbl"><span>Velocidad de carga</span></div>
             <div class="al-menu-seg cols-3" style="margin-bottom:0;">
               <button type="button" class="al-tab-btn" data-set-speed="turbo">Turbo</button>
               <button type="button" class="al-tab-btn" data-set-speed="std">Estándar</button>
@@ -2565,15 +2580,15 @@
             <button type="button" id="al-help-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
           </div>
           <ul style="margin:0;padding-left:16px;line-height:1.45;font-size:11px;">
-            <li><b>Buscador superior:</b> Escribe nombre, alias o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
+            <li><b>Pestañas y Borrador:</b> <b>1 clic</b> en <code>⚡ Borrador</code> abre la lista directo. En paquetes fijos, <b>doble clic</b> muestra u oculta la lista; <b>clic derecho</b> en otra pestaña la suma al paquete abierto.</li>
+            <li><b>Buscador superior:</b> Escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
             <li><b>Selección en icono de fila:</b> <code>Clic</code> selecciona, <code>Ctrl+Clic</code> suma/quita, <code>Shift+Clic</code> rango, clic en cabecera selecciona todas.</li>
             <li><b>Omitir / Reactivar (⊘):</b> <b>Clic derecho</b> sobre el icono de la fila.</li>
             <li><b>Copiar / Pegar / Borrar filas:</b> Selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code> (o <code>Supr</code> para borrar).</li>
-            <li><b>Fusión 1-clic:</b> <b>Clic derecho sobre otra pestaña</b> suma sus exámenes al paquete actual sin duplicar.</li>
             <li><b>Deshacer / Rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
             <li><b>Renombrar etiqueta local:</b> <code>Ctrl + Clic derecho</code> sobre un examen (vacío restaura el nombre oficial).</li>
-            <li><b>Muestra (Lab):</b> <b>Clic derecho</b> sobre el badge de muestra (<code>SANG/ORI/HEC...</code>) para corregirla.</li>
-            <li><b>Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene inyección · <code>Ctrl+Clic</code> en burbuja inicia directo · <code>Ctrl+Enter</code> añade fila.</li>
+            <li><b>Muestra (Lab):</b> <b>Clic derecho</b> sobre la etiqueta de muestra (<code>SANG/ORI/HEC...</code>) para cambiarla.</li>
+            <li><b>Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene la carga · <code>Ctrl+Clic</code> en burbuja carga directo · <code>Ctrl+Enter</code> añade fila.</li>
           </ul>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.85;">
             ESSI Tools — Auto-Laboratorio / Imagenología • v${APP_VERSION} · <b>Stanyyer Isai Garcia Aguilar</b>

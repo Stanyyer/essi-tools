@@ -547,6 +547,7 @@
         html[data-ar-skin="win95"] #${UI.PANEL_ID} .sgss-log{background:#000;border:2px inset #808080;padding:4px 5px}
         html[data-ar-skin="win95"] #${UI.PANEL_ID} .actions button, html[data-ar-skin="win95"] #${UI.PANEL_ID} .btn-close-x{background:#c0c0c0;color:#000;border-radius:0;border-top:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #808080;border-bottom:2px solid #808080}
         html[data-ar-skin="win95"] #${UI.OPEN_ID}{background:#c0c0c0;color:#000080;border:2px outset #fff}
+        @media (prefers-reduced-motion: reduce){#${UI.PANEL_ID},#${UI.PANEL_ID} *,#${UI.OPEN_ID}{animation:none !important;transition:none !important}}
       `;
       (document.head || document.documentElement).appendChild(s);
     }
@@ -559,12 +560,12 @@
         panel = document.createElement('div');
         panel.id = UI.PANEL_ID;
         panel.setAttribute('role', 'region');
-        panel.setAttribute('aria-label', 'Monitor de Tópico');
+        panel.setAttribute('aria-label', 'Avisos de Tópico');
         if (!getHudVisible()) panel.classList.add('hidden');
         panel.innerHTML = `
           <div class="hdr-row">
-            <span>Monitor de Tópico</span>
-            <button type="button" class="btn-close-x btn-hide" aria-label="Minimizar Monitor de Tópico" title="Minimizar">×</button>
+            <span>Avisos de Tópico</span>
+            <button type="button" class="btn-close-x btn-hide" aria-label="Minimizar Avisos de Tópico" title="Minimizar">×</button>
           </div>
           <div class="top-row">
             <div class="icon-wrap"><svg class="sgss-bell" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8c-5.5 0-10 4.5-10 10v5.2c0 1.9-.7 3.8-2 5.1l-1.7 1.8c-.8.8-.2 2.1 1 2.1h25.4c1.2 0 1.8-1.3 1-2.1L36 28.3c-1.3-1.3-2-3.2-2-5.1V18c0-5.5-4.5-10-10-10z" fill="#f59e0b"/><circle cx="24" cy="34" r="2.4" fill="#fde68a"/></svg></div>
@@ -572,7 +573,7 @@
           </div>
           <div class="bar-wrap"><div class="bar"></div></div>
           <div class="subline"><span>Base: <span class="start-hhmm">--:--</span></span><span>Vistos: <span class="seen-count">0</span></span></div>
-          <div class="ntfy-row" title="Clic para activar o pausar envío ntfy"><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
+          <div class="ntfy-row" title="Clic para activar o pausar alertas al celular"><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
           <div class="sgss-qr-box"></div>
           <div class="sgss-log"></div>
           <div class="actions"><button type="button" class="btn-toggle">Pausar</button><button type="button" class="btn-audio">Sonido</button><button type="button" class="btn-now">Ahora</button><button type="button" class="btn-qr">QR</button><button type="button" class="btn-test">Probar</button><button type="button" class="btn-reset">Reset</button></div>
@@ -584,7 +585,7 @@
         open = document.createElement('button');
         open.type = 'button';
         open.id = UI.OPEN_ID;
-        open.title = 'Abrir Monitor de Tópico';
+        open.title = 'Abrir Avisos de Tópico';
         open.textContent = '🔔';
         if (getHudVisible()) open.classList.add('hide');
         document.body.appendChild(open);
@@ -777,11 +778,11 @@
     }
 
     function sendTestNtfy() {
-      const title = 'SGSS Test Monitor';
-      const body = `Prueba de conexion Monitor Topico (v1.2)\nPrivacidad: Cero PII\nHora: ${hhmmss()}`;
-      addLog('Enviando prueba (local + ntfy)...', 'info');
+      const title = 'SGSS Prueba Avisos de Tópico';
+      const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
+      addLog('Enviando prueba (local + celular)...', 'info');
       sendLocalNotification(title, body);
-      sendNtfy(title, body, ok => refreshHUD(ok ? 'Test ntfy OK' : (activeNtfyTopic ? 'Test ntfy FALLO' : 'Solo alerta local')));
+      sendNtfy(title, body, ok => refreshHUD(ok ? 'Prueba enviada' : (activeNtfyTopic ? 'Sin respuesta ntfy' : 'Solo alerta local')));
     }
 
     function seedSeenFromCurrent() {

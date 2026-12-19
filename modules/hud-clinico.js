@@ -488,6 +488,7 @@
         html[data-ar-skin="win95"] .ess-hud-item:hover .ess-hud-icon { color: #ffff00; }
         html[data-ar-skin="win95"] .ess-hud-badge { background: #dfdfdf; color: #000; border-radius: 0; border: 1px solid #808080; }
         html[data-ar-skin="win95"] #ess-tpl-box textarea { background: #fff; color: #000; border-radius: 0; border: 2px inset #808080; }
+        @media (prefers-reduced-motion: reduce) { #ess-glass-hud, #ess-glass-hud *, #ess-tpl-modal * { animation: none !important; transition: none !important; } }
       `;
       (document.head || document.documentElement).appendChild(style);
     }
@@ -500,13 +501,13 @@
       hud = document.createElement('div');
       hud.id = 'ess-glass-hud';
       hud.setAttribute('role', 'dialog');
-      hud.setAttribute('aria-label', 'Formato Clínico');
+      hud.setAttribute('aria-label', 'Editor Clínico');
       hud.innerHTML = `
         <div class="ess-hud-header">
-          <span>Formato Clínico</span>
+          <span>Editor Clínico</span>
           <span class="ess-hud-hdr-right">
             <span id="ess-char-counter" class="ess-counter-badge">0 / 2500</span>
-            <button type="button" class="ess-hud-close" id="ess-btn-close-hud" aria-label="Cerrar Formato Clínico" title="Cerrar (Esc)">×</button>
+            <button type="button" class="ess-hud-close" id="ess-btn-close-hud" aria-label="Cerrar Editor Clínico" title="Cerrar (Esc)">×</button>
           </span>
         </div>
         <div class="ess-svc-bar" title="Servicio clínico activo">

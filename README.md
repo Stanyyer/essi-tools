@@ -3,16 +3,16 @@
 Extensión Chrome/Edge (Manifest V3) para el sistema **SGSS / ESSI** de EsSalud. Funciona completamente offline, sin dependencias externas ni compilación.
 
 **Autor:** Stanyyer Isai Garcia Aguilar  
-**Versión:** `2.2.0`
+**Versión:** `2.3.0`
 
-## Módulos
+## Herramientas
 
-| Módulo | Pantalla SGSS | Atajo | Función principal |
+| Herramienta | Pantalla SGSS | Atajo | Función principal |
 | :--- | :--- | :--- | :--- |
-| **Auto-Receta** (`modules/auto-receta.js`) | `hregrecetaemer*` (excluye `hbusmatselreccas*`) | `Alt + Q` | Carga de paquetes de medicamentos e insumos, buscador con petitorio local (2,584 ítems) y resaltado Tall Man en pares LASA, clonación de receta visible (Re-recetar), cola diferencial y control de stock/bloqueo en almacén. |
-| **Auto-Laboratorio e Imágenes** (`modules/auto-laboratorio.js`) | `hsolexaauxformhosemev2*` | `Alt + A` | Solicitud de análisis de Patología Clínica (1,443 ítems) e Imagenología (1,062 ítems), compatible con Estado 1 y Estado 2 (Web Component dinámico). Omite Anatomía Patológica. |
-| **HUD Formato Clínico** (`modules/hud-clinico.js`) | `hatencmedhospv2*`, `hatencemetopicov2*` | `Ctrl + Espacio` | Permanece oculto hasta invocarlo en un cuadro de texto. Formatea listas, rotación de mayúsculas, contador VARCHAR, visor de caracteres ocultos y plantillas SOAP / Examen Físico por servicio (Emergencia, Pediatría, Neonatología) con detección automática de estación. |
-| **Monitor de Tópico** (`modules/monitor-topico.js`) | `hbusatentopico*` | Botón inf. izq. | Revisa nuevos ingresos en la tabla de tópico usando Acto Médico como clave única, con soporte para recarga POST de GeneXus, notificación local y canal `ntfy.sh` con rotación automática por guardia (08:00 y 20:00) y código QR offline. |
+| **Auto-Receta** (`modules/auto-receta.js`) | `hregrecetaemer*` (excluye `hbusmatselreccas*`) | `Alt + Q` | Carga paquetes de medicamentos e insumos, buscador con petitorio local (2,584 ítems) y resaltado Tall Man en pares LASA, borrador en 1 clic (`⚡ Borrador`), opción Re-recetar desde SGSS y avisos claros de stock/bloqueo en almacén. |
+| **Auto-Lab / Imágenes** (`modules/auto-laboratorio.js`) | `hsolexaauxformhosemev2*` | `Alt + A` | Solicita análisis de Patología Clínica (1,443 ítems) y estudios de Imagenología (1,062 ítems), compatible con Estado 1 y Estado 2 (Web Component dinámico). Omite Anatomía Patológica. |
+| **Editor Clínico** (`modules/hud-clinico.js`) | `hatencmedhospv2*`, `hatencemetopicov2*` | `Ctrl + Espacio` | Permanece oculto hasta invocarlo en un cuadro de texto. Formatea listas, rotación de mayúsculas, contador de caracteres, visor de saltos y plantillas SOAP / Examen Físico por servicio (Emergencia, Pediatría, Neonatología) con recuerdo automático por estación. |
+| **Avisos de Tópico** (`modules/monitor-topico.js`) | `hbusatentopico*` | Botón inf. izq. | Detecta nuevos ingresos en la tabla de tópico usando Acto Médico como clave única, con soporte para recarga POST de GeneXus, aviso local y alertas al celular por guardia (08:00 y 20:00) con código QR offline. |
 
 ## Privacidad y operación hospitalaria
 
@@ -30,8 +30,8 @@ Extensión Chrome/Edge (Manifest V3) para el sistema **SGSS / ESSI** de EsSalud.
 
 ## Apariencia y respaldo
 
-- Los temas (**Claro**, **Oscuro**, **Teal**, **Win95**), el estilo de iconos (**Noto** / **3D**) y el sonido se controlan desde un solo lugar: el Popup de la extensión.
-- Desde el mismo Popup puedes **Exportar / Importar JSON** con tus paquetes personalizados y plantillas clínicas del HUD (el canal `ntfy` de guardia no se exporta para mantener el aislamiento entre turnos).
+- Los temas (**Claro**, **Oscuro**, **Teal**, **Win95**), el estilo de iconos (**Noto** / **3D**) y el sonido se controlan desde un solo lugar: el panel de la extensión.
+- Desde ahí mismo puedes **Guardar respaldo / Restaurar respaldo** con tus paquetes personalizados y plantillas del Editor Clínico (el canal de alertas de guardia no se exporta para mantener el aislamiento entre turnos).
 
 ## Atajos
 
@@ -44,10 +44,10 @@ Extensión Chrome/Edge (Manifest V3) para el sistema **SGSS / ESSI** de EsSalud.
 | Auto-Receta y Auto-Lab | `Ctrl + C` / `Ctrl + V` / `Supr` | Copiar, pegar o eliminar filas seleccionadas |
 | Auto-Receta y Auto-Lab | Clic derecho en otra pestaña | Fusionar paquete sin duplicados |
 | Auto-Receta y Auto-Lab | `Ctrl + Clic derecho` en ítem | Renombrar etiqueta local |
-| HUD Clínico | `Ctrl + Espacio` | Abrir / cerrar |
-| HUD Clínico | `Alt + 1` / `Alt + -` | Numerar / viñetas guion |
-| HUD Clínico | `Alt + U` / `Alt + L` | Rotar mayúsculas / limpiar saltos |
-| HUD Clínico | `Alt + S` / `Alt + X` / `Alt + P` | SOAP / Examen Físico / Mostrar caracteres ocultos |
+| Editor Clínico | `Ctrl + Espacio` | Abrir / cerrar |
+| Editor Clínico | `Alt + 1` / `Alt + -` | Numerar / viñetas guion |
+| Editor Clínico | `Alt + U` / `Alt + L` | Rotar mayúsculas / limpiar saltos |
+| Editor Clínico | `Alt + S` / `Alt + X` / `Alt + P` | SOAP / Examen Físico / Mostrar caracteres ocultos |
 
 ## Simulador local
 
@@ -57,15 +57,15 @@ Abre `simulador/simulador-sgss-v4.html` para probar las 6 pantallas sin acceso a
 
 ```text
 .
-├── manifest.json                         # Manifest V3 (v2.2.0)
-├── background.js                         # Service Worker (rotación 08:00/20:00, filtro cero PII, alertas locales)
-├── popup.html / popup.js                 # Panel de control global, QR de guardia y respaldo JSON
+├── manifest.json                         # Manifest V3 (v2.3.0)
+├── background.js                         # Service Worker (rotación 08:00/20:00, sin datos de pacientes, alertas locales)
+├── popup.html / popup.js                 # Panel de control global, guía inicial, QR de guardia y respaldo
 ├── modules/
 │   ├── presets-bridge.js                 # Sincronización de apariencia y respaldo de paquetes
 │   ├── auto-receta.js                    # Prescripción automatizada (v42.1)
 │   ├── auto-laboratorio.js               # Patología Clínica e Imagenología (v2.3)
-│   ├── hud-clinico.js                    # Formato clínico y plantillas por servicio (v9.1)
-│   ├── monitor-topico.js                 # Monitor de Tópico con Acto Médico y QR (v2.2)
+│   ├── hud-clinico.js                    # Editor Clínico y plantillas por servicio (v9.1)
+│   ├── monitor-topico.js                 # Avisos de Tópico con Acto Médico y QR (v2.2)
 │   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 offline
 ├── data/
 │   ├── diccionario_maestro_essalud.json  # Petitorio (2,584 ítems)
@@ -74,13 +74,15 @@ Abre `simulador/simulador-sgss-v4.html` para probar las 6 pantallas sin acceso a
 │   ├── imagenes.json                     # Catálogo Imagenología (1,062 ítems)
 │   ├── iconos_essalud.json               # Iconos Noto y Fluent 3D offline
 │   └── skins_essalud.css                 # Temas visuales
-├── icons/                                # Iconos de la extensión (16, 48, 128 px)
+├── icons/                                # Iconos de marca ESSI Tools (16, 48, 128 px)
 ├── docs/
 │   ├── sgss_mapa_genexus.json            # Contrato DOM de SGSS/GeneXus (sin PII)
-│   └── ARQUITECTURA.md                   # Notas técnicas y convenciones de mantenimiento
+│   ├── ARQUITECTURA.md                   # Notas técnicas y convenciones de mantenimiento
+│   └── TIENDA_Y_DIFUSION.md              # Ficha para Chrome Web Store, Edge Add-ons y difusión
 ├── simulador/
 │   ├── simulador-sgss-v4.html            # Simulador local multi-pantalla
 │   └── simulador-essi-v3.user.js         # Simulador histórico v3
+├── PRIVACY.md                            # Política de privacidad (cero recolección / sin PII)
 └── ROADMAP.md                            # Historial de versiones y mejoras
 ```
 

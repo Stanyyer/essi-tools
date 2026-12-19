@@ -1817,9 +1817,9 @@
 
     clasificarErrorSGSS(errTxt) {
       const norm = normalizarTexto(errTxt || '');
-      if (/\bBLOQUEAD[OA]\b/.test(norm)) return 'Material en almacén bloqueado';
+      if (/\bBLOQUEAD[OA]\b/.test(norm)) return 'Almacén bloqueado (clic der. para otra presentación)';
       if (/\b(SIN STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA]|SALDO 0)\b/.test(norm)) {
-        return 'Medicamento agotado en stock';
+        return 'Sin stock en farmacia (clic der. para otra presentación)';
       }
       if (/\b(YA EXISTE|DUPLICAD|YA SE ENCUENTRA REGISTRAD)\b/.test(norm)) {
         return 'Medicamento ya registrado';
@@ -2140,7 +2140,7 @@
       } else {
         App.UI.actualizarSmartButton(`⚠️ Faltan ${missCount} (${okCount}/${total} en SGSS)`, 'proceso');
         App.UI.playSound('error');
-        App.UI.notificarEstadoTemporal(`⚠️ ${missCount} ítem(s) no se inyectaron en SGSS`);
+        App.UI.notificarEstadoTemporal(`⚠️ ${missCount} ítem(s) no se cargaron en SGSS`);
         App.UI.mostrarModalAuditoria(resultado);
       }
     },
@@ -3216,6 +3216,7 @@
         extra.textContent = `
           .ar-row span[id^="ar-ico-"] { position: relative !important; }
           #ar-panel button:focus-visible, #ar-panel input:focus-visible, #ar-panel textarea:focus-visible { outline: 2px solid #2563eb !important; outline-offset: 1px !important; }
+          @media (prefers-reduced-motion: reduce) { #ar-panel, #ar-panel *, #ar-toast-container * { animation: none !important; transition: none !important; } }
           .ar-cod.is-ambiguous { border-color: #f59e0b !important; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4) !important; }
           .ar-item.is-error:not(.is-selected):not(.is-current) {
             border-left-color: #ef4444 !important;
@@ -3334,9 +3335,9 @@
       if (yaEnSGSS.length > 0 && colaNueva.length === 0) {
         App.UI.actualizarSmartButton(`✅ Todos en SGSS (${yaEnSGSS.length}/${yaEnSGSS.length})`, 'exito');
       } else if (yaEnSGSS.length > 0 && colaNueva.length > 0) {
-        App.UI.actualizarSmartButton(`▶ Inyectar ${colaNueva.length} Nuevo${colaNueva.length > 1 ? 's' : ''} (${yaEnSGSS.length} en SGSS)`, 'inicio');
+        App.UI.actualizarSmartButton(`▶ Cargar ${colaNueva.length} pendiente${colaNueva.length > 1 ? 's' : ''} (${yaEnSGSS.length} en SGSS)`, 'inicio');
       } else {
-        App.UI.actualizarSmartButton(`▶ Iniciar Receta (${colaNueva.length} Meds)`, 'inicio');
+        App.UI.actualizarSmartButton(`▶ Cargar receta (${colaNueva.length} meds)`, 'inicio');
       }
     },
 
@@ -3421,7 +3422,7 @@
       const actual = App.State.getPaqueteActual();
       const esTemp = actual === '⚡ TEMP';
       const packBadge = document.getElementById('ar-menu-pack-name');
-      if (packBadge) packBadge.textContent = actual;
+      if (packBadge) packBadge.textContent = esTemp ? '⚡ Borrador' : actual;
       const btnClear = document.getElementById('ar-menu-clear');
       if (btnClear) btnClear.style.setProperty('display', esTemp ? 'none' : 'inline-flex', 'important');
       const btnDel = document.getElementById('ar-menu-delete');
@@ -3446,20 +3447,22 @@
         btn.type = 'button';
         btn.className = 'ar-tab-btn' + (isAct ? ' active' : '');
         if (p === '⚡ TEMP') {
-          btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">TEMP</span>`;
+          btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">Borrador</span>`;
+          btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar · Clic derecho: fusionar aquí';
         } else {
           const lbl = p.length > 11 ? p.substring(0, 11) + '.' : p;
           btn.textContent = lbl;
+          btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
         }
-        btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
 
-        // Usar mousedown con preventDefault evita que el blur/change de un input mueva la barra antes del clic,
-        // y detectar doble clic por marca de tiempo permite abrir/cerrar el editor incluso al cambiar de pestaña.
+        // Usar mousedown con preventDefault evita que el blur/change de un input mueva la barra antes del clic.
+        // En Borrador (⚡ TEMP), 1 solo clic abre la lista directo; en paquetes fijos, 1 clic selecciona y doble clic abre/oculta.
         btn.addEventListener('mousedown', e => {
           if (e.button !== 0) return;
           e.preventDefault();
           if (App.UI.bloqueadoPorInyeccion()) return;
           const now = Date.now();
+          const esTempTab = (p === '⚡ TEMP');
           const esDobleClic = (App.UI._lastTabClickPack === p && (now - (App.UI._lastTabClickTs || 0)) < 420);
           if (esDobleClic) {
             App.UI._lastTabClickPack = null;
@@ -3472,7 +3475,15 @@
           }
           App.UI._lastTabClickPack = p;
           App.UI._lastTabClickTs = now;
-          if (p === App.State.getPaqueteActual()) return;
+          if (p === App.State.getPaqueteActual()) {
+            if (esTempTab && sessionStorage.getItem(STORAGE.editor) !== '1') {
+              sessionStorage.setItem(STORAGE.editor, '1');
+              App.UI.playSound('pop');
+              App.UI.actualizarEditor();
+              App.UI.renderTabs();
+            }
+            return;
+          }
 
           // Guardar cambio pendiente de input activo sin re-renderizar antes de cambiar de pestaña
           const ae = document.activeElement;
@@ -3488,6 +3499,10 @@
           App.State.setOpenNotes([]);
           App.State.resetRunState();
           clearSelection();
+          if (esTempTab && sessionStorage.getItem(STORAGE.editor) !== '1') {
+            sessionStorage.setItem(STORAGE.editor, '1');
+            App.UI.actualizarEditor();
+          }
           App.UI.renderTabs();
           App.UI.renderLista();
           App.UI.actualizarBotonInicioSegunSGSS(cloned);
@@ -3543,7 +3558,7 @@
       btnWand.type = 'button';
       btnWand.className = 'ar-tab-btn';
       btnWand.innerHTML = ICO.magia;
-      btnWand.title = 'Pegar Receta Estructurada o Texto Libre';
+      btnWand.title = 'Pegar lista de medicamentos o evolución';
       btnWand.onclick = () => {
         if (App.UI.bloqueadoPorInyeccion()) return;
         App.UI.setModalOpenState(true);
@@ -4286,12 +4301,12 @@
         <div id="ar-full-content" style="height:100%; display:flex; flex-direction:column;">
           <div id="ar-header">
             <div style="display:flex;align-items:center;gap:6px;">
-              <span id="ar-speed-btn" style="display:inline-flex;align-items:center;font-size:15px;cursor:pointer;" title="Doble clic: Cambiar Velocidad (Turbo 150ms/25ms · Estándar 450ms/25ms · Pausado 850ms/50ms)">${ICO.rayo}</span>
-              <span>Auto-Receta SGSS</span>
+              <span id="ar-speed-btn" style="display:inline-flex;align-items:center;font-size:15px;cursor:pointer;" title="Doble clic: Cambiar velocidad (Turbo · Estándar · Pausado)">${ICO.rayo}</span>
+              <span>Auto-Receta</span>
             </div>
             <span class="ar-drag-grip" title="Arrastrar ventana">⋮⋮</span>
             <div style="display:flex;gap:4px;">
-              <button type="button" id="ar-btn-menu" class="ar-tab-btn" style="padding:2px 6px;font-size:13px;display:inline-flex;align-items:center;" title="Menú: paquetes, respaldo, apariencia y ayuda">${ICO.menu}</button>
+              <button type="button" id="ar-btn-menu" class="ar-tab-btn" style="padding:2px 6px;font-size:13px;display:inline-flex;align-items:center;" title="Menú: paquetes, Re-recetar, respaldo y ayuda">${ICO.menu}</button>
               <button type="button" id="ar-btn-min-header" class="ar-tab-btn" style="padding:2px 7px;font-size:13px;font-weight:bold;" title="Minimizar panel (Alt+Q)">—</button>
             </div>
           </div>
@@ -4305,8 +4320,8 @@
                 </div>
                 <div style="display:flex; gap:5px; align-items:center;">
                   <span id="ar-temp-origin" style="display:none;font-size:10.5px;opacity:0.8;font-weight:600;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
-                  <button type="button" id="ar-btn-to-temp" class="ar-tab-btn" style="padding:2px 8px;display:inline-flex;align-items:center;gap:4px;" title="Enviar copia a TEMP sin alterar el paquete original">${SVG_SEND_TEMP} ${ICO.rayo}</button>
-                  <button type="button" id="ar-btn-clear-temp" class="ar-tab-btn" style="padding:2px 7px;display:none;align-items:center;justify-content:center;" title="Vaciar TEMP (Ctrl+Z deshacer)">${ICO.escoba}</button>
+                  <button type="button" id="ar-btn-to-temp" class="ar-tab-btn" style="padding:2px 8px;display:inline-flex;align-items:center;gap:4px;" title="Copiar a Borrador sin alterar el paquete original">${SVG_SEND_TEMP} ${ICO.rayo}</button>
+                  <button type="button" id="ar-btn-clear-temp" class="ar-tab-btn" style="padding:2px 7px;display:none;align-items:center;justify-content:center;" title="Vaciar Borrador (Ctrl+Z deshacer)">${ICO.escoba}</button>
                 </div>
               </div>
               <div class="ar-grid-header">
@@ -4319,9 +4334,9 @@
             </div>
             <div style="display:flex; gap:5px; margin-bottom:5px;">
               <button type="button" id="ar-btn-smart" class="ar-tab-btn ar-smart-btn state-inicio">
-                <div id="ar-smart-prog"></div><span id="ar-smart-text">▶ Iniciar Receta (${App.State.contarActivos()} Meds)</span>
+                <div id="ar-smart-prog"></div><span id="ar-smart-text">▶ Cargar receta (${App.State.contarActivos()} meds)</span>
               </button>
-              <button type="button" id="ar-btn-reset" class="ar-tab-btn" title="Reiniciar estado e ignorar marcas SGSS para forzar la próxima inyección" style="padding:4px 12px;font-size:15px;font-weight:bold;">↺</button>
+              <button type="button" id="ar-btn-reset" class="ar-tab-btn" title="Reiniciar marcas para volver a cargar toda la lista" style="padding:4px 12px;font-size:15px;font-weight:bold;">↺</button>
             </div>
             <div id="ar-status-bar" style="margin-top:auto;">
               <span id="ar-status-text" aria-live="polite" style="cursor:pointer;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Clic para verificar faltantes contra la grilla SGSS">Cargando...</span>

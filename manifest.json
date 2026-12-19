@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ESSI Tools",
-  "version": "2.2.0",
-  "description": "Suite clínica offline para EsSalud SGSS/ESSI: Auto-Receta, Auto-Laboratorio/Imágenes, HUD de Formato Clínico y Monitor de Tópico.",
+  "version": "2.3.0",
+  "description": "Ahorra tiempo en EsSalud SGSS: paquetes de recetas y exámenes, editor clínico con plantillas y avisos anónimos de tópico.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

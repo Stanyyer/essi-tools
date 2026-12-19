@@ -4,7 +4,7 @@
   const MODULE_KEYS = ['mod_receta', 'mod_lab', 'mod_hud', 'mod_monitor'];
   const APPEAR_KEYS = ['suite_skin', 'suite_icon_mode', 'suite_muted'];
   const HUD_KEYS = ['hud_service', 'hud_custom_templates'];
-  const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'sgss_presets_backup'];
+  const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'sgss_presets_backup', 'essi_welcome_dismissed'];
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const VALID_ICONS = ['noto', 'fluent'];
   const VALID_HUD_SERVICES = ['emergencia', 'pediatria', 'neonatologia'];
@@ -23,6 +23,8 @@
   const elBtnImport = document.getElementById('btn_import_json');
   const elFileImport = document.getElementById('file_import_json');
   const elJsonStatus = document.getElementById('json_status');
+  const elWelcomeCard = document.getElementById('welcome_card');
+  const elBtnWelcomeOk = document.getElementById('btn_welcome_ok');
 
   function setStatus(el, msg, type = '') {
     if (!el) return;
@@ -112,8 +114,16 @@
         if (el) el.checked = data[k] !== false;
       });
       syncAppearanceButtons(data.suite_skin || 'light', data.suite_icon_mode || 'noto', data.suite_muted || '0');
+      if (elWelcomeCard) elWelcomeCard.classList.toggle('open', data.essi_welcome_dismissed !== true);
     });
     refreshShiftTopic(false, false);
+  }
+
+  if (elBtnWelcomeOk) {
+    elBtnWelcomeOk.addEventListener('click', () => {
+      if (elWelcomeCard) elWelcomeCard.classList.remove('open');
+      chrome.storage.local.set({ essi_welcome_dismissed: true });
+    });
   }
 
   if (chrome.storage && chrome.storage.onChanged) {
@@ -209,8 +219,8 @@
       elBtnTest.disabled = true;
       setStatus(elNtfyStatus, 'Enviando prueba...', 'warn');
 
-      const title = 'SGSS Prueba Monitor';
-      const body = `Prueba operativa del canal de guardia\nHora: ${hhmmss()}`;
+      const title = 'SGSS Prueba Avisos de Tópico';
+      const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
 
       chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {
         void chrome.runtime.lastError;
