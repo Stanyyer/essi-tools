@@ -4,12 +4,33 @@
   <meta charset="utf-8">
   <title>ESSI Tools</title>
   <style>
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 400 800;
+      font-display: swap;
+      src: url("data/fonts/Inter-latin.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("data/fonts/IBMPlexMono-Regular.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("data/fonts/IBMPlexMono-SemiBold.woff2") format("woff2");
+    }
     * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
     body {
-      width: 340px;
+      width: 344px;
       margin: 0;
       padding: 10px;
-      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
       font-size: 12.5px;
       transition: background 0.16s ease, color 0.16s ease;
     }
@@ -19,14 +40,26 @@
     }
     .shell { display: flex; flex-direction: column; gap: 8px; }
     .hdr {
+      position: relative;
+      overflow: hidden;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 7px 10px;
+      padding: 9px 11px;
       border-radius: 10px;
-      font-weight: 700;
-      font-size: 13.5px;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: -0.01em;
     }
+    .hdr-ecg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.16;
+    }
+    .hdr > span { position: relative; z-index: 1; }
     .ver {
       font-size: 11px;
       padding: 2px 7px;
@@ -73,7 +106,7 @@
       padding: 6px 8px;
       border-radius: 7px;
       font-size: 11.5px;
-      font-family: Consolas, "Courier New", monospace;
+      font-family: "IBM Plex Mono", Consolas, monospace;
       outline: none;
     }
     button.btn {
@@ -98,7 +131,7 @@
     }
     .qr-panel.open { display: block; }
     .qr-svg-wrap { display: inline-flex; padding: 6px; background: #fff; border-radius: 6px; border: 1px solid #e2e8f0; }
-    .qr-url { margin-top: 5px; font-family: Consolas, monospace; font-size: 11px; word-break: break-all; color: #1e293b; }
+    .qr-url { margin-top: 5px; font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11px; word-break: break-all; color: #1e293b; }
     .qr-caption { margin-top: 3px; font-size: 11px; color: #475569; }
     .welcome-card {
       display: none;
@@ -130,10 +163,10 @@
     .hint { font-size: 11px; margin-top: 4px; line-height: 1.35; }
 
     /* SKIN 1: STUDIO LIGHT (Predeterminado) */
-    html[data-ar-skin="light"] body { background: #e8eef5; color: #0f172a; }
-    html[data-ar-skin="light"] .hdr { background: linear-gradient(180deg, #ffffff, #f1f5f9); border: 1px solid #cbd5e1; color: #0f172a; box-shadow: 0 2px 6px rgba(15,23,42,0.06); }
-    html[data-ar-skin="light"] .ver { background: #e0e7ff; color: #1e3a8a; border: 1px solid #c7d2fe; }
-    html[data-ar-skin="light"] .card { background: #ffffff; border: 1px solid #cbd5e1; box-shadow: 0 2px 8px rgba(15,23,42,0.05); }
+    html[data-ar-skin="light"] body { background: #f8fafc; color: #0f172a; }
+    html[data-ar-skin="light"] .hdr { background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%); border: 1px solid #1e40af; color: #ffffff; box-shadow: 0 6px 16px -4px rgba(29,78,216,0.38); }
+    html[data-ar-skin="light"] .ver { background: rgba(255,255,255,0.22); color: #ffffff; border: 1px solid rgba(255,255,255,0.38); }
+    html[data-ar-skin="light"] .card { background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }
     html[data-ar-skin="light"] .section-title { color: #334155; }
     html[data-ar-skin="light"] .shift-pill { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
     html[data-ar-skin="light"] .hint { color: #475569; }
@@ -195,16 +228,19 @@
 <body>
   <div class="shell">
     <div class="hdr">
+      <svg class="hdr-ecg" viewBox="0 0 340 42" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 24 L95 24 L108 24 L116 11 L125 34 L135 6 L144 31 L152 24 L210 24 L219 17 L228 24 L340 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
       <span>🩺 ESSI Tools</span>
-      <span class="ver">v2.4</span>
+      <span class="ver">v2.5</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
       <b>✨ Primer uso en 3 pasos:</b>
       <ul>
         <li><b>Recetas y Lab:</b> empieza en <b>⚡ BORRADOR</b> o carga paquetes sugeridos en <b>⚙️</b>.</li>
-        <li><b>Editor Clínico:</b> pulsa <b>Ctrl + Espacio</b> dentro de cualquier nota.</li>
-        <li><b>Avisos de Tópico:</b> escanea el <b>QR</b> al empezar tu guardia.</li>
+        <li><b>Editor de Texto:</b> pulsa <b>Ctrl + Espacio</b> dentro de cualquier nota.</li>
+        <li><b>Monitor de Tópico:</b> genera el <b>QR</b> al empezar tu guardia.</li>
       </ul>
       <button type="button" id="btn_welcome_ok" class="btn btn-primary" style="width:100%;">Entendido</button>
     </div>
@@ -212,9 +248,9 @@
     <div class="card">
       <div class="section-title"><span>🧩 Herramientas</span></div>
       <label class="row"><span>💊 Auto-Receta <span class="sub-tag">Alt+Q</span></span><input type="checkbox" id="mod_receta" checked></label>
-      <label class="row"><span>🧪 Auto-Lab / Imágenes <span class="sub-tag">Alt+A</span></span><input type="checkbox" id="mod_lab" checked></label>
-      <label class="row"><span>📝 Editor Clínico <span class="sub-tag">Ctrl+Espacio</span></span><input type="checkbox" id="mod_hud" checked></label>
-      <label class="row"><span>🔔 Avisos de Tópico</span><input type="checkbox" id="mod_monitor" checked></label>
+      <label class="row"><span>🧪 Auto-Lab / Auto-Imágenes <span class="sub-tag">Alt+A</span></span><input type="checkbox" id="mod_lab" checked></label>
+      <label class="row"><span>📝 Editor de Texto <span class="sub-tag">Ctrl+Espacio</span></span><input type="checkbox" id="mod_hud" checked></label>
+      <label class="row"><span>🔔 Monitor de Tópico</span><input type="checkbox" id="mod_monitor" checked></label>
     </div>
 
     <div class="card">

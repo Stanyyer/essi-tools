@@ -477,10 +477,10 @@
       const s = document.createElement('style');
       s.id = UI.STYLE_ID;
       s.textContent = `
-        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:282px;border-radius:12px;padding:10px 11px;font-family:"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
+        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:292px;border-radius:12px;padding:10px 11px;font-family:"Inter","Segoe UI",system-ui,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
         #${UI.PANEL_ID} button:focus-visible,#${UI.OPEN_ID}:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
         #${UI.PANEL_ID}.hidden{display:none}
-        #${UI.PANEL_ID} .hdr-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid rgba(148,163,184,.28);font-size:12px;font-weight:700}
+        #${UI.PANEL_ID} .hdr-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid rgba(148,163,184,.28);font-size:12px;font-weight:800;letter-spacing:.35px;text-transform:uppercase}
         #${UI.PANEL_ID} .btn-close-x{width:24px;height:22px;padding:0;border-radius:6px;font-size:14px;line-height:1;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
         #${UI.PANEL_ID} .top-row{display:flex;align-items:center;gap:10px}
         #${UI.PANEL_ID} .icon-wrap{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:10px}
@@ -492,22 +492,22 @@
         #${UI.PANEL_ID} .bar{width:0%;height:100%;transition:width 1s linear}
         #${UI.PANEL_ID} .subline{margin-top:7px;font-size:11px;display:flex;justify-content:space-between;font-weight:600;font-variant-numeric:tabular-nums}
         #${UI.PANEL_ID} .ntfy-row{margin-top:6px;display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;font-weight:600}
-        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-family:Consolas,monospace;font-size:10.5px}
+        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-family:"IBM Plex Mono",Consolas,monospace;font-size:10.5px}
         #${UI.PANEL_ID} .sgss-qr-box{display:none;margin-top:7px;padding:7px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;text-align:center;color:#0f172a;animation:sgssFadeIn .14s ease-out}
         @keyframes sgssFadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
         #${UI.PANEL_ID} .sgss-qr-svg{display:inline-flex}
         #${UI.PANEL_ID} .sgss-qr-txt{margin-top:4px;font-size:10.5px;color:#334155;font-weight:600}
-        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:Consolas,"Courier New",monospace;font-size:10.5px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
+        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:"IBM Plex Mono",Consolas,monospace;font-size:10.5px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
         #${UI.PANEL_ID} .actions{margin-top:8px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
-        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:11px;font-weight:600;cursor:pointer}
+        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap}
         #${UI.OPEN_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483646;width:44px;height:44px;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0;margin:0;line-height:1;border-radius:50%;cursor:pointer;font-size:19px;transition:transform .16s ease}
         #${UI.OPEN_ID}:hover{transform:scale(1.07)}
         #${UI.OPEN_ID}.hide{display:none}
         .sgss-new-row{background-color:#fff59d !important;outline:2px solid #d32f2f !important}
 
         /* SKIN 1: STUDIO LIGHT (Predeterminado) */
-        html[data-ar-skin="light"] #${UI.PANEL_ID}{background:#f1f5f9;color:#0f172a;border:1px solid #94a3b8;box-shadow:0 16px 36px -6px rgba(15,23,42,.24),inset 0 1px 0 #fff}
-        html[data-ar-skin="light"] #${UI.PANEL_ID} .icon-wrap{background:#e2e8f0;border:1px solid #cbd5e1}
+        html[data-ar-skin="light"] #${UI.PANEL_ID}{background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 18px 40px -8px rgba(15,23,42,.22)}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .icon-wrap{background:#f1f5f9;border:1px solid #e2e8f0}
         html[data-ar-skin="light"] #${UI.PANEL_ID} .count{color:#2b44b8}
         html[data-ar-skin="light"] #${UI.PANEL_ID} .status, html[data-ar-skin="light"] #${UI.PANEL_ID} .subline, html[data-ar-skin="light"] #${UI.PANEL_ID} .ntfy-row{color:#334155}
         html[data-ar-skin="light"] #${UI.PANEL_ID} .bar-wrap{background:#cbd5e1}
@@ -561,12 +561,12 @@
         panel = document.createElement('div');
         panel.id = UI.PANEL_ID;
         panel.setAttribute('role', 'region');
-        panel.setAttribute('aria-label', 'Avisos de Tópico');
+        panel.setAttribute('aria-label', 'MONITOR DE TÓPICO');
         if (!getHudVisible()) panel.classList.add('hidden');
         panel.innerHTML = `
           <div class="hdr-row">
-            <span>🔔 Avisos de Tópico</span>
-            <button type="button" class="btn-close-x btn-hide" aria-label="Minimizar Avisos de Tópico" title="Minimizar">×</button>
+            <span>MONITOR DE TÓPICO</span>
+            <button type="button" class="btn-close-x btn-hide" aria-label="Minimizar Monitor de Tópico" title="Minimizar">×</button>
           </div>
           <div class="top-row">
             <div class="icon-wrap"><svg class="sgss-bell" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8c-5.5 0-10 4.5-10 10v5.2c0 1.9-.7 3.8-2 5.1l-1.7 1.8c-.8.8-.2 2.1 1 2.1h25.4c1.2 0 1.8-1.3 1-2.1L36 28.3c-1.3-1.3-2-3.2-2-5.1V18c0-5.5-4.5-10-10-10z" fill="#f59e0b"/><circle cx="24" cy="34" r="2.4" fill="#fde68a"/></svg></div>
@@ -577,7 +577,7 @@
           <div class="ntfy-row" title="Clic para activar o pausar alertas al celular"><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
           <div class="sgss-qr-box"></div>
           <div class="sgss-log"></div>
-          <div class="actions"><button type="button" class="btn-toggle">⏸ Pausar</button><button type="button" class="btn-audio">🔊 Sonido</button><button type="button" class="btn-now">🔄 Ahora</button><button type="button" class="btn-qr">📱 QR</button><button type="button" class="btn-test">🧪 Probar</button><button type="button" class="btn-reset">↺ Reset</button></div>
+          <div class="actions"><button type="button" class="btn-toggle">Pausar</button><button type="button" class="btn-audio">Mutear</button><button type="button" class="btn-now">Actualizar</button><button type="button" class="btn-qr">Generar QR</button><button type="button" class="btn-test">Probar</button><button type="button" class="btn-reset">Reset</button></div>
         `;
         document.body.appendChild(panel);
       }
@@ -586,7 +586,7 @@
         open = document.createElement('button');
         open.type = 'button';
         open.id = UI.OPEN_ID;
-        open.title = 'Abrir Avisos de Tópico';
+        open.title = 'Abrir Monitor de Tópico';
         open.textContent = '🔔';
         if (getHudVisible()) open.classList.add('hide');
         document.body.appendChild(open);
@@ -672,8 +672,8 @@
       const st = status !== undefined ? status : (enabled ? (lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando') : 'Pausado');
       p.querySelector('.count').textContent = `${countdown}s`;
       p.querySelector('.status').textContent = st;
-      p.querySelector('.btn-toggle').textContent = enabled ? '⏸ Pausar' : '▶ Reanudar';
-      p.querySelector('.btn-audio').textContent = getAudioEnabled() ? '🔊 Sonido' : '🔇 Silencio';
+      p.querySelector('.btn-toggle').textContent = enabled ? 'Pausar' : 'Reanudar';
+      p.querySelector('.btn-audio').textContent = getAudioEnabled() ? 'Mutear' : 'Quitar mute';
       p.querySelector('.start-hhmm').textContent = getStartTs() ? fmtTs(getStartTs()) : '--:--';
       p.querySelector('.seen-count').textContent = String(seenMap.size);
       const topicEl = p.querySelector('.ntfy-topic-label');
@@ -779,7 +779,7 @@
     }
 
     function sendTestNtfy() {
-      const title = 'SGSS Prueba Avisos de Tópico';
+      const title = 'SGSS Prueba Monitor de Tópico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
       addLog('Enviando prueba (local + celular)...', 'info');
       sendLocalNotification(title, body);

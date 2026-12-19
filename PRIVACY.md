@@ -24,7 +24,7 @@ Ninguno de estos datos contiene información de pacientes ni se envía a servido
 
 ## 3. Alertas opcionales al celular (`ntfy.sh`)
 
-El módulo **Avisos de Tópico** ofrece alertas opcionales hacia un canal temporal en `ntfy.sh` para avisar cuando ingresa un nuevo paciente a la lista de espera:
+El módulo **Monitor de Tópico** ofrece alertas opcionales hacia un canal temporal en `ntfy.sh` para avisar cuando ingresa un nuevo paciente a la lista de espera:
 
 - **Contenido estrictamente anónimo:** antes de enviar cualquier notificación, el `background.js` aplica un filtro que impide incluir nombres, DNI, carnet de extranjería, historia clínica, diagnósticos o cualquier dato identificable. Solo se envía un aviso operativo genérico (por ejemplo: *"Nuevo paciente en Tópico · Hora: 14:22"*).
 - **Rotación automática por guardia:** el identificador del canal cambia automáticamente a las **08:00** y a las **20:00** (y puede renovarse manualmente en cualquier relevo), evitando que un profesional fuera de turno siga recibiendo avisos.
@@ -35,7 +35,7 @@ El módulo **Avisos de Tópico** ofrece alertas opcionales hacia un canal tempor
 - **`storage`:** guarda paquetes personalizados, plantillas y apariencia en el equipo local.
 - **`notifications`:** muestra avisos locales del sistema operativo cuando ingresa un paciente a tópico.
 - **`http://sgss.essalud/*` y `https://sgss.essalud/*`:** permite mostrar los paneles de ayuda exclusivamente en las vistas clínicas del SGSS.
-- **`https://ntfy.sh/*`:** usado únicamente cuando el usuario habilita los avisos anónimos al celular en **Avisos de Tópico**.
+- **`https://ntfy.sh/*`:** usado únicamente cuando el usuario habilita los avisos anónimos al celular en **Monitor de Tópico**.
 
 ## 5. Contacto
 

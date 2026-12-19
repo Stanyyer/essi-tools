@@ -219,7 +219,7 @@
       elBtnTest.disabled = true;
       setStatus(elNtfyStatus, 'Enviando prueba...', 'warn');
 
-      const title = 'SGSS Prueba Avisos de Tópico';
+      const title = 'SGSS Prueba Monitor de Tópico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
 
       chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {

@@ -7,6 +7,43 @@
   if (window !== window.top || window.__sgssPresetBridgeInstalled) return;
   window.__sgssPresetBridgeInstalled = true;
 
+  function injectLocalFonts() {
+    try {
+      if (document.getElementById('essi-local-fonts')) return;
+      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.getURL) return;
+      const interUrl = chrome.runtime.getURL('data/fonts/Inter-latin.woff2');
+      const plexRegUrl = chrome.runtime.getURL('data/fonts/IBMPlexMono-Regular.woff2');
+      const plexSemiUrl = chrome.runtime.getURL('data/fonts/IBMPlexMono-SemiBold.woff2');
+      const st = document.createElement('style');
+      st.id = 'essi-local-fonts';
+      st.textContent = `
+        @font-face {
+          font-family: "Inter";
+          font-style: normal;
+          font-weight: 400 800;
+          font-display: swap;
+          src: url("${interUrl}") format("woff2");
+        }
+        @font-face {
+          font-family: "IBM Plex Mono";
+          font-style: normal;
+          font-weight: 400;
+          font-display: swap;
+          src: url("${plexRegUrl}") format("woff2");
+        }
+        @font-face {
+          font-family: "IBM Plex Mono";
+          font-style: normal;
+          font-weight: 600;
+          font-display: swap;
+          src: url("${plexSemiUrl}") format("woff2");
+        }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    } catch {}
+  }
+  injectLocalFonts();
+
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const VALID_ICONS = ['noto', 'fluent'];
 

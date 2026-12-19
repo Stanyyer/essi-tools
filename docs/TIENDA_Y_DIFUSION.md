@@ -13,7 +13,7 @@ ESSI Tools — Recetas, Exámenes y Notas para SGSS
 
 ### Descripción corta (122 / 132 caracteres)
 ```text
-Ahorra tiempo en EsSalud SGSS: paquetes de recetas y exámenes, editor clínico con plantillas y avisos anónimos de tópico.
+Ahorra tiempo en EsSalud SGSS: paquetes de recetas y exámenes, editor de texto con plantillas y monitor de tópico.
 ```
 
 ### Descripción detallada
@@ -29,16 +29,16 @@ ESSI Tools es una extensión gratuita y 100 % offline diseñada por médicos de 
 • Buscador instantáneo con el petitorio local (2,584 ítems) y resaltado visual Tall Man en pares LASA para reducir errores de selección.
 • Borrador rápido en 1 clic, opción "Re-recetar desde SGSS" y avisos claros cuando un medicamento no tiene stock o está bloqueado en almacén.
 
-2. Auto-Lab e Imagenología (Alt + A)
+2. Auto-Lab y Auto-Imágenes (Alt + A)
 • Solicitud ágil de análisis de Patología Clínica (1,443 ítems) y estudios de Imagenología (1,062 ítems) desde paquetes prearmados o buscador directo.
 • Etiquetas visuales por muestra (Sangre, Orina, Heces, LCR) y modalidad (RX, ECO, TAC, RMN).
 
-3. Editor Clínico (Ctrl + Espacio)
+3. Editor de Texto (Ctrl + Espacio)
 • Permanece oculto para no estorbar hasta que pulsas Ctrl + Espacio dentro de cualquier nota clínica.
 • Plantillas editables de SOAP y Examen Físico para Emergencia, Pediatría y Neonatología, con recuerdo automático por estación.
 • Listas numeradas, viñetas, rotación de mayúsculas/minúsculas (Alt + U), limpieza de saltos y contador de caracteres.
 
-4. Avisos de Tópico
+4. Monitor de Tópico
 • Detecta nuevos ingresos en la lista de tópico y te avisa en pantalla o en tu celular mediante código QR offline.
 • Privacidad por guardia: el canal de alertas cambia automáticamente a las 08:00 y 20:00, y nunca envía nombres, DNI ni historia clínica.
 
@@ -59,7 +59,7 @@ Desarrollado por Stanyyer Isai Garcia Aguilar.
 - **`storage`:** Guarda localmente las preferencias de tema, paquetes personalizados de recetas/exámenes y plantillas de notas clínicas del usuario.
 - **`notifications`:** Emite notificaciones locales del navegador cuando aparece un nuevo paciente en la lista de tópico.
 - **`http://sgss.essalud/*` y `https://sgss.essalud/*`:** Restringe la ejecución de los paneles clínicos únicamente a las pantallas del sistema SGSS/ESSI de EsSalud.
-- **`https://ntfy.sh/*`:** Envía avisos operativos genéricos y sin datos de pacientes cuando el usuario activa alertas al celular en el módulo Avisos de Tópico.
+- **`https://ntfy.sh/*`:** Envía avisos operativos genéricos y sin datos de pacientes cuando el usuario activa alertas al celular en el módulo Monitor de Tópico.
 - **Prácticas de privacidad (*Privacy Practices*):** Marcar que la extensión **NO recopila ni transmite** información personal identificable, historial de navegación ni datos de salud a servidores del desarrollador.
 
 ---
@@ -85,9 +85,9 @@ Tomar siempre sobre `simulador/simulador-sgss-v4.html` (cero datos reales de pac
 Colegas, les comparto *ESSI Tools*, una extensión gratuita que hice para ahorrarnos tiempo en el SGSS:
 
 • *Auto-Receta (Alt+Q):* carga paquetes de medicamentos en segundos y avisa si farmacia no tiene stock.
-• *Auto-Lab / Imágenes (Alt+A):* solicita análisis y estudios por paquetes o buscador rápido.
-• *Editor Clínico (Ctrl+Espacio):* plantillas de SOAP y Examen Físico (Emergencia, Pediatría, Neo) + formato de texto.
-• *Avisos de Tópico:* te avisa al celular con QR cuando entra un paciente nuevo (el canal cambia solo a las 8 am y 8 pm, y nunca envía datos del paciente).
+• *Auto-Lab / Auto-Imágenes (Alt+A):* solicita análisis y estudios por paquetes o buscador rápido.
+• *Editor de Texto (Ctrl+Espacio):* plantillas de SOAP y Examen Físico (Emergencia, Medicina, Cirugía, Gineco, Pediatría, Neo y Hospitalización) + formato rápido.
+• *Monitor de Tópico:* te avisa al celular con QR cuando entra un paciente nuevo (el canal cambia solo a las 8 am y 8 pm, y nunca envía datos del paciente).
 
 Funciona 100 % local en Chrome/Edge, sin servidores externos y sin tocar historias clínicas.
 Enlace de instalación: [PEGAR ENLACE DE CHROME WEB STORE / EDGE ADD-ONS]

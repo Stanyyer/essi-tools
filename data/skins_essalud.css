@@ -112,7 +112,7 @@
   margin-bottom: 7px !important;
   cursor: grab;
   padding: 4px 6px !important;
-  font-weight: 700 !important;
+  font-weight: 800 !important;
   font-size: 13px !important;
   position: relative;
 }
@@ -127,6 +127,11 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+#ar-tabs-container .ar-tab-btn {
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ar-tab-btn {
   display: inline-flex !important;
   align-items: center !important;
@@ -136,9 +141,6 @@
   font-weight: 600 !important;
   letter-spacing: 0.03em !important;
   padding: 4px 8px !important;
-  max-width: 145px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   outline: none !important;
   white-space: nowrap !important;
   transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
@@ -184,8 +186,8 @@
 #ar-col-mode-toggle { text-align: left; padding-left: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 #ar-col-mode-toggle:hover { text-decoration: underline; }
 
-.ar-mono { font-family: "JetBrains Mono", "Consolas", "Courier New", monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; letter-spacing: -0.2px !important; }
-.ar-name-font { font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; letter-spacing: -0.01em !important; }
+.ar-mono { font-family: "IBM Plex Mono", "Consolas", monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; letter-spacing: -0.2px !important; }
+.ar-name-font { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; letter-spacing: -0.01em !important; }
 #ar-lista .ar-cant, #ar-lista .ar-dias { font-variant-numeric: tabular-nums !important; }
 #ar-lista input { padding: 3px 4px !important; outline: none !important; text-align: center !important; width: 100% !important; height: 23px !important; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
 #ar-lista .ar-cod { text-align: left !important; padding-left: 6px !important; text-overflow: ellipsis !important; }
@@ -202,7 +204,7 @@
   min-height: 28px !important;
   max-height: 180px !important;
   resize: none !important;
-  font-family: "Segoe UI", Tahoma, sans-serif !important;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif !important;
   font-size: 11px !important;
   font-weight: 500 !important;
   line-height: 1.25 !important;
@@ -250,7 +252,7 @@
   overflow-x: hidden;
   border-radius: 7px;
   padding: 3px;
-  font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif !important;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif !important;
   box-shadow: 0 10px 28px rgba(0,0,0,0.45) !important;
   animation: ar-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1);
 }
@@ -260,14 +262,14 @@
 .ar-ac-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ar-ac-meta { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .ar-ac-dif { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(59, 91, 219, 0.18); color: #748ffc; white-space: nowrap; }
-.ar-ac-sap { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; opacity: 0.72; }
+.ar-ac-sap { font-family: "IBM Plex Mono", "Consolas", monospace; font-size: 10px; opacity: 0.72; }
 
 .ar-ac-family { padding: 5px 7px 6px; border-radius: 5px; margin-bottom: 2px; border: 1px solid transparent; }
 .ar-ac-fam-head { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; font-size: 11px; min-width: 0; }
 .ar-ac-count { margin-left: auto; font-size: 10px; opacity: 0.65; flex-shrink: 0; }
 .ar-ac-chips { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 18px; max-height: 92px; overflow-y: auto; overflow-x: hidden; }
 .ar-ac-chip {
-  font-family: "JetBrains Mono", Consolas, monospace !important;
+  font-family: "IBM Plex Mono", "Consolas", monospace !important;
   font-size: 10px !important;
   font-weight: 700 !important;
   padding: 2px 6px !important;
@@ -288,7 +290,8 @@
 .ar-help-list { margin: 0; padding-left: 15px; line-height: 1.4; text-align: left !important; }
 .ar-help-list li { margin-bottom: 3px; text-align: left !important; }
 .ar-modal-footer { margin-top: 8px; text-align: left !important; font-size: 10.5px; opacity: 0.85; border-top: 1px solid rgba(148,163,184,0.2); padding-top: 6px; }
-#ar-wand-text, #ar-dialog-textarea { width: 100% !important; height: 125px !important; resize: none !important; padding: 7px !important; margin-bottom: 10px !important; font-family: "JetBrains Mono", "Consolas", monospace !important; font-size: 11px !important; line-height: 1.4 !important; text-align: left !important; }
+#ar-wand-text, #ar-dialog-textarea { width: 100% !important; height: 125px !important; resize: none !important; padding: 7px !important; margin-bottom: 10px !important; font-family: "IBM Plex Mono", "Consolas", monospace !important; font-size: 11px !important; line-height: 1.4 !important; text-align: left !important; }
+#ar-help-overlay .ar-modal-box { font-family: "IBM Plex Mono", "Consolas", monospace !important; font-size: 11px !important; line-height: 1.5 !important; }
 #ar-dialog-input { width: 100% !important; height: 28px !important; padding: 4px 8px !important; margin-bottom: 10px !important; font-size: 11.5px !important; text-align: left !important; outline: none !important; }
 
 .ar-audit-summary { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border-radius: 6px; background: rgba(148,163,184,0.12); margin-bottom: 8px; font-size: 11px; font-weight: 700; }
@@ -302,7 +305,7 @@
 /* ============================================================================
  * SKIN 1: STUDIO DARK (Predeterminado)
  * ============================================================================ */
-html[data-ar-skin="studio"] #ar-panel { font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
+html[data-ar-skin="studio"] #ar-panel { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
 html[data-ar-skin="studio"] #ar-header { color: #f8fafc !important; border-bottom: 1px solid rgba(255,255,255,0.08) !important; padding-bottom: 8px !important; }
 html[data-ar-skin="studio"] #ar-editor-container { background: #182234 !important; border: 1px solid rgba(255,255,255,0.09) !important; border-radius: 8px !important; box-shadow: inset 0 1px 2px rgba(0,0,0,0.35) !important; }
 html[data-ar-skin="studio"] .ar-tab-btn { background: linear-gradient(180deg, #253352 0%, #1a253d 100%) !important; color: #cbd5e1 !important; border: 1px solid rgba(255,255,255,0.14) !important; border-radius: 6px !important; cursor: pointer !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 1px 3px rgba(0,0,0,0.35) !important; }
@@ -335,9 +338,9 @@ html[data-ar-skin="studio"] #ar-mini-bolt { color: #818cf8 !important; border: 1
 /* ============================================================================
  * SKIN 2: STUDIO LIGHT
  * ============================================================================ */
-html[data-ar-skin="light"] #ar-panel { font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, sans-serif !important; background: #f1f5f9 !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #94a3b8 !important; box-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.24), inset 0 1px 0 #ffffff !important; }
-html[data-ar-skin="light"] #ar-header { color: #0f172a !important; border-bottom: 1px solid #cbd5e1 !important; padding-bottom: 8px !important; }
-html[data-ar-skin="light"] #ar-editor-container { background: #e2e8f0 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important; box-shadow: inset 0 1px 2px rgba(15,23,42,0.06) !important; }
+html[data-ar-skin="light"] #ar-panel { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; background: #ffffff !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 18px 40px -8px rgba(15, 23, 42, 0.22) !important; }
+html[data-ar-skin="light"] #ar-header { color: #0f172a !important; border-bottom: 1px solid #e2e8f0 !important; padding-bottom: 8px !important; }
+html[data-ar-skin="light"] #ar-editor-container { background: #f1f5f9 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important; box-shadow: inset 0 1px 2px rgba(15,23,42,0.04) !important; }
 html[data-ar-skin="light"] .ar-tab-btn { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important; color: #1e293b !important; border: 1px solid #94a3b8 !important; border-radius: 6px !important; cursor: pointer !important; box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(15, 23, 42, 0.06) !important; }
 html[data-ar-skin="light"] .ar-tab-btn:hover:not(:disabled) { background: #ffffff !important; color: #2b44b8 !important; border-color: #3b5bdb !important; }
 html[data-ar-skin="light"] .ar-tab-btn.active { color: #ffffff !important; border: 1px solid #1e3a8a !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 2px 6px rgba(43, 68, 184, 0.3) !important; }
@@ -356,7 +359,7 @@ html[data-ar-skin="light"] .ar-tab-btn.state-inicio { color: #ffffff !important;
 html[data-ar-skin="light"] .ar-tab-btn.state-inicio:hover { background: linear-gradient(180deg, #4263eb 0%, #314bc9 100%) !important; }
 html[data-ar-skin="light"] .ar-tab-btn.state-proceso { background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important; color: #fff !important; border-radius: 8px !important; border: 1px solid #991b1b !important; }
 html[data-ar-skin="light"] .ar-tab-btn.state-exito { background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important; color: #fff !important; border-radius: 8px !important; border: 1px solid #065f46 !important; }
-html[data-ar-skin="light"] #ar-status-bar { background: #e2e8f0 !important; color: #1e293b !important; border: 1px solid #cbd5e1 !important; }
+html[data-ar-skin="light"] #ar-status-bar { background: #f8fafc !important; color: #1e293b !important; border: 1px solid #cbd5e1 !important; }
 html[data-ar-skin="light"] .ar-footer-btn { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important; border: 1px solid #94a3b8 !important; color: #1e293b !important; box-shadow: inset 0 1px 0 #ffffff !important; }
 html[data-ar-skin="light"] #ar-global-tooltip, html[data-ar-skin="light"] .ar-modal-box, html[data-ar-skin="light"] #ar-ac-dropdown { background: #ffffff !important; color: #0f172a !important; border: 1px solid #94a3b8 !important; }
 html[data-ar-skin="light"] .ar-ac-dif { background: #e0e7ff !important; color: #2b44b8 !important; }

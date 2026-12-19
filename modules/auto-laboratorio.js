@@ -171,9 +171,9 @@
 
   const AREA_META = IS_IMG
     ? {
-        titulo: 'Auto-Imagenología',
+        titulo: 'Auto-Imágenes',
         emojiBase: '🩻',
-        etiquetaArea: 'IMAGENOLOGÍA',
+        etiquetaArea: 'IMÁGENES',
         sustantivo: 'Estudios',
         sustantivoSing: 'Estudio',
         placeholder: 'BUSCAR ESTUDIO O CÓDIGO CPS (EJ: RX TORAX, ANGIO TAC)...',
@@ -2265,12 +2265,13 @@
       #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
       #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
       #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
-      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 700 !important; font-size: 13px !important; position: relative; }
+      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 800 !important; font-size: 13px !important; position: relative; }
       #al-header:active { cursor: grabbing; }
       .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; pointer-events: none; }
 
       #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; max-height: 92px; overflow-y: auto; scrollbar-width: thin; }
-      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; max-width: 145px; overflow: hidden; text-overflow: ellipsis; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background 0.14s ease, border-color 0.14s ease; }
+      #al-tabs-container .al-tab-btn { max-width: 145px; overflow: hidden; text-overflow: ellipsis; }
+      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background 0.14s ease, border-color 0.14s ease; }
       .al-tab-btn:active:not(:disabled) { transform: scale(0.97) !important; }
       .al-tab-btn.has-note { border-color: #38bdf8 !important; box-shadow: 0 0 6px rgba(56,189,248,0.35) !important; }
 
@@ -2290,8 +2291,8 @@
       .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.06); }
       .al-ico-img { display: inline-block !important; object-fit: contain !important; pointer-events: none !important; flex-shrink: 0 !important; }
 
-      .al-mono { font-family: "JetBrains Mono", Consolas, "Courier New", monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; }
-      .al-name-font { font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; }
+      .al-mono { font-family: "IBM Plex Mono", Consolas, monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; }
+      .al-name-font { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; }
       #al-lista input.al-cod { padding: 3px 6px !important; outline: none !important; text-align: left !important; width: 100% !important; height: 24px !important; text-overflow: ellipsis !important; }
       #al-lista input.is-duplicate { border-color: #f59e0b !important; background-color: rgba(245,158,11,0.16) !important; }
       #al-lista input.is-invalid { border-color: #ef4444 !important; color: #ef4444 !important; font-weight: 700 !important; }
@@ -2329,12 +2330,14 @@
       .al-menu-seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
       .al-menu-seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
 
-      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "Segoe UI", Tahoma, sans-serif !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
+      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
       .al-ac-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 11.5px; }
-      .al-ac-code { font-family: Consolas, monospace; font-size: 11px; font-weight: 700; flex: 0 0 auto; padding-top: 1px; opacity: 0.9; }
+      .al-ac-code { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11px; font-weight: 600; flex: 0 0 auto; padding-top: 1px; opacity: 0.9; }
       .al-ac-name { flex: 1; min-width: 0; white-space: normal; line-height: 1.3; word-break: break-word; }
 
-      #al-tooltip { position: fixed !important; z-index: 2147483647 !important; display: none; pointer-events: none !important; border-radius: 7px; padding: 7px 10px !important; box-shadow: 0 10px 26px rgba(0,0,0,0.55); font-family: "Segoe UI", Tahoma, sans-serif !important; }
+      #al-tooltip { position: fixed !important; z-index: 2147483647 !important; display: none; pointer-events: none !important; border-radius: 7px; padding: 7px 10px !important; box-shadow: 0 10px 26px rgba(0,0,0,0.55); font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; }
+      #al-help-modal .al-modal-box { font-family: "IBM Plex Mono", Consolas, monospace !important; font-size: 11px !important; line-height: 1.5 !important; }
+      #al-wand-text { font-family: "IBM Plex Mono", Consolas, monospace !important; }
       .al-tip-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
       .al-tip-body { font-size: 11.5px; line-height: 1.35; white-space: normal; word-break: break-word; }
       .al-tip-ind { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(148,163,184,0.25); font-size: 10.5px; opacity: 0.92; }
@@ -2351,7 +2354,7 @@
       @media (prefers-reduced-motion: reduce) { #al-panel, #al-panel *, #al-toast-container * { animation: none !important; transition: none !important; } }
 
       /* SKIN 1: STUDIO DARK */
-      html[data-ar-skin="studio"] #al-panel { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
+      html[data-ar-skin="studio"] #al-panel { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
       html[data-ar-skin="studio"] #al-quick-search { background: #0f1624 !important; color: #f1f5f9 !important; border: 1px solid rgba(129,140,248,0.38) !important; border-radius: 7px !important; }
       html[data-ar-skin="studio"] #al-quick-search:focus { border-color: #818cf8 !important; box-shadow: 0 0 0 2px rgba(99,102,241,0.28) !important; }
       html[data-ar-skin="studio"] #al-header { color: #f8fafc !important; border-bottom: 1px solid rgba(255,255,255,0.08) !important; padding-bottom: 7px !important; }
@@ -2376,10 +2379,10 @@
       html[data-ar-skin="studio"] #al-mini-bolt { background: #121824 !important; color: #818cf8 !important; border: 1px solid rgba(129,140,248,0.5) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.6) !important; }
 
       /* SKIN 2: STUDIO LIGHT */
-      html[data-ar-skin="light"] #al-panel { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif !important; background: #f1f5f9 !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #94a3b8 !important; box-shadow: 0 16px 36px -6px rgba(15,23,42,0.24), inset 0 1px 0 #fff !important; }
-      html[data-ar-skin="light"] #al-header { color: #0f172a !important; border-bottom: 1px solid #cbd5e1 !important; padding-bottom: 7px !important; }
+      html[data-ar-skin="light"] #al-panel { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; background: #ffffff !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 18px 40px -8px rgba(15,23,42,0.22) !important; }
+      html[data-ar-skin="light"] #al-header { color: #0f172a !important; border-bottom: 1px solid #e2e8f0 !important; padding-bottom: 7px !important; }
       html[data-ar-skin="light"] .al-area-pill { background: #e0e7ff; color: #1e3a8a; border: 1px solid #6366f1; }
-      html[data-ar-skin="light"] #al-editor-container { background: #e2e8f0 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important; }
+      html[data-ar-skin="light"] #al-editor-container { background: #f1f5f9 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important; }
       html[data-ar-skin="light"] .al-tab-btn { background: linear-gradient(180deg, #fff 0%, #f8fafc 100%) !important; color: #1e293b !important; border: 1px solid #94a3b8 !important; border-radius: 6px !important; }
       html[data-ar-skin="light"] .al-tab-btn:hover:not(:disabled) { background: #fff !important; color: #2b44b8 !important; border-color: #3b5bdb !important; }
       html[data-ar-skin="light"] .al-tab-btn.active { color: #fff !important; border: 1px solid #1e3a8a !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) !important; }
@@ -2391,7 +2394,7 @@
       html[data-ar-skin="light"] .al-tab-btn.state-inicio { color: #fff !important; border-radius: 8px !important; border: 1px solid #1e3a8a !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) !important; }
       html[data-ar-skin="light"] .al-tab-btn.state-proceso { background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important; color: #fff !important; border-radius: 8px !important; }
       html[data-ar-skin="light"] .al-tab-btn.state-exito { background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important; color: #fff !important; border-radius: 8px !important; }
-      html[data-ar-skin="light"] #al-status-bar { background: #e2e8f0 !important; color: #1e293b !important; border: 1px solid #cbd5e1 !important; }
+      html[data-ar-skin="light"] #al-status-bar { background: #f8fafc !important; color: #1e293b !important; border: 1px solid #cbd5e1 !important; }
       html[data-ar-skin="light"] #al-tooltip, html[data-ar-skin="light"] .al-modal-box, html[data-ar-skin="light"] #al-autocomplete { background: #fff !important; color: #0f172a !important; border: 1px solid #94a3b8 !important; }
       html[data-ar-skin="light"] .al-ac-code { color: #1d4ed8; }
       html[data-ar-skin="light"] .al-ac-item:hover, html[data-ar-skin="light"] .al-ac-item.is-active { background: #3b5bdb !important; color: #fff !important; }
@@ -2629,7 +2632,7 @@
             <li><b>⌨️ Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene la carga · <code>Ctrl+Clic</code> en burbuja carga directo · <code>Ctrl+Enter</code> añade fila.</li>
           </ul>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.85;">
-            ESSI Tools — Auto-Lab / Imágenes • v${APP_VERSION} · Por <b>Dr. Stanyyer Garcia</b> (Stanyyer Isai Garcia Aguilar)
+            ESSI Tools — Auto-Laboratorio / Auto-Imágenes • v${APP_VERSION} · Por <b>Dr. Stanyyer Garcia</b> (Stanyyer Isai Garcia Aguilar)
           </div>
         </div>
       </div>
@@ -2801,7 +2804,7 @@
 
     document.getElementById('al-menu-factory').addEventListener('click', () => {
       if (bloqueadoPorInyeccion()) return;
-      if (!confirm(`¿Restablecer los paquetes por defecto de ${AREA_META.etiquetaArea}?`)) return;
+      if (!confirm(`¿Borrar todos los paquetes guardados de ${AREA_META.etiquetaArea} y volver a empezar en limpio (solo BORRADOR)?`)) return;
       localStorage.removeItem(LS.CUSTOM_PACKS);
       localStorage.removeItem(LS.DELETED_DEFAULTS);
       setPaqueteActual('⚡ TEMP');
@@ -2812,7 +2815,7 @@
       renderTabs();
       renderLista();
       actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal('↺ Paquetes de fábrica restaurados');
+      notificarEstadoTemporal('↺ Reiniciado en limpio (solo BORRADOR)');
     });
 
     document.getElementById('al-wand-ok').addEventListener('click', () => {

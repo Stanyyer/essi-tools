@@ -28,3 +28,8 @@
 - [x] Inicio limpio por defecto (solo `⚡ BORRADOR` abierto) + botón opcional **`📦 Cargar paquetes sugeridos`** en `⚙️`, nombres de paquetes completos y cero `.json` visible.
 - [x] **Editor Clínico** ampliado a **7 especialidades** con selector desplegable compacto e interruptor **`[ V | M ]`** (Varón / Mujer) + detección de sexo de solo lectura y botón `?`.
 - [x] Emojis amigables recuperados en menús, guías, Popup y `README.md` (con sección técnica colapsable).
+
+## Fase 7 — Fix Layout, Fuentes Offline y Renombrado Final (v2.5.0 — Completada)
+- [x] Corregido recorte de botones (`max-width: 145px` limitado únicamente a `#ar-tabs-container .ar-tab-btn` y `#al-tabs-container .al-tab-btn`).
+- [x] Fuentes offline integradas en `data/fonts/`: **Inter** (UI) + **IBM Plex Mono** (códigos, registros y manuales) y tema Claro más luminoso (`#ffffff`) con cabecera degradada y onda ECG en el Popup.
+- [x] Renombrado final: **Auto-Imágenes**, **EDITOR DE TEXTO** (SOAP simple `(S)(O)(A)(P)` + switcher de las 7 plantillas sin salir del editor) y **MONITOR DE TÓPICO** (sin emojis, `Mutear`/`Quitar mute`, `Actualizar`, `Generar QR`, `Probar`, `Reset`).
