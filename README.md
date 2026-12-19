@@ -4,7 +4,7 @@
 
 Extensión gratuita para **Google Chrome** y **Microsoft Edge** que agiliza el trabajo diario en el sistema **SGSS / ESSI de EsSalud**. Funciona **100 % en tu computadora**, sin servidores externos y sin enviar datos de pacientes.
 
-**Por:** Dr. Stanyyer Garcia (*Stanyyer Isai Garcia Aguilar*) · **Versión:** `2.6.0`
+**Por:** Dr. Stanyyer Garcia (*Stanyyer Isai Garcia Aguilar*) · **Versión:** `2.7.0`
 
 ---
 
@@ -18,7 +18,7 @@ Extensión gratuita para **Google Chrome** y **Microsoft Edge** que agiliza el t
 | 📝 **Editor de Texto** | `Ctrl + Espacio` | Permanece oculto hasta que lo llamas dentro de una nota. Inserta SOAP fijo `(S)(O)(A)(P)` y Examen Físico editable para **9 perfiles** (*Emergencia Adulto, Medicina Interna, Cirugía General, Posoperado, Ginecología, Obstetricia, Pediatría, Neonatología y Adulto Hospitalizado*) con modo **Emerg. / Hosp.** |
 | 🔔 **Monitor de Tópico** | Botón inf. izq. | Detecta nuevos ingresos en la lista de espera de tópico y te avisa en pantalla o en tu celular mediante código QR. |
 
-> 💡 **Empiezas limpio:** Auto-Receta y Auto-Lab arrancan solo con **`⚡ BORRADOR`** (se abre con 1 clic) para que armes tus propios paquetes. Si quieres una base rápida, puedes cargar ejemplos opcionales desde **`⚙️ → Cargar paquetes sugeridos`**.
+> 💡 **Empiezas limpio:** Auto-Receta y Auto-Lab arrancan solo con **`⚡ BORRADOR`** (se abre con 1 clic) para que armes tus propios paquetes. Si quieres una base rápida, puedes cargar ejemplos opcionales desde **`⚙️ → ¿Deseas cargar paquetes base?`**.
 
 ---
 
@@ -26,7 +26,7 @@ Extensión gratuita para **Google Chrome** y **Microsoft Edge** que agiliza el t
 
 - **Sin datos del paciente:** las alertas opcionales al celular (`ntfy`) filtran automáticamente cualquier DNI, CE, nombre o historia clínica. Solo envían un aviso genérico (*"Nuevo paciente en Tópico · Hora: 14:22"*).
 - **Cambio automático por guardia (08:00 y 20:00):** el canal de alertas rota solo al terminar cada turno, para que quien sale de guardia no siga recibiendo avisos del turno siguiente.
-- **Respaldo bajo tu control:** puedes guardar y restaurar tus paquetes y plantillas en un archivo desde el icono de ESSI Tools (el canal de alertas no se exporta).
+- **Respaldo bajo tu control:** puedes guardar y restaurar tus paquetes y plantillas en un archivo desde el icono de ESSI Tools (incluye arrastrar y soltar el archivo en la tarjeta de respaldo y aplicación en vivo sin recargar SGSS; el canal de alertas no se exporta).
 - **Funciona aunque no haya internet:** si la red del hospital bloquea `ntfy.sh`, se mantienen los avisos y el sonido local en tu PC.
 
 ---
@@ -72,15 +72,15 @@ Extensión Chrome/Edge basada en **Manifest V3**, JavaScript puro (sin build ste
 
 ```text
 .
-├── manifest.json                         # Configuración MV3 (v2.6.0)
-├── background.js                         # Service Worker (rotación 08:00/20:00, filtro cero PII, alertas locales)
-├── popup.html / popup.js                 # Panel global sobrio, interruptores separados, QR de guardia y respaldo
+├── manifest.json                         # Configuración MV3 (v2.7.0)
+├── background.js                         # Service Worker (rotación 08:00/20:00 con bloqueo anti-carrera, cero PII, timeout 8s)
+├── popup.html / popup.js                 # Panel global sobrio, interruptores en vivo, QR de guardia y respaldo con drag-and-drop
 ├── modules/
-│   ├── presets-bridge.js                 # Sincronización de apariencia, fuentes offline y respaldo de paquetes
-│   ├── auto-receta.js                    # Prescripción automatizada (v42.1)
-│   ├── auto-laboratorio.js               # Auto-Laboratorio y Auto-Imágenes independientes (v2.6)
-│   ├── hud-clinico.js                    # Editor de Texto: SOAP fijo + 9 perfiles Emerg./Hosp. (v9.4)
-│   ├── monitor-topico.js                 # Monitor de Tópico con Acto Médico y QR (v2.6)
+│   ├── presets-bridge.js                 # Sincronización en todos los frames, fuentes offline y actualización en vivo de respaldos
+│   ├── auto-receta.js                    # Prescripción automatizada con verificación SAP en grilla y encabezado fijo (v42.2)
+│   ├── auto-laboratorio.js               # Auto-Laboratorio y Auto-Imágenes con detección por área y confirmación real (v2.7)
+│   ├── hud-clinico.js                    # Editor de Texto: SOAP fijo, 9 perfiles Emerg./Hosp. y edición con borrador seguro (v9.4)
+│   ├── monitor-topico.js                 # Monitor de Tópico aislado por tópico y turno con sincronización entre pestañas (v2.7)
 │   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 offline
 ├── data/
 │   ├── fonts/                            # Fuentes offline IBM Plex Sans + JetBrains Mono (.woff2)

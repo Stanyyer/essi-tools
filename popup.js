@@ -150,8 +150,9 @@
     el.addEventListener('change', () => chrome.storage.local.set({ [k]: el.checked }));
   });
 
-  function pushAppearanceToActiveTab(patch) {
-    sendMessageToActiveTab({ type: 'SGSS_APPLY_APPEARANCE', ...patch });
+  const IS_IMPORT_TAB = new URLSearchParams(location.search).get('import') === '1';
+  if (IS_IMPORT_TAB) {
+    document.body.classList.add('is-import-tab');
   }
 
   document.querySelectorAll('[data-skin]').forEach(btn => {
@@ -159,7 +160,6 @@
       const s = btn.dataset.skin;
       if (!VALID_SKINS.includes(s)) return;
       chrome.storage.local.set({ suite_skin: s });
-      pushAppearanceToActiveTab({ skin: s });
     });
   });
 
@@ -168,7 +168,6 @@
       const ic = btn.dataset.icon;
       if (!VALID_ICONS.includes(ic)) return;
       chrome.storage.local.set({ suite_icon_mode: ic });
-      pushAppearanceToActiveTab({ iconMode: ic });
     });
   });
 
@@ -176,7 +175,6 @@
     btn.addEventListener('click', () => {
       const m = btn.dataset.mute === '1' ? '1' : '0';
       chrome.storage.local.set({ suite_muted: m });
-      pushAppearanceToActiveTab({ muted: m });
     });
   });
 
@@ -219,7 +217,7 @@
       elBtnTest.disabled = true;
       setStatus(elNtfyStatus, 'Enviando prueba...', 'warn');
 
-      const title = 'SGSS Prueba Monitor de Tópico';
+      const title = 'SGSS Prueba Monitor de Topico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
 
       chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {
@@ -249,14 +247,15 @@
       chrome.storage.local.get(STORAGE_KEYS, async (stored) => {
         const data = stored || {};
         const tabResp = await sendMessageToActiveTab({ type: 'SGSS_EXPORT_PAGE_PRESETS' });
-        const paquetes = (tabResp && tabResp.ok && tabResp.paquetes)
+        const fromLiveTab = Boolean(tabResp && tabResp.ok && tabResp.paquetes);
+        const paquetes = fromLiveTab
           ? tabResp.paquetes
           : (data.sgss_presets_backup || {
               receta: { custom_packs: {}, deleted_defaults: [], diccionario_custom: {} },
               laboratorio: { custom_packs: {}, deleted_defaults: [], img_custom_packs: {}, img_deleted_defaults: [], diccionario_custom: {} }
             });
 
-        if (tabResp && tabResp.ok && tabResp.paquetes) {
+        if (fromLiveTab) {
           chrome.storage.local.set({ sgss_presets_backup: tabResp.paquetes });
         }
 
@@ -291,73 +290,127 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-        setStatus(elJsonStatus, 'Archivo descargado.', 'ok');
+        if (fromLiveTab) {
+          setStatus(elJsonStatus, 'Archivo descargado con tus paquetes actuales.', 'ok');
+        } else if (data.sgss_presets_backup) {
+          setStatus(elJsonStatus, 'Descargado con la última copia guardada. Abre SGSS para incluir cambios nuevos.', 'warn');
+        } else {
+          setStatus(elJsonStatus, 'Descargado solo configuración. Abre una pestaña de SGSS para incluir tus paquetes.', 'warn');
+        }
       });
     });
   }
 
+  async function processBackupFile(file) {
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Archivo de respaldo no válido.');
+      }
+
+      const cfg = (parsed.config && typeof parsed.config === 'object') ? parsed.config : parsed;
+      const toSave = {};
+
+      MODULE_KEYS.forEach((k) => {
+        if (typeof cfg[k] === 'boolean') toSave[k] = cfg[k];
+      });
+      if (typeof cfg.suite_skin === 'string' && VALID_SKINS.includes(cfg.suite_skin)) toSave.suite_skin = cfg.suite_skin;
+      if (typeof cfg.suite_icon_mode === 'string' && VALID_ICONS.includes(cfg.suite_icon_mode)) toSave.suite_icon_mode = cfg.suite_icon_mode;
+      if (cfg.suite_muted !== undefined) toSave.suite_muted = (cfg.suite_muted === '1' || cfg.suite_muted === true) ? '1' : '0';
+      if (typeof cfg.hud_service === 'string' && VALID_HUD_SERVICES.includes(cfg.hud_service)) toSave.hud_service = cfg.hud_service;
+      if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;
+      if (parsed.hud_templates && typeof parsed.hud_templates === 'object' && !Array.isArray(parsed.hud_templates)) {
+        toSave.hud_custom_templates = parsed.hud_templates;
+      }
+
+      // Aceptar tanto esquema v4 ({ paquetes: { receta, laboratorio } }) como respaldo plano de Auto-Receta ({ paquetes: { PACK: [...] } })
+      let normalizedPaquetes = null;
+      if (parsed.paquetes && typeof parsed.paquetes === 'object' && !Array.isArray(parsed.paquetes)) {
+        if (parsed.paquetes.receta || parsed.paquetes.laboratorio) {
+          normalizedPaquetes = parsed.paquetes;
+        } else {
+          const flatReceta = {};
+          Object.keys(parsed.paquetes).forEach(k => {
+            if (Array.isArray(parsed.paquetes[k])) flatReceta[k] = parsed.paquetes[k];
+          });
+          if (Object.keys(flatReceta).length > 0 || (parsed.diccionario && typeof parsed.diccionario === 'object')) {
+            normalizedPaquetes = {
+              receta: {
+                custom_packs: flatReceta,
+                diccionario_custom: (parsed.diccionario && typeof parsed.diccionario === 'object') ? parsed.diccionario : {}
+              }
+            };
+          }
+        }
+      }
+
+      if (normalizedPaquetes) {
+        toSave.sgss_presets_backup = normalizedPaquetes;
+        toSave.sgss_pending_import = { ts: Date.now(), paquetes: normalizedPaquetes };
+      }
+
+      if (!Object.keys(toSave).length) throw new Error('Sin claves compatibles.');
+
+      await new Promise((resolve) => chrome.storage.local.set(toSave, resolve));
+      loadInitialState();
+
+      if (normalizedPaquetes) {
+        await sendMessageToActiveTab({
+          type: 'SGSS_IMPORT_PAGE_PRESETS',
+          paquetes: normalizedPaquetes
+        });
+      }
+
+      setStatus(
+        elJsonStatus,
+        normalizedPaquetes
+          ? 'Respaldo restaurado y sincronizado con SGSS.'
+          : 'Configuración restaurada correctamente.',
+        'ok'
+      );
+    } catch (err) {
+      setStatus(elJsonStatus, `Error: ${err.message || err}`, 'err');
+    }
+  }
+
   if (elBtnImport && elFileImport) {
     elBtnImport.addEventListener('click', () => {
+      // En popup de Chrome, abrir el selector nativo quita foco y cierra el popup antes de disparar change;
+      // abrir esta misma vista en una pestaña dedicada garantiza restauración confiable en Windows/macOS/Linux.
+      if (!IS_IMPORT_TAB && typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create && chrome.runtime && chrome.runtime.getURL) {
+        chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?import=1') });
+        return;
+      }
       elFileImport.value = '';
       elFileImport.click();
     });
 
     elFileImport.addEventListener('change', async () => {
       const file = elFileImport.files && elFileImport.files[0];
-      if (!file) return;
+      await processBackupFile(file);
+    });
 
-      try {
-        const raw = await file.text();
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('Archivo de respaldo no válido.');
-        }
+    if (IS_IMPORT_TAB) {
+      setStatus(elJsonStatus, 'Pulsa "Restaurar respaldo" o arrastra tu archivo .json aquí.', 'warn');
+    }
+  }
 
-        const cfg = (parsed.config && typeof parsed.config === 'object') ? parsed.config : parsed;
-        const toSave = {};
-
-        MODULE_KEYS.forEach((k) => {
-          if (typeof cfg[k] === 'boolean') toSave[k] = cfg[k];
-        });
-        if (typeof cfg.suite_skin === 'string' && VALID_SKINS.includes(cfg.suite_skin)) toSave.suite_skin = cfg.suite_skin;
-        if (typeof cfg.suite_icon_mode === 'string' && VALID_ICONS.includes(cfg.suite_icon_mode)) toSave.suite_icon_mode = cfg.suite_icon_mode;
-        if (cfg.suite_muted !== undefined) toSave.suite_muted = (cfg.suite_muted === '1' || cfg.suite_muted === true) ? '1' : '0';
-        if (typeof cfg.hud_service === 'string' && VALID_HUD_SERVICES.includes(cfg.hud_service)) toSave.hud_service = cfg.hud_service;
-        if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;
-        if (parsed.hud_templates && typeof parsed.hud_templates === 'object' && !Array.isArray(parsed.hud_templates)) {
-          toSave.hud_custom_templates = parsed.hud_templates;
-        }
-
-        const hasPaquetes = parsed.paquetes && typeof parsed.paquetes === 'object' && !Array.isArray(parsed.paquetes);
-        if (hasPaquetes) toSave.sgss_presets_backup = parsed.paquetes;
-
-        if (!Object.keys(toSave).length) throw new Error('Sin claves compatibles.');
-
-        await new Promise((resolve) => chrome.storage.local.set(toSave, resolve));
-        loadInitialState();
-
-        let appliedToTab = false;
-        if (hasPaquetes) {
-          const tabResp = await sendMessageToActiveTab({
-            type: 'SGSS_IMPORT_PAGE_PRESETS',
-            paquetes: parsed.paquetes
-          });
-          appliedToTab = Boolean(tabResp && tabResp.ok);
-          if (!appliedToTab) {
-            await new Promise((resolve) => chrome.storage.local.set({
-              sgss_pending_import: { ts: Date.now(), paquetes: parsed.paquetes }
-            }, resolve));
-          }
-        }
-
-        setStatus(
-          elJsonStatus,
-          hasPaquetes && appliedToTab ? 'Importado. Recarga SGSS para aplicar.' : 'Importado correctamente.',
-          'ok'
-        );
-      } catch (err) {
-        setStatus(elJsonStatus, `Error: ${err.message || err}`, 'err');
-      }
+  const elBackupCard = document.getElementById('backup_card');
+  if (elBackupCard) {
+    elBackupCard.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      elBackupCard.classList.add('is-drop-hover');
+    });
+    elBackupCard.addEventListener('dragleave', () => {
+      elBackupCard.classList.remove('is-drop-hover');
+    });
+    elBackupCard.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      elBackupCard.classList.remove('is-drop-hover');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      await processBackupFile(file);
     });
   }
 

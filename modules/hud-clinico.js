@@ -368,20 +368,26 @@
       }
     }
 
+    let hudEnabled = true;
+
     function syncFromChromeStorage() {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['hud_service', 'hud_exam_mode', 'hud_custom_templates'], (res) => {
+        chrome.storage.local.get(['hud_service', 'hud_exam_mode', 'hud_custom_templates', 'suite_skin'], (res) => {
           const data = res || {};
           if (!detectedStationKey && data.hud_service && SERVICE_IDS.includes(data.hud_service)) {
             currentService = data.hud_service;
             try { localStorage.setItem(LS_SERVICE, currentService); } catch {}
           }
-          if (!localStorage.getItem(LS_EXAM_MODE) && (data.hud_exam_mode === 'completo' || data.hud_exam_mode === 'resumido')) {
+          if (data.hud_exam_mode === 'completo' || data.hud_exam_mode === 'resumido') {
             currentExamMode = data.hud_exam_mode;
+            try { localStorage.setItem(LS_EXAM_MODE, currentExamMode); } catch {}
           }
           if (data.hud_custom_templates && typeof data.hud_custom_templates === 'object' && !Array.isArray(data.hud_custom_templates)) {
             customTemplates = data.hud_custom_templates;
             try { localStorage.setItem(LS_TEMPLATES, JSON.stringify(customTemplates)); } catch {}
+          }
+          if (data.suite_skin && document.documentElement) {
+            document.documentElement.setAttribute('data-ar-skin', String(data.suite_skin));
           }
           refreshServiceUI();
         });
@@ -390,6 +396,18 @@
           chrome.storage.onChanged.addListener((changes, area) => {
             if (area !== 'local') return;
             let dirty = false;
+            if (changes.suite_skin && document.documentElement) {
+              document.documentElement.setAttribute('data-ar-skin', String(changes.suite_skin.newValue || 'light'));
+            }
+            if (changes.mod_hud) {
+              hudEnabled = changes.mod_hud.newValue !== false;
+              if (!hudEnabled) {
+                if (hud) hud.style.display = 'none';
+                if (editorOverlay) editorOverlay.style.display = 'none';
+                if (helpOverlay) helpOverlay.style.display = 'none';
+                removeGhostOverlay();
+              }
+            }
             if (changes.hud_service && SERVICE_IDS.includes(changes.hud_service.newValue)) {
               currentService = changes.hud_service.newValue;
               try { localStorage.setItem(LS_SERVICE, currentService); } catch {}
@@ -914,22 +932,33 @@
         if (e.target === editorOverlay) closeTemplateEditor();
       });
 
+      let draftTemplates = null;
+
+      function getDraftExamText(serviceId, mode) {
+        const def = DEFAULT_TEMPLATES[serviceId] || DEFAULT_TEMPLATES.emergencia;
+        const src = draftTemplates || customTemplates;
+        const ov = (src && src[serviceId]) || {};
+        const safeMode = mode === 'completo' ? 'completo' : 'resumido';
+        if (typeof ov[safeMode] === 'string' && ov[safeMode].trim()) return ov[safeMode];
+        if (safeMode === 'resumido' && typeof ov.exfis === 'string' && ov.exfis.trim()) return ov.exfis;
+        return def[safeMode] || def.resumido;
+      }
+
       function flushCurrentEditorDraft() {
+        if (!draftTemplates) draftTemplates = JSON.parse(JSON.stringify(customTemplates || {}));
         const prevDef = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
         const draft = document.getElementById('ess-tpl-exfis').value.replace(/\r\n/g, '\n').trim();
         const orig = (prevDef[editingMode] || '').trim();
-        const existing = (customTemplates[editingService] && typeof customTemplates[editingService] === 'object')
-          ? { ...customTemplates[editingService] }
+        const existing = (draftTemplates[editingService] && typeof draftTemplates[editingService] === 'object')
+          ? { ...draftTemplates[editingService] }
           : {};
         if (draft && draft !== orig) {
           existing[editingMode] = draft;
-          customTemplates[editingService] = existing;
-          saveStateToStorage();
+          draftTemplates[editingService] = existing;
         } else if (existing[editingMode] && draft === orig) {
           delete existing[editingMode];
-          if (Object.keys(existing).length) customTemplates[editingService] = existing;
-          else delete customTemplates[editingService];
-          saveStateToStorage();
+          if (Object.keys(existing).length) draftTemplates[editingService] = existing;
+          else delete draftTemplates[editingService];
         }
       }
 
@@ -941,7 +970,7 @@
         editorOverlay.querySelectorAll('.ess-tpl-mode-btn').forEach(b => {
           b.classList.toggle('is-active', b.dataset.tplMode === editingMode);
         });
-        document.getElementById('ess-tpl-exfis').value = getActiveExamText(editingService, editingMode);
+        document.getElementById('ess-tpl-exfis').value = getDraftExamText(editingService, editingMode);
       }
 
       const tplSwitcher = document.getElementById('ess-tpl-svc-switch');
@@ -962,23 +991,33 @@
       });
 
       document.getElementById('ess-tpl-reset').addEventListener('click', () => {
-        if (customTemplates[editingService] && typeof customTemplates[editingService] === 'object') {
-          delete customTemplates[editingService][editingMode];
-          if (editingMode === 'resumido') delete customTemplates[editingService].exfis;
-          if (!Object.keys(customTemplates[editingService]).length) delete customTemplates[editingService];
-          saveStateToStorage();
+        if (!draftTemplates) draftTemplates = JSON.parse(JSON.stringify(customTemplates || {}));
+        if (draftTemplates[editingService] && typeof draftTemplates[editingService] === 'object') {
+          delete draftTemplates[editingService][editingMode];
+          if (editingMode === 'resumido') delete draftTemplates[editingService].exfis;
+          if (!Object.keys(draftTemplates[editingService]).length) delete draftTemplates[editingService];
         }
         renderEditorFields();
       });
 
       document.getElementById('ess-tpl-save').addEventListener('click', () => {
         flushCurrentEditorDraft();
+        if (draftTemplates) {
+          customTemplates = draftTemplates;
+          draftTemplates = null;
+        }
         currentService = editingService;
         currentExamMode = editingMode;
         saveStateToStorage();
         refreshServiceUI();
         closeTemplateEditor();
       });
+
+      editorOverlay._resetDraft = () => {
+        draftTemplates = JSON.parse(JSON.stringify(customTemplates || {}));
+        renderEditorFields();
+      };
+      editorOverlay._discardDraft = () => { draftTemplates = null; };
 
       refreshServiceUI();
     }
@@ -987,21 +1026,19 @@
       ensureDomMounted();
       editingService = currentService;
       editingMode = currentExamMode;
-      const def = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
-      const sw = document.getElementById('ess-tpl-svc-switch');
-      if (sw) sw.value = editingService;
-      document.getElementById('ess-tpl-title').textContent = `EXAMEN FÍSICO · ${def.label}`;
-      editorOverlay.querySelectorAll('.ess-tpl-mode-btn').forEach(b => {
-        b.classList.toggle('is-active', b.dataset.tplMode === editingMode);
-      });
-      document.getElementById('ess-tpl-exfis').value = getActiveExamText(editingService, editingMode);
+      if (editorOverlay && typeof editorOverlay._resetDraft === 'function') {
+        editorOverlay._resetDraft();
+      }
       hud.style.display = 'none';
       editorOverlay.style.display = 'flex';
     }
 
     function closeTemplateEditor() {
+      if (editorOverlay && typeof editorOverlay._discardDraft === 'function') {
+        editorOverlay._discardDraft();
+      }
       if (editorOverlay) editorOverlay.style.display = 'none';
-      if (activeTextarea) activeTextarea.focus();
+      if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus();
     }
 
     // --- Sincronización y Undo Stack ---
@@ -1013,6 +1050,7 @@
     function getTargetTextarea() {
       const el = document.activeElement;
       if (el && el.tagName === 'TEXTAREA' && !isExtensionTextarea(el)) activeTextarea = el;
+      if (activeTextarea && !document.contains(activeTextarea)) activeTextarea = null;
       return activeTextarea;
     }
 
@@ -1029,13 +1067,24 @@
     }
 
     function safeInsertText(ta, newText, start, end) {
+      if (!ta || ta.readOnly || ta.disabled || !document.contains(ta)) return;
+      const v = ta.value || '';
+      const s = Math.max(0, Math.min(start, v.length));
+      const e = Math.max(s, Math.min(end, v.length));
+      let textToInsert = String(newText ?? '');
+      const maxAttr = parseInt(ta.getAttribute('maxlength'), 10);
+      if (Number.isFinite(maxAttr) && maxAttr > 0) {
+        const remaining = Math.max(0, maxAttr - (v.length - (e - s)));
+        if (textToInsert.length > remaining) {
+          textToInsert = textToInsert.slice(0, remaining);
+        }
+      }
       ta.focus();
-      ta.setSelectionRange(start, end);
-      const ok = document.execCommand('insertText', false, newText);
+      ta.setSelectionRange(s, e);
+      const ok = document.execCommand('insertText', false, textToInsert);
       if (!ok) {
-        const v = ta.value || '';
-        ta.value = v.slice(0, start) + newText + v.slice(end);
-        ta.setSelectionRange(start, start + newText.length);
+        ta.value = v.slice(0, s) + textToInsert + v.slice(e);
+        ta.setSelectionRange(s, s + textToInsert.length);
       }
       triggerGX(ta);
       updateCharCounter();
@@ -1118,15 +1167,17 @@
 
     // --- Inteligencia 3: Limpieza Automática al Pegar (Ctrl + V) ---
     document.addEventListener('paste', e => {
+      if (!hudEnabled || !isClinicalNotesPage()) return;
       const ta = document.activeElement;
-      if (ta && ta.tagName === 'TEXTAREA' && !isExtensionTextarea(ta)) {
+      if (ta && ta.tagName === 'TEXTAREA' && !ta.readOnly && !ta.disabled && !isExtensionTextarea(ta)) {
         const pasteData = (e.clipboardData || window.clipboardData).getData('text');
         if (pasteData) {
-          const cleaned = pasteData.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+          const normalized = pasteData.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+          const cleaned = normalized
             .split('\n').map(l => l.trimEnd())
             .filter((l, idx, arr) => !(l.trim() === '' && arr[idx - 1]?.trim() === ''))
             .join('\n');
-          if (cleaned !== pasteData) {
+          if (cleaned !== normalized) {
             e.preventDefault();
             safeInsertText(ta, cleaned, ta.selectionStart, ta.selectionEnd);
           }
@@ -1142,13 +1193,17 @@
       const comp = window.getComputedStyle(ta);
       ghostOverlay.style.top = `${rect.top + window.scrollY}px`;
       ghostOverlay.style.left = `${rect.left + window.scrollX}px`;
-      ghostOverlay.style.width = `${ta.clientWidth}px`;
-      ghostOverlay.style.height = `${ta.clientHeight}px`;
+      ghostOverlay.style.width = `${rect.width}px`;
+      ghostOverlay.style.height = `${rect.height}px`;
       ghostOverlay.style.paddingTop = comp.paddingTop;
       ghostOverlay.style.paddingRight = comp.paddingRight;
       ghostOverlay.style.paddingBottom = comp.paddingBottom;
       ghostOverlay.style.paddingLeft = comp.paddingLeft;
+      ghostOverlay.style.borderStyle = 'solid';
+      ghostOverlay.style.borderColor = 'transparent';
       ghostOverlay.style.borderTopWidth = comp.borderTopWidth;
+      ghostOverlay.style.borderRightWidth = comp.borderRightWidth;
+      ghostOverlay.style.borderBottomWidth = comp.borderBottomWidth;
       ghostOverlay.style.borderLeftWidth = comp.borderLeftWidth;
       ghostOverlay.style.fontSize = comp.fontSize;
       ghostOverlay.style.lineHeight = comp.lineHeight;
@@ -1197,17 +1252,22 @@
     }
 
     document.addEventListener('input', e => {
+      if (!hudEnabled) return;
       if (e.target && e.target.tagName === 'TEXTAREA' && !isExtensionTextarea(e.target)) {
         updateCharCounter();
         if (ghostOverlay && e.target === inspectedTextarea) renderGhostContent();
       }
     }, true);
     document.addEventListener('scroll', e => {
-      if (ghostOverlay && (e.target === inspectedTextarea || e.target === document)) syncGhostPosition();
+      if (!ghostOverlay || !inspectedTextarea) return;
+      if (e.target === inspectedTextarea || e.target === document || (e.target && e.target.contains && e.target.contains(inspectedTextarea))) {
+        syncGhostPosition();
+      }
     }, true);
     window.addEventListener('resize', () => { if (ghostOverlay) syncGhostPosition(); });
 
     function openHUD(forceFromClick = false) {
+      if (!hudEnabled) return;
       if (!forceFromClick && !document.hasFocus()) return;
       ensureDomMounted();
       updateCharCounter();
@@ -1217,7 +1277,7 @@
 
     function closeHUD() {
       if (hud) hud.style.display = 'none';
-      if (activeTextarea) activeTextarea.focus();
+      if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus();
     }
 
     function executeAction(act) {
@@ -1234,6 +1294,7 @@
     }
 
     document.addEventListener('focusin', e => {
+      if (!hudEnabled || !isClinicalNotesPage()) return;
       if (e.target && e.target.tagName === 'TEXTAREA' && !isExtensionTextarea(e.target)) {
         activeTextarea = e.target;
         ensureDomMounted();
@@ -1244,23 +1305,26 @@
 
     // --- Gestión Central de Teclado ---
     document.addEventListener('keydown', e => {
-      if (!document.hasFocus()) return;
+      if (!hudEnabled || !document.hasFocus()) return;
       if (helpOverlay && helpOverlay.style.display === 'flex') {
-        if (e.key === 'Escape') { e.preventDefault(); helpOverlay.style.display = 'none'; if (activeTextarea) activeTextarea.focus(); }
+        if (e.key === 'Escape') { e.preventDefault(); helpOverlay.style.display = 'none'; if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus(); }
         return;
       }
       if (editorOverlay && editorOverlay.style.display === 'flex') {
         if (e.key === 'Escape') { e.preventDefault(); closeTemplateEditor(); }
         return;
       }
+      if (!isClinicalNotesPage()) return;
 
       const isHudOpen = Boolean(hud && hud.style.display === 'flex');
-      const inTextarea = Boolean(document.activeElement && document.activeElement.tagName === 'TEXTAREA' && !isExtensionTextarea(document.activeElement));
+      const ae = document.activeElement;
+      const inTextarea = Boolean(ae && ae.tagName === 'TEXTAREA' && !isExtensionTextarea(ae));
+      const inFormControl = Boolean(ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.isContentEditable));
 
       // Abrir/Cerrar HUD (Ctrl + Espacio)
       if (e.ctrlKey && e.code === 'Space') {
-        if (inTextarea) activeTextarea = document.activeElement;
-        if (!activeTextarea && isClinicalNotesPage()) {
+        if (inTextarea) activeTextarea = ae;
+        if (!activeTextarea || !document.contains(activeTextarea)) {
           activeTextarea = [...document.querySelectorAll('textarea')].find(ta => !isExtensionTextarea(ta) && ta.offsetParent !== null) || null;
         }
         if (activeTextarea) {
@@ -1293,7 +1357,8 @@
         return;
       }
 
-      if (isHudOpen && !e.ctrlKey && !e.altKey) {
+      // Atajos de tecla simple en HUD solo si el foco NO está en un campo editable o <select>
+      if (isHudOpen && !e.ctrlKey && !e.altKey && !inFormControl) {
         const k = e.key.toLowerCase();
         const hudMap = { ...altMap, 'e': 'exfis' };
         if (hudMap[k] || e.code === 'Minus' || e.code === 'NumpadSubtract') {
@@ -1307,25 +1372,28 @@
 
       // --- Inteligencia 4: Lógica Avanzada del Enter ---
       if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && inTextarea) {
-        const ta = document.activeElement;
+        const ta = ae;
+        if (ta.readOnly || ta.disabled) return;
         const cur = ta.selectionStart;
+        const selEnd = ta.selectionEnd;
         const val = ta.value || '';
         const lineStart = val.lastIndexOf('\n', cur - 1) + 1;
         const line = val.substring(lineStart, cur);
 
-        if (/^(\s*)(?:(\d+)\.|-|\*)\s*$/.test(line)) {
+        if (/^(\s*)(?:(\d+)\.|-|\*)\s+$/.test(line)) {
           e.preventDefault();
-          safeInsertText(ta, '', lineStart, cur);
+          safeInsertText(ta, '', lineStart, selEnd);
           return;
         }
 
-        const listMatch = line.match(/^(\s*)(?:(\d+)\.|-|\*)\s*(.*)$/);
+        // Requiere espacio tras '-' o '*' para no interceptar números negativos (-5) ni separadores (---)
+        const listMatch = line.match(/^(\s*)(?:(\d+)\.|-|\*)\s+(.+)$/);
         if (listMatch) {
           e.preventDefault();
           const indent = listMatch[1];
           const num = listMatch[2];
           const nextPrefix = num ? `${parseInt(num, 10) + 1}. ` : '- ';
-          safeInsertText(ta, `\n${indent}${nextPrefix}`, cur, cur);
+          safeInsertText(ta, `\n${indent}${nextPrefix}`, cur, selEnd);
         }
       }
     }, true);
@@ -1339,18 +1407,32 @@
     loadLocalState();
     syncFromChromeStorage();
 
-    // Montar DOM solo si existen textareas clínicos en la pantalla (evita nodos en hbusatentopico)
-    if (hasAnyClinicalTextarea()) {
+    // Montar DOM solo en pantallas clínicas con textareas reales
+    if (isClinicalNotesPage() && hasAnyClinicalTextarea()) {
       ensureDomMounted();
     }
   }
 
+  let hudBooted = false;
+  const bootHudOnce = () => {
+    if (hudBooted) return;
+    hudBooted = true;
+    __initHud();
+  };
+
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     chrome.storage.local.get(['mod_hud'], (res) => {
       if (res && res.mod_hud === false) return;
-      __initHud();
+      bootHudOnce();
     });
+    if (chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.mod_hud && changes.mod_hud.newValue !== false) {
+          bootHudOnce();
+        }
+      });
+    }
   } else {
-    __initHud();
+    bootHudOnce();
   }
 })();

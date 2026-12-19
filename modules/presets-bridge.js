@@ -1,11 +1,12 @@
 (function () {
   'use strict';
 
-  // Puente compartido de la Suite SGSS (run_at: document_start):
-  // 1) Sincroniza Apariencia Global (suite_skin, suite_icon_mode, suite_muted) entre Popup y módulos en vivo.
-  // 2) Permite Exportar/Importar JSON de paquetes personalizados en cualquier pantalla del SGSS.
-  if (window !== window.top || window.__sgssPresetBridgeInstalled) return;
+  // Puente compartido de la Suite SGSS (run_at: document_start, all_frames: true):
+  // 1) Sincroniza Apariencia Global (suite_skin, suite_icon_mode, suite_muted) y fuentes locales en top y subframes.
+  // 2) Permite Exportar/Importar JSON de paquetes personalizados en vivo en cualquier pantalla del SGSS.
+  if (window.__sgssPresetBridgeInstalled) return;
   window.__sgssPresetBridgeInstalled = true;
+  const IS_TOP_FRAME = window === window.top;
 
   function injectLocalFonts() {
     try {
@@ -60,26 +61,30 @@
     }
   };
 
+  function safeLsGet(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
   function applyAppearanceToPage(skin, iconMode, muted, emitEvent = true) {
     try {
       if (skin && VALID_SKINS.includes(skin)) {
-        localStorage.setItem(APPEAR_LS.skin, skin);
+        try { localStorage.setItem(APPEAR_LS.skin, skin); } catch {}
         if (document.documentElement) {
           document.documentElement.setAttribute('data-ar-skin', skin);
         }
       }
       if (iconMode && VALID_ICONS.includes(iconMode)) {
-        localStorage.setItem(APPEAR_LS.icon, iconMode);
+        try { localStorage.setItem(APPEAR_LS.icon, iconMode); } catch {}
       }
       if (muted !== undefined && muted !== null) {
-        localStorage.setItem(APPEAR_LS.muted, (muted === '1' || muted === true) ? '1' : '0');
+        try { localStorage.setItem(APPEAR_LS.muted, (muted === '1' || muted === true) ? '1' : '0'); } catch {}
       }
       if (emitEvent) {
         window.dispatchEvent(new CustomEvent('sgss-appearance-changed', {
           detail: {
-            skin: localStorage.getItem(APPEAR_LS.skin) || 'light',
-            iconMode: localStorage.getItem(APPEAR_LS.icon) || 'noto',
-            muted: localStorage.getItem(APPEAR_LS.muted) || '0'
+            skin: safeLsGet(APPEAR_LS.skin) || 'light',
+            iconMode: safeLsGet(APPEAR_LS.icon) || 'noto',
+            muted: safeLsGet(APPEAR_LS.muted) || '0'
           }
         }));
       }
@@ -88,7 +93,7 @@
 
   // Aplicar atributo de skin inmediato desde localStorage para evitar parpadeo visual (Claro por defecto)
   try {
-    const initialLocalSkin = localStorage.getItem(APPEAR_LS.skin);
+    const initialLocalSkin = safeLsGet(APPEAR_LS.skin);
     if (document.documentElement) {
       document.documentElement.setAttribute(
         'data-ar-skin',
@@ -104,33 +109,34 @@
 
       let skin = data.suite_skin;
       if (!VALID_SKINS.includes(skin)) {
-        const lsSkin = localStorage.getItem(APPEAR_LS.skin);
+        const lsSkin = safeLsGet(APPEAR_LS.skin);
         skin = VALID_SKINS.includes(lsSkin) ? lsSkin : 'light';
-        toSeed.suite_skin = skin;
+        if (IS_TOP_FRAME) toSeed.suite_skin = skin;
       }
 
       let iconMode = data.suite_icon_mode;
       if (!VALID_ICONS.includes(iconMode)) {
-        const lsIcon = localStorage.getItem(APPEAR_LS.icon);
+        const lsIcon = safeLsGet(APPEAR_LS.icon);
         iconMode = VALID_ICONS.includes(lsIcon) ? lsIcon : 'noto';
-        toSeed.suite_icon_mode = iconMode;
+        if (IS_TOP_FRAME) toSeed.suite_icon_mode = iconMode;
       }
 
       let muted = data.suite_muted;
       if (muted !== '0' && muted !== '1') {
-        muted = localStorage.getItem(APPEAR_LS.muted) === '1' ? '1' : '0';
-        toSeed.suite_muted = muted;
+        muted = safeLsGet(APPEAR_LS.muted) === '1' ? '1' : '0';
+        if (IS_TOP_FRAME) toSeed.suite_muted = muted;
       }
 
-      if (Object.keys(toSeed).length > 0) {
+      if (IS_TOP_FRAME && Object.keys(toSeed).length > 0) {
         chrome.storage.local.set(toSeed);
       }
 
       applyAppearanceToPage(skin, iconMode, muted, true);
 
-      if (data.sgss_pending_import && data.sgss_pending_import.paquetes) {
+      if (IS_TOP_FRAME && data.sgss_pending_import && data.sgss_pending_import.paquetes) {
         if (applyPagePresets(data.sgss_pending_import.paquetes)) {
           chrome.storage.local.remove('sgss_pending_import');
+          window.dispatchEvent(new CustomEvent('sgss-presets-imported'));
         }
       }
     });
@@ -143,6 +149,12 @@
         const newMute = changes.suite_muted ? changes.suite_muted.newValue : null;
         if (newSkin !== null || newIcon !== null || newMute !== null) {
           applyAppearanceToPage(newSkin, newIcon, newMute, true);
+        }
+        if (IS_TOP_FRAME && changes.sgss_pending_import && changes.sgss_pending_import.newValue && changes.sgss_pending_import.newValue.paquetes) {
+          if (applyPagePresets(changes.sgss_pending_import.newValue.paquetes)) {
+            chrome.storage.local.remove('sgss_pending_import');
+            window.dispatchEvent(new CustomEvent('sgss-presets-imported'));
+          }
         }
       });
     }
@@ -161,14 +173,14 @@
   function readPagePresets() {
     const out = { receta: {}, laboratorio: {} };
     try {
-      out.receta.custom_packs = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.receta.custom_packs), {});
-      out.receta.deleted_defaults = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.receta.deleted_defaults), []);
-      out.receta.diccionario_custom = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.receta.diccionario_custom), {});
-      out.laboratorio.custom_packs = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.laboratorio.custom_packs), {});
-      out.laboratorio.deleted_defaults = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.laboratorio.deleted_defaults), []);
-      out.laboratorio.img_custom_packs = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.laboratorio.img_custom_packs), {});
-      out.laboratorio.img_deleted_defaults = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.laboratorio.img_deleted_defaults), []);
-      out.laboratorio.diccionario_custom = safeParseJson(localStorage.getItem(PRESET_LS_KEYS.laboratorio.diccionario_custom), {});
+      out.receta.custom_packs = safeParseJson(safeLsGet(PRESET_LS_KEYS.receta.custom_packs), {});
+      out.receta.deleted_defaults = safeParseJson(safeLsGet(PRESET_LS_KEYS.receta.deleted_defaults), []);
+      out.receta.diccionario_custom = safeParseJson(safeLsGet(PRESET_LS_KEYS.receta.diccionario_custom), {});
+      out.laboratorio.custom_packs = safeParseJson(safeLsGet(PRESET_LS_KEYS.laboratorio.custom_packs), {});
+      out.laboratorio.deleted_defaults = safeParseJson(safeLsGet(PRESET_LS_KEYS.laboratorio.deleted_defaults), []);
+      out.laboratorio.img_custom_packs = safeParseJson(safeLsGet(PRESET_LS_KEYS.laboratorio.img_custom_packs), {});
+      out.laboratorio.img_deleted_defaults = safeParseJson(safeLsGet(PRESET_LS_KEYS.laboratorio.img_deleted_defaults), []);
+      out.laboratorio.diccionario_custom = safeParseJson(safeLsGet(PRESET_LS_KEYS.laboratorio.diccionario_custom), {});
     } catch {}
     return out;
   }
@@ -221,7 +233,7 @@
     return applied;
   }
 
-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+  if (IS_TOP_FRAME && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!msg || !msg.type) return;
       if (msg.type === 'SGSS_APPLY_APPEARANCE') {
@@ -235,6 +247,7 @@
       }
       if (msg.type === 'SGSS_IMPORT_PAGE_PRESETS') {
         const ok = applyPagePresets(msg.paquetes);
+        if (ok) window.dispatchEvent(new CustomEvent('sgss-presets-imported'));
         sendResponse({ ok });
         return;
       }

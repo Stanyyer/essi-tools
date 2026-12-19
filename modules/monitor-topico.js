@@ -72,10 +72,24 @@
       const d = new Date();
       return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
     };
-    const getTodayDayKey = () => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const getCurrentShiftSlot = (d = new Date()) => {
+      const h = d.getHours();
+      const base = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      let code = '08';
+      if (h < 8 || h >= 20) {
+        code = '20';
+        if (h < 8) base.setDate(base.getDate() - 1);
+      }
+      const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+      return `${ymd}-${code}`;
     };
+    const getTopicoScope = () => {
+      const sel = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD, input[name="_TOPEMECOD"]');
+      const raw = sel ? String(sel.value || '').trim() : '';
+      const clean = raw.replace(/[^A-Za-z0-9_-]/g, '');
+      return clean ? `t_${clean}` : 't_default';
+    };
+    const scopedKey = base => `${base}_${getTopicoScope()}`;
     const fmtTs = ts => {
       if (!ts) return '--:--';
       const d = new Date(ts);
@@ -84,6 +98,9 @@
     const escapeHtml = str => String(str || '').replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
+
+    let isPageUnloading = false;
+    window.addEventListener('beforeunload', () => { isPageUnloading = true; });
 
     const lsGet = (k, fallback = null) => {
       try {
@@ -105,60 +122,64 @@
     const getAudioEnabled = () => lsGet(KEYS.AUDIO_ENABLED, CFG.ENABLE_AUDIO ? '1' : '0') !== '0';
     const setAudioEnabled = v => lsSet(KEYS.AUDIO_ENABLED, v ? '1' : '0');
     const getStartTs = () => {
-      const n = Number(lsGet(KEYS.START_TS, '0'));
+      const n = Number(lsGet(scopedKey(KEYS.START_TS), '0'));
       return Number.isFinite(n) && n > 0 ? n : 0;
     };
-    const setStartTs = ts => lsSet(KEYS.START_TS, String(ts));
-    const getStartDay = () => lsGet(KEYS.START_DAY, '') || '';
-    const setStartDay = day => lsSet(KEYS.START_DAY, day);
+    const setStartTs = ts => lsSet(scopedKey(KEYS.START_TS), String(ts));
+    const getStartDay = () => lsGet(scopedKey(KEYS.START_DAY), '') || '';
+    const setStartDay = slot => lsSet(scopedKey(KEYS.START_DAY), slot);
     const getStartSavedAt = () => {
-      const n = Number(lsGet(KEYS.START_SAVED_AT, '0'));
+      const n = Number(lsGet(scopedKey(KEYS.START_SAVED_AT), '0'));
       return Number.isFinite(n) && n > 0 ? n : 0;
     };
-    const setStartSavedAt = ts => lsSet(KEYS.START_SAVED_AT, String(ts));
-    const isCalibrated = () => lsGet(KEYS.CALIBRATED, '0') === '1';
-    const setCalibrated = v => lsSet(KEYS.CALIBRATED, v ? '1' : '0');
-    const setPendingScanTs = ts => lsSet(KEYS.PENDING_SCAN_TS, String(ts));
-    const clearPendingScanTs = () => lsDel(KEYS.PENDING_SCAN_TS);
+    const setStartSavedAt = ts => lsSet(scopedKey(KEYS.START_SAVED_AT), String(ts));
+    const isCalibrated = () => lsGet(scopedKey(KEYS.CALIBRATED), '0') === '1';
+    const setCalibrated = v => lsSet(scopedKey(KEYS.CALIBRATED), v ? '1' : '0');
+    const setPendingScanTs = ts => lsSet(scopedKey(KEYS.PENDING_SCAN_TS), String(ts));
+    const clearPendingScanTs = () => lsDel(scopedKey(KEYS.PENDING_SCAN_TS));
     const consumePendingScan = () => {
-      const ts = Number(lsGet(KEYS.PENDING_SCAN_TS, '0'));
+      const ts = Number(lsGet(scopedKey(KEYS.PENDING_SCAN_TS), '0'));
       clearPendingScanTs();
       return Number.isFinite(ts) && ts > 0 && (now() - ts) <= CFG.PENDING_SCAN_TTL_MS;
     };
 
     function isBaseExpired() {
       const startTs = getStartTs();
-      const startDay = getStartDay();
+      const startSlot = getStartDay();
       const savedAt = getStartSavedAt();
-      if (!startTs || !startDay) return true;
-      if (startDay !== getTodayDayKey()) return true;
+      if (!startTs || !startSlot) return true;
+      // Usar turno de guardia (08:00/20:00) para no resetear a las 00:00 en guardia nocturna
+      if (startSlot !== getCurrentShiftSlot()) return true;
       if (savedAt > 0 && (now() - savedAt) > CFG.START_MAX_AGE_MS) return true;
       return false;
     }
 
     function loadNtfyTopicFromStorage(forceRotate = false) {
       return new Promise(resolve => {
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({ type: 'SGSS_GET_SHIFT_TOPIC', forceRotate }, (res) => {
-            const err = chrome.runtime.lastError;
-            if (!err && res && res.ok) {
-              const prev = activeNtfyTopic;
-              activeNtfyTopic = String(res.topic || '').trim();
-              activeShiftLabel = String(res.label || '');
-              if (res.rotated && prev && prev !== activeNtfyTopic) {
-                addLog(`Cambio de guardia: nuevo canal ntfy`, 'warn');
+        try {
+          if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'SGSS_GET_SHIFT_TOPIC', forceRotate }, (res) => {
+              const err = chrome.runtime.lastError;
+              if (!err && res && res.ok) {
+                const prev = activeNtfyTopic;
+                activeNtfyTopic = String(res.topic || '').trim();
+                activeShiftLabel = String(res.label || '');
+                if (res.rotated && prev && prev !== activeNtfyTopic) {
+                  addLog(`Cambio de guardia: nuevo canal ntfy`, 'warn');
+                }
+                renderMonitorQR();
+                refreshHUD();
+                resolve(activeNtfyTopic);
+                return;
               }
-              renderMonitorQR();
-              refreshHUD();
               resolve(activeNtfyTopic);
-              return;
-            }
-            resolve(activeNtfyTopic);
-          });
-        } else {
-          activeNtfyTopic = CFG.NTFY_TOPIC_DEFAULT;
-          resolve(activeNtfyTopic);
+            });
+            return;
+          }
+        } catch {
+          // Extensión recargada durante la guardia: no interrumpir el auto-refresh
         }
+        resolve(activeNtfyTopic);
       });
     }
 
@@ -182,11 +203,31 @@
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName !== 'local' || !changes.ntfy_topic) return;
-        activeNtfyTopic = String(changes.ntfy_topic.newValue || '').trim();
-        renderMonitorQR();
-        refreshHUD();
-        addLog('Canal ntfy actualizado', 'info');
+        if (areaName !== 'local') return;
+        if (changes.ntfy_topic) {
+          activeNtfyTopic = String(changes.ntfy_topic.newValue || '').trim();
+          renderMonitorQR();
+          refreshHUD();
+          addLog('Canal ntfy actualizado', 'info');
+        }
+        if (changes.suite_skin && document.documentElement) {
+          document.documentElement.setAttribute('data-ar-skin', String(changes.suite_skin.newValue || 'light'));
+        }
+        if (changes.mod_monitor) {
+          const active = changes.mod_monitor.newValue !== false;
+          setEnabled(active);
+          const p = document.getElementById(UI.PANEL_ID);
+          const o = document.getElementById(UI.OPEN_ID);
+          if (!active) {
+            if (p) p.style.display = 'none';
+            if (o) o.style.display = 'none';
+          } else {
+            if (p) p.style.display = '';
+            if (o) o.style.display = '';
+            if (!cycleTimer) scheduleNextCycle(CFG.REFRESH_SEC);
+            refreshHUD('Vigilando');
+          }
+        }
       });
     }
 
@@ -194,9 +235,8 @@
       seenMap = new Map();
       const cutoff = now() - CFG.SEEN_TTL_MS;
       try {
-        const parsed = JSON.parse(lsGet(KEYS.SEEN, '{}'));
+        const parsed = JSON.parse(lsGet(scopedKey(KEYS.SEEN), '{}'));
         if (Array.isArray(parsed)) {
-          // Compatibilidad con formato antiguo (array de claves)
           const ts = now();
           for (const key of parsed) {
             if (typeof key === 'string' && key) seenMap.set(key, ts);
@@ -214,9 +254,37 @@
       }
     }
 
+    window.addEventListener('storage', (e) => {
+      if (!e || e.key !== scopedKey(KEYS.SEEN) || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed)) {
+            const ts = Number(v);
+            if (k && Number.isFinite(ts) && (!seenMap.has(k) || seenMap.get(k) < ts)) {
+              seenMap.set(k, ts);
+            }
+          }
+        }
+      } catch {}
+    });
+
     function persistSeen(protectedKeys = []) {
       const protectedSet = new Set(protectedKeys.filter(Boolean));
       const cutoff = now() - CFG.SEEN_TTL_MS;
+
+      // Fusionar con posibles escrituras de otra pestaña del mismo tópico antes de guardar
+      try {
+        const remote = JSON.parse(lsGet(scopedKey(KEYS.SEEN), '{}'));
+        if (remote && typeof remote === 'object' && !Array.isArray(remote)) {
+          for (const [k, v] of Object.entries(remote)) {
+            const ts = Number(v);
+            if (k && Number.isFinite(ts) && ts >= cutoff && (!seenMap.has(k) || seenMap.get(k) < ts)) {
+              seenMap.set(k, ts);
+            }
+          }
+        }
+      } catch {}
 
       for (const [key, ts] of seenMap.entries()) {
         if (!protectedSet.has(key) && ts < cutoff) {
@@ -238,7 +306,7 @@
 
       const obj = {};
       for (const [k, v] of seenMap.entries()) obj[k] = v;
-      lsSet(KEYS.SEEN, JSON.stringify(obj));
+      lsSet(scopedKey(KEYS.SEEN), JSON.stringify(obj));
     }
 
     const hasSeen = key => !!key && seenMap.has(key);
@@ -271,7 +339,7 @@
 
     const clearSeen = () => {
       seenMap = new Map();
-      lsDel(KEYS.SEEN);
+      lsDel(scopedKey(KEYS.SEEN));
     };
 
     function addLog(msg, type = 'info') {
@@ -431,16 +499,17 @@
     }
 
     function rolloverDailyIfNeeded(rows) {
-      const today = getTodayDayKey();
-      if (getStartDay() === today) return;
+      const slot = getCurrentShiftSlot();
+      if (getStartDay() === slot) return;
       const anchorTs = Math.max(getStartTs(), computeAnchorTimestamp(rows));
       setStartTs(anchorTs);
-      setStartDay(today);
+      setStartDay(slot);
       setStartSavedAt(now());
       persistSeen((rows || []).map(r => r.key));
-      addLog(`Cambio de día aplicado · ${today}`, 'info');
+      addLog(`Cambio de turno aplicado · ${slot}`, 'info');
     }
 
+    let audioUnlockBound = false;
     function ensureAudio() {
       if (!getAudioEnabled()) return;
       try {
@@ -448,13 +517,24 @@
           const Ctx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new Ctx();
         }
-        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (!audioUnlockBound) {
+          audioUnlockBound = true;
+          const unlock = () => {
+            if (audioCtx && audioCtx.state === 'suspended') {
+              audioCtx.resume().catch(() => {});
+            }
+          };
+          document.addEventListener('pointerdown', unlock, { passive: true });
+          document.addEventListener('keydown', unlock, { passive: true });
+        }
       } catch {}
     }
 
-    function beep() {
-      if (!getAudioEnabled()) return;
-      if (!audioCtx || audioCtx.state !== 'running') return;
+    function playToneNow() {
+      if (!audioCtx || audioCtx.state !== 'running') return false;
       try {
         const t = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
@@ -462,11 +542,29 @@
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(820, t);
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.exponentialRampToValueAtTime(0.05, t + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.06, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
         osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(t); osc.stop(t + 0.14);
-      } catch {}
+        osc.start(t); osc.stop(t + 0.16);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function beep() {
+      if (!getAudioEnabled()) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      if (audioCtx.state === 'running') {
+        playToneNow();
+        return;
+      }
+      audioCtx.resume().then(() => {
+        if (!playToneNow()) addLog('Audio bloqueado por navegador · alerta local enviada', 'warn');
+      }).catch(() => {
+        addLog('Audio bloqueado hasta 1 clic · alerta local enviada', 'warn');
+      });
     }
 
     function injectStyle() {
@@ -628,7 +726,7 @@
         const rows = getAllPatientRows(true);
         const anchorTs = computeAnchorTimestamp(rows);
         setStartTs(anchorTs);
-        setStartDay(getTodayDayKey());
+        setStartDay(getCurrentShiftSlot());
         setStartSavedAt(now());
         setCalibrated(rows.length > 0);
         clearSeen();
@@ -728,16 +826,14 @@
       notifyQueue = notifyQueue.then(() => new Promise(resolve => {
         try {
           const topic = String(activeNtfyTopic || '').trim();
-          if (!topic) {
-            addLog('Sin canal ntfy · abrir ESSI Tools', 'warn');
-            if (cb) cb(false);
-            resolve();
-            return;
-          }
           if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
             chrome.runtime.sendMessage({ type: 'SGSS_SEND_NTFY', topic, title, body }, (r) => {
               const err = chrome.runtime.lastError;
               const ok = !err && Boolean(r && r.ok);
+              if (r && r.topic && !activeNtfyTopic) {
+                activeNtfyTopic = String(r.topic).trim();
+                renderMonitorQR();
+              }
               addLog(
                 ok ? `ntfy OK ${r.status || 200}` : `ntfy ERROR ${(err && err.message) || (r && (r.status || r.error)) || 'red'}`,
                 ok ? 'ok' : 'err'
@@ -780,11 +876,11 @@
     }
 
     function sendTestNtfy() {
-      const title = 'SGSS Prueba Monitor de Tópico';
+      const title = 'SGSS Prueba Monitor de Topico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
       addLog('Enviando prueba local y celular...', 'info');
       sendLocalNotification(title, body);
-      sendNtfy(title, body, ok => refreshHUD(ok ? 'Prueba enviada' : (activeNtfyTopic ? 'Sin respuesta ntfy' : 'Solo alerta local')));
+      sendNtfy(title, body, ok => refreshHUD(ok ? 'Prueba enviada' : 'Sin respuesta ntfy'));
     }
 
     function seedSeenFromCurrent() {
@@ -814,10 +910,11 @@
       return rows.slice(0, 12).map(r => `${r.key}_${r.estado}`).join('||');
     }
 
-    // Evalúa las filas actuales contra la base de referencia y seenMap (usado en doScan y tras recarga completa)
+    // Evalúa las filas actuales contra seenMap (usado en doScan y tras recarga completa)
     function evaluateRows(rows, source = 'scan') {
       if (!rows.length) {
         lastNew = 0;
+        rolloverDailyIfNeeded([]);
         refreshHUD('Sin filas');
         addLog(source === 'scan' ? 'Tabla vacía tras refresh' : 'Tabla vacía en espera', 'info');
         return 0;
@@ -830,16 +927,18 @@
       if (!isCalibrated()) {
         const anchorTs = computeAnchorTimestamp(rows);
         setStartTs(anchorTs);
-        setStartDay(getTodayDayKey());
+        setStartDay(getCurrentShiftSlot());
         setStartSavedAt(now());
         setCalibrated(true);
         addLog(`Reloj base calibrado: ${fmtTs(anchorTs)}`, 'ok');
       }
 
-      const thresholdTs = getStartTs() - CFG.START_TOLERANCE_MS;
+      // Una vez sembrado seenMap con los pacientes iniciales de este tópico, cualquier Acto Médico
+      // no visto previamente en esta guardia es un ingreso nuevo (incluso si esperó >20 min en Triaje).
+      const cutoff24h = now() - CFG.SEEN_TTL_MS;
       const candidates = rows
-        .filter(r => r.ingresoTs > 0 && r.ingresoTs >= thresholdTs)
-        .sort((a, b) => a.ingresoTs - b.ingresoTs);
+        .filter(r => Boolean(r.key) && (r.ingresoTs <= 0 || r.ingresoTs >= cutoff24h))
+        .sort((a, b) => (a.ingresoTs || 0) - (b.ingresoTs || 0));
 
       const nuevos = candidates.filter(r => !hasSeen(r.key));
 
@@ -847,7 +946,7 @@
         persistSeen(visibleKeys);
         lastNew = 0;
         refreshHUD('Sin nuevos');
-        addLog(`Sin nuevos · ${candidates.length} en rango`, 'ok');
+        addLog(`Sin nuevos · ${candidates.length} en lista`, 'ok');
         rolloverDailyIfNeeded(rows);
         return 0;
       }
@@ -857,7 +956,7 @@
 
       for (const row of nuevos) {
         highlightRow(row);
-        addLog(`NUEVO ${row.ingreso} · P:${row.prioridad || '-'} · ${row.estado || '-'}`, 'warn');
+        addLog(`NUEVO ${row.ingreso || '--:--'} · P:${row.prioridad || '-'} · ${row.estado || '-'}`, 'warn');
       }
       beep();
       notifyNewPatients(nuevos, rows);
@@ -866,28 +965,15 @@
       return nuevos.length;
     }
 
-    // Espera inteligente en 2 fases:
-    // 1) Detecta mutación en el DOM o cambio de firma respecto al estado previo al clic.
-    // 2) Una vez detectado el cambio (o agotado el tiempo de respuesta de red), espera 2 lecturas idénticas.
+    // Espera inteligente en 2 fases (observando la tabla, no mutaciones ajenas de document.body)
     async function waitForStableRows(beforeSnap) {
       const startTime = now();
       const changeDeadline = startTime + CFG.CHANGE_DETECT_TIMEOUT_MS;
       const totalDeadline = startTime + CFG.STABILIZE_TIMEOUT_MS;
 
-      let domMutated = false;
-      const obsTarget = document.body || document.documentElement;
-      const observer = new MutationObserver(mutations => {
-        for (const m of mutations) {
-          if (pContainsMutation(m.target)) continue;
-          domMutated = true;
-          break;
-        }
-      });
-
-      function pContainsMutation(targetNode) {
-        const panel = document.getElementById(UI.PANEL_ID);
-        return panel && panel.contains(targetNode);
-      }
+      let tableMutated = false;
+      const obsTarget = locateTableRoot(true);
+      const observer = new MutationObserver(() => { tableMutated = true; });
 
       if (obsTarget) {
         observer.observe(obsTarget, { childList: true, subtree: true, characterData: true });
@@ -895,17 +981,21 @@
 
       try {
         while (now() < changeDeadline) {
+          if (isPageUnloading) return null;
           await wait(250);
+          if (isPageUnloading) return null;
           const currentRows = getAllPatientRows(true);
           const currentSnap = buildSnapshot(currentRows);
-          if (domMutated || currentSnap !== beforeSnap) {
+          if (tableMutated || currentSnap !== beforeSnap) {
             break;
           }
         }
 
         let prevSnap = null;
         while (now() < totalDeadline) {
+          if (isPageUnloading) return null;
           await wait(CFG.STABILIZE_INTERVAL_MS);
+          if (isPageUnloading) return null;
           const rows = getAllPatientRows(true);
           const snap = buildSnapshot(rows);
           if (prevSnap !== null && snap === prevSnap) {
@@ -914,7 +1004,7 @@
           prevSnap = snap;
         }
 
-        return getAllPatientRows(true);
+        return isPageUnloading ? null : getAllPatientRows(true);
       } finally {
         observer.disconnect();
       }
@@ -952,10 +1042,11 @@
         btn.click();
 
         const rows = await waitForStableRows(beforeSnap);
+        if (isPageUnloading || rows === null) return;
         clearPendingScanTs();
         evaluateRows(rows, 'scan');
       } catch (e) {
-        clearPendingScanTs();
+        if (!isPageUnloading) clearPendingScanTs();
         addLog(`Error scan: ${e.message || e}`, 'err');
         refreshHUD('Error scan');
       } finally {
@@ -1001,6 +1092,37 @@
       return false;
     }
 
+    function initScopeSession(wasPendingReload = false) {
+      loadSeen();
+      const expired = isBaseExpired();
+      const hasExistingSession = !expired || (wasPendingReload && getStartTs() > 0);
+
+      if (!hasExistingSession) {
+        clearSeen();
+        const initialRows = seedSeenFromCurrent();
+        const anchorTs = computeAnchorTimestamp(initialRows);
+        setStartTs(anchorTs);
+        setStartDay(getCurrentShiftSlot());
+        setStartSavedAt(now());
+        setCalibrated(initialRows.length > 0);
+
+        addLog(`Base turno: ${fmtTs(anchorTs)}`, 'ok');
+        addLog(
+          initialRows.length > 0
+            ? `Pacientes iniciales: ${initialRows.length}`
+            : 'Tabla vacía al inicio · calibrará al primer ingreso',
+          initialRows.length > 0 ? 'ok' : 'warn'
+        );
+      } else {
+        const currentRows = getAllPatientRows(true);
+        addLog(
+          wasPendingReload ? 'Recarga #IMAGE3 detectada: evaluando...' : `Base activa ${fmtTs(getStartTs())}: verificando...`,
+          'info'
+        );
+        evaluateRows(currentRows, wasPendingReload ? 'post-reload' : 'boot-check');
+      }
+    }
+
     async function boot() {
       if (booted) return;
       booted = true;
@@ -1017,42 +1139,19 @@
       }
 
       await loadNtfyTopicFromStorage();
-      loadSeen();
       buildHUD();
       ensureAudio();
-      addLog('Monitor v2.6 listo', 'info');
+      addLog('Monitor v2.7 listo', 'info');
+
+      const topSel = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD');
+      if (topSel) {
+        topSel.addEventListener('change', () => {
+          setTimeout(() => initScopeSession(false), 300);
+        });
+      }
 
       const wasPendingReload = consumePendingScan();
-      const expired = isBaseExpired();
-      const hasExistingSession = !expired || (wasPendingReload && getStartTs() > 0);
-
-      if (!hasExistingSession) {
-        // Arranque nuevo o expiración diaria: establecer nueva base y sembrar filas actuales sin alertar
-        clearSeen();
-        const initialRows = seedSeenFromCurrent();
-        const anchorTs = computeAnchorTimestamp(initialRows);
-        setStartTs(anchorTs);
-        setStartDay(getTodayDayKey());
-        setStartSavedAt(now());
-        setCalibrated(initialRows.length > 0);
-
-        addLog(`Base diaria: ${fmtTs(anchorTs)} · tol. -20m`, 'ok');
-        addLog(
-          initialRows.length > 0
-            ? `Pacientes iniciales: ${initialRows.length}`
-            : 'Tabla vacía al inicio · calibrará al primer ingreso',
-          initialRows.length > 0 ? 'ok' : 'warn'
-        );
-      } else {
-        // Sesión activa del mismo día (incluye recarga completa GeneXus tras #IMAGE3):
-        // NO llamar a seedSeenFromCurrent(); evaluar filas para detectar pacientes nuevos
-        const currentRows = getAllPatientRows(true);
-        addLog(
-          wasPendingReload ? 'Recarga #IMAGE3 detectada: evaluando...' : `Base activa ${fmtTs(getStartTs())}: verificando...`,
-          'info'
-        );
-        evaluateRows(currentRows, wasPendingReload ? 'post-reload' : 'boot-check');
-      }
+      initScopeSession(wasPendingReload);
 
       countdown = CFG.REFRESH_SEC;
       startCountdown();
@@ -1064,12 +1163,26 @@
     boot();
   }
 
+  let monitorBooted = false;
+  const bootMonitorOnce = () => {
+    if (monitorBooted) return;
+    monitorBooted = true;
+    __initMonitor();
+  };
+
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     chrome.storage.local.get(['mod_monitor'], (res) => {
       if (res && res.mod_monitor === false) return;
-      __initMonitor();
+      bootMonitorOnce();
     });
+    if (chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.mod_monitor && changes.mod_monitor.newValue !== false) {
+          bootMonitorOnce();
+        }
+      });
+    }
   } else {
-    __initMonitor();
+    bootMonitorOnce();
   }
 })();

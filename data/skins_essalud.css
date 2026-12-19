@@ -71,32 +71,38 @@
 #ar-panel.ar-minimized #ar-mini { display: flex !important; }
 
 /* Scrollbars delgados y estables */
-#ar-lista {
-  max-height: min(196px, 34vh);
+#ar-lista-scroll {
+  max-height: min(218px, 36vh);
   overflow-y: auto !important;
   overflow-x: hidden !important;
   margin-bottom: 6px;
-  padding-right: 9px !important;
-  scrollbar-gutter: stable !important;
   scrollbar-width: thin !important;
   scrollbar-color: rgba(148, 163, 184, 0.45) transparent !important;
+}
+#ar-lista {
+  overflow: visible !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 .ar-modal-box, #ar-wand-text, #ar-ac-dropdown, #ar-dialog-textarea, .ar-ac-chips, .ar-audit-list {
   scrollbar-width: thin !important;
   scrollbar-color: rgba(148, 163, 184, 0.45) transparent !important;
 }
+#ar-lista-scroll::-webkit-scrollbar,
 #ar-lista::-webkit-scrollbar,
 .ar-modal-box::-webkit-scrollbar,
 #ar-wand-text::-webkit-scrollbar,
 #ar-ac-dropdown::-webkit-scrollbar,
 .ar-ac-chips::-webkit-scrollbar,
 .ar-audit-list::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
+#ar-lista-scroll::-webkit-scrollbar-track,
 #ar-lista::-webkit-scrollbar-track,
 .ar-modal-box::-webkit-scrollbar-track,
 #ar-wand-text::-webkit-scrollbar-track,
 #ar-ac-dropdown::-webkit-scrollbar-track,
 .ar-ac-chips::-webkit-scrollbar-track,
 .ar-audit-list::-webkit-scrollbar-track { background: transparent !important; }
+#ar-lista-scroll::-webkit-scrollbar-thumb,
 #ar-lista::-webkit-scrollbar-thumb,
 .ar-modal-box::-webkit-scrollbar-thumb,
 #ar-wand-text::-webkit-scrollbar-thumb,
@@ -125,9 +131,7 @@
   flex-wrap: wrap !important;
   gap: 4px !important;
   margin-bottom: 7px !important;
-  max-height: 92px;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  overflow: visible !important;
 }
 #ar-tabs-container .ar-tab-btn {
   max-width: 145px;
@@ -158,12 +162,26 @@
 .ar-item.is-error { animation: ar-err-shake 0.24s ease-in-out; }
 .ar-item.is-omitted { opacity: 0.45 !important; filter: grayscale(0.85); }
 .ar-item.is-omitted input { text-decoration: line-through !important; }
-#ar-lista input.is-invalid { border-color: #ef4444 !important; color: #ef4444 !important; font-weight: 700 !important; }
-#ar-lista input.is-duplicate { border-color: #f59e0b !important; background-color: rgba(245, 158, 11, 0.15) !important; }
-#ar-lista input.is-warn { border-color: #f59e0b !important; }
 
-.ar-row { display: grid !important; grid-template-columns: 23px 1fr 34px 34px 23px 23px !important; gap: 5px !important; align-items: center !important; width: 100%; }
-.ar-grid-header { display: grid; grid-template-columns: 23px 1fr 34px 34px 23px 23px; gap: 5px; margin-bottom: 4px; font-size: 11px; font-weight: 700; text-align: center; padding-right: 12px; align-items: center; }
+.ar-row { display: grid !important; grid-template-columns: 23px minmax(0, 1fr) 34px 34px 23px 23px !important; gap: 5px !important; align-items: center !important; width: 100% !important; }
+.ar-grid-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 3 !important;
+  display: grid !important;
+  grid-template-columns: 23px minmax(0, 1fr) 34px 34px 23px 23px !important;
+  gap: 5px !important;
+  padding: 2px 3px 4px 3px !important;
+  border-left: 3px solid transparent !important;
+  margin-bottom: 2px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  align-items: center !important;
+  width: 100% !important;
+}
+.ar-grid-header > span { display: inline-flex; align-items: center; justify-content: center; min-width: 0; }
+.ar-grid-header > #ar-col-mode-toggle { justify-content: flex-start; }
 
 /* Micro-cápsula de iconos */
 .ar-row span[id^="ar-ico-"] {
@@ -406,9 +424,9 @@ html[data-ar-skin="teal"] #ar-mini-bolt { color: #00e5ff !important; border: 1px
 /* ============================================================================
  * SKIN 4: WIN95 CLASSIC (Easter Egg)
  * ============================================================================ */
-html[data-ar-skin="win95"] #ar-panel, html[data-ar-skin="win95"] .ar-modal-box { font-family: Tahoma, "MS Sans Serif", sans-serif !important; background: #c0c0c0 !important; color: #000000 !important; border-top: 2px solid #ffffff !important; border-left: 2px solid #ffffff !important; border-right: 2px solid #808080 !important; border-bottom: 2px solid #808080 !important; box-shadow: 1px 1px 0px 1px #000000 !important; padding: 4px !important; border-radius: 0 !important; }
+html[data-ar-skin="win95"] #ar-panel, html[data-ar-skin="win95"] .ar-modal-box { font-family: Tahoma, "MS Sans Serif", sans-serif !important; background: #c0c0c0 !important; color: #000000 !important; border-top: 2px solid #ffffff !important; border-left: 2px solid #ffffff !important; border-right: 2px solid #808080 !important; border-bottom: 2px solid #808080 !important; box-shadow: 1px 1px 0px 1px #000000 !important; padding: 6px !important; border-radius: 0 !important; }
 html[data-ar-skin="win95"] #ar-header { background: linear-gradient(90deg, #000080, #1084d0) !important; color: #ffffff !important; }
-html[data-ar-skin="win95"] .ar-modal-box h4 { background: #000080; color: #fff; padding: 4px 6px; margin: -11px -12px 10px -12px; border-bottom: none; }
+html[data-ar-skin="win95"] .ar-modal-box h4 { background: #000080; color: #fff; padding: 4px 6px; margin: -6px -6px 8px -6px; border-bottom: none; }
 html[data-ar-skin="win95"] .ar-tab-btn { background: #c0c0c0 !important; color: #000000 !important; border-top: 2px solid #ffffff !important; border-left: 2px solid #ffffff !important; border-right: 2px solid #808080 !important; border-bottom: 2px solid #808080 !important; border-radius: 0 !important; }
 html[data-ar-skin="win95"] .ar-tab-btn:active, html[data-ar-skin="win95"] .ar-tab-btn.active { border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #ffffff !important; border-bottom: 2px solid #ffffff !important; background: #dfdfdf !important; color: #000080 !important; }
 html[data-ar-skin="win95"] .ar-row span[id^="ar-ico-"] { background: #dfdfdf !important; border-top: 1px solid #ffffff !important; border-left: 1px solid #ffffff !important; border-right: 1px solid #808080 !important; border-bottom: 1px solid #808080 !important; border-radius: 0 !important; }
@@ -432,6 +450,47 @@ html[data-ar-skin="win95"] #ar-mini-bolt { border: 2px outset #ffffff; backgroun
 html[data-ar-skin="win95"] .ar-wand-handle { stroke: #5D4037 !important; }
 
 /* ============================================================================
+ * CABECERA STICKY DE COLUMNAS Y ALERTAS CLÍNICAS (PRIORIDAD SOBRE SKINS)
+ * ============================================================================ */
+html[data-ar-skin="studio"] .ar-grid-header { background: #182234 !important; }
+html[data-ar-skin="light"] .ar-grid-header { background: #f1f5f9 !important; }
+html[data-ar-skin="teal"] .ar-grid-header { background: rgba(9, 40, 52, 0.96) !important; }
+html[data-ar-skin="win95"] .ar-grid-header { background: #c0c0c0 !important; }
+
+html[data-ar-skin] #ar-lista input.is-warn {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45) !important;
+}
+html[data-ar-skin] #ar-lista input.ar-cod.is-ambiguous {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45) !important;
+}
+html[data-ar-skin] #ar-lista input.is-duplicate {
+  border-color: #f59e0b !important;
+  background-color: rgba(245, 158, 11, 0.16) !important;
+}
+html[data-ar-skin="light"] #ar-lista input.is-duplicate {
+  background-color: #fef3c7 !important;
+  color: #b45309 !important;
+  border-color: #d97706 !important;
+}
+html[data-ar-skin] #ar-lista input.is-invalid {
+  border-color: #ef4444 !important;
+  color: #ef4444 !important;
+  font-weight: 700 !important;
+}
+html[data-ar-skin="light"] #ar-lista input.is-invalid {
+  background-color: #fee2e2 !important;
+  color: #b91c1c !important;
+}
+html[data-ar-skin] .ar-item.is-error span[id^="ar-ico-"] {
+  border-color: rgba(239, 68, 68, 0.78) !important;
+}
+html[data-ar-skin] .ar-item.is-in-sgss span[id^="ar-ico-"] {
+  border-color: rgba(16, 185, 129, 0.65) !important;
+}
+
+/* ============================================================================
  * PRIORIDAD FINAL: ESTADO MINIMIZADO CIRCULAR (SOBRE TODOS LOS SKINS)
  * ============================================================================ */
 html[data-ar-skin] #ar-panel.ar-minimized,
@@ -449,7 +508,9 @@ html[data-ar-skin] #ar-panel.ar-minimized,
   resize: none !important;
   overflow: visible !important;
 }
-html[data-ar-skin] #ar-panel.ar-minimized #ar-full-content { display: none !important; }
+html[data-ar-skin] #ar-panel.ar-minimized #ar-full-content,
+html[data-ar-skin] #ar-panel.ar-minimized .ar-modal-overlay,
+#ar-panel.ar-minimized .ar-modal-overlay { display: none !important; }
 html[data-ar-skin] #ar-panel.ar-minimized #ar-mini {
   display: flex !important;
   align-items: center !important;

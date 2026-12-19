@@ -11,7 +11,7 @@
   // Evitar montar Auto-Receta dentro del popup de búsqueda de farmacia (hbusmatselreccas)
   if (/hbusmatselreccas/i.test(location.pathname || '')) return;
 
-  const APP_VERSION = '42.1';
+  const APP_VERSION = '42.2';
   const App = {};
 
   // =========================================================================
@@ -24,10 +24,10 @@
     grillaTablas: 'table[id$="MIGRILLA"] td, table[id*="MIGRILLA"] td, table[id*="GRID"] td, table.Grid td, tr[id*="ContainerRow"] td',
     areaHospitalariaInput: 'input[id^="_SOLMADCAN_"], input[name^="_SOLMADCAN_"]',
     btnGrabar: [
+      'input[name="BTNCONFMAT"]',
       'input[value="Graba Medicina"]',
       'input[value="Grabar"]',
-      'input[type="button"][value*="Grabar"]',
-      'input[name="BTNCONFMAT"]'
+      'input[type="button"][value*="Grabar"]'
     ],
     lupaBuscar: '#BUSDESCODIGO, a[onclick*="EENTER"]',
     pacienteSpan: '#MPW0009TXBAPENOM'
@@ -80,7 +80,11 @@
 
   let isPageUnloading = false;
   let isStepRunning = false;
+  let runGeneration = 0;
+  let bootScheduleTimer = null;
+  let modRecetaEnabled = true;
   let uiHydrated = false;
+  let uiHydrationPromise = null;
   let fastEscBound = false;
   let selectedRowIndices = new Set();
   let selectionAnchorIdx = -1;
@@ -88,6 +92,11 @@
 
   window.addEventListener('beforeunload', () => {
     isPageUnloading = true;
+    runGeneration++;
+    if (bootScheduleTimer) {
+      clearTimeout(bootScheduleTimer);
+      bootScheduleTimer = null;
+    }
     if (App.Engine && typeof App.Engine.cancelarObservadores === 'function') {
       App.Engine.cancelarObservadores();
     }
@@ -201,8 +210,8 @@
 
   function normalizarSap(raw) {
     const clean = String(raw || '').trim();
-    if (!clean || clean === 'NO_PETITORIO' || clean.length < 5) return '';
-    return /^\d+$/.test(clean) ? clean.padStart(9, '0') : clean;
+    if (!clean || clean === 'NO_PETITORIO') return '';
+    return /^\d{5,9}$/.test(clean) ? clean.padStart(9, '0') : '';
   }
 
   function escapeHtml(str) {
@@ -309,7 +318,7 @@
 
   function getIconModeGlobal() {
     const saved = localStorage.getItem(LS.ICON_MODE);
-    return (saved === 'noto' || saved === 'fluent') ? saved : 'fluent';
+    return (saved === 'noto' || saved === 'fluent') ? saved : 'noto';
   }
 
   function renderIconoOficial(emojiKey, size = 16, forceMode = null) {
@@ -1676,6 +1685,22 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const activeDOMWaiters = new Set();
 
+  function waitCancelable(ms) {
+    return new Promise(resolve => {
+      let settled = false;
+      const done = ok => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(tid);
+        activeDOMWaiters.delete(cancel);
+        resolve(ok);
+      };
+      const cancel = () => done(false);
+      const tid = setTimeout(() => done(true), ms);
+      activeDOMWaiters.add(cancel);
+    });
+  }
+
   function isElementInteractive(el, checkReadOnly = false) {
     if (!el || el.disabled) return false;
     if (checkReadOnly && el.readOnly) return false;
@@ -1685,17 +1710,39 @@
   App.Engine = {
     getCampo(name) {
       return document.getElementById('_' + name) ||
-             document.querySelector('input[name="_' + name + '"]') ||
-             document.getElementById(name);
+             document.querySelector(`input[name="_${name}"], textarea[name="_${name}"], select[name="_${name}"]`) ||
+             document.getElementById(name) ||
+             document.querySelector(`input[name="${name}"], textarea[name="${name}"]`);
+    },
+
+    getCampoInteractivo(names, checkReadOnly = false) {
+      for (let i = 0; i < names.length; i++) {
+        const nm = names[i];
+        const candidates = [
+          document.getElementById('_' + nm),
+          ...document.querySelectorAll(`input[name="_${nm}"], textarea[name="_${nm}"], select[name="_${nm}"]`),
+          document.getElementById(nm),
+          ...document.querySelectorAll(`input[name="${nm}"], textarea[name="${nm}"]`)
+        ];
+        for (let j = 0; j < candidates.length; j++) {
+          if (isElementInteractive(candidates[j], checkReadOnly)) return candidates[j];
+        }
+      }
+      return null;
     },
 
     setValGX(el, val) {
       if (!el) return;
+      let str = String(val ?? '');
+      const maxLen = typeof el.maxLength === 'number' && el.maxLength > 0 ? el.maxLength : 0;
+      if (maxLen > 0 && str.length > maxLen) {
+        str = str.slice(0, maxLen).trimEnd();
+      }
       el.focus();
-      el.value = val;
-      ['input', 'change', 'blur'].forEach(ev =>
-        el.dispatchEvent(new Event(ev, { bubbles: true }))
-      );
+      el.value = str;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('blur', { bubbles: false }));
     },
 
     getFieldDelayMs() {
@@ -1713,26 +1760,63 @@
       activeDOMWaiters.clear();
     },
 
+    esTablaIgnorableSGSS(el) {
+      const tbl = el && el.closest ? el.closest('table') : null;
+      if (!tbl) return false;
+      if (tbl.offsetParent === null) return true;
+      if (/GRIDKIT|KIT/i.test(tbl.id || '')) return true;
+      return Boolean(tbl.querySelector && tbl.querySelector(SELECTORS.areaHospitalariaInput));
+    },
+
     obtenerCodigosEnSGSS() {
       const set = new Set();
-      const esTablaAreaHospitalaria = el => {
-        const tbl = el && el.closest ? el.closest('table') : null;
-        return Boolean(tbl && tbl.querySelector && tbl.querySelector(SELECTORS.areaHospitalariaInput));
-      };
       document.querySelectorAll(SELECTORS.grillaCodigos).forEach(el => {
-        if (esTablaAreaHospitalaria(el)) return;
+        if (App.Engine.esTablaIgnorableSGSS(el)) return;
         const raw = (el.tagName === 'INPUT' ? el.value : el.textContent || '').trim();
         const m = raw.match(/\b(\d{7,9})\b/);
         if (m) set.add(m[1].padStart(9, '0'));
       });
       if (set.size === 0) {
         document.querySelectorAll(SELECTORS.grillaTablas).forEach(td => {
-          if (esTablaAreaHospitalaria(td)) return;
+          if (App.Engine.esTablaIgnorableSGSS(td)) return;
           const txt = (td.textContent || '').trim();
           if (/^0[1-9]\d{7}$/.test(txt)) set.add(txt);
         });
       }
       return set;
+    },
+
+    contarSapEnSGSS(targetSap) {
+      const normTarget = normalizarSap(targetSap);
+      if (!normTarget) return 0;
+      let count = 0;
+      const seenRows = new Set();
+      document.querySelectorAll(SELECTORS.grillaCodigos).forEach(el => {
+        if (App.Engine.esTablaIgnorableSGSS(el)) return;
+        const raw = (el.tagName === 'INPUT' ? el.value : el.textContent || '').trim();
+        const m = raw.match(/\b(\d{7,9})\b/);
+        if (m && m[1].padStart(9, '0') === normTarget) {
+          const tr = el.closest('tr') || el;
+          if (!seenRows.has(tr)) {
+            seenRows.add(tr);
+            count++;
+          }
+        }
+      });
+      if (count === 0) {
+        document.querySelectorAll(SELECTORS.grillaTablas).forEach(td => {
+          if (App.Engine.esTablaIgnorableSGSS(td)) return;
+          const txt = (td.textContent || '').trim();
+          if (/^0[1-9]\d{7}$/.test(txt) && txt === normTarget) {
+            const tr = td.closest('tr') || td;
+            if (!seenRows.has(tr)) {
+              seenRows.add(tr);
+              count++;
+            }
+          }
+        });
+      }
+      return count;
     },
 
     esMensajeExitoSGSS(txt) {
@@ -1743,13 +1827,16 @@
 
     leerErrorGeneXus() {
       const viewers = document.querySelectorAll(SELECTORS.errorViewer);
+      const msgs = [];
       for (let i = 0; i < viewers.length; i++) {
         const el = viewers[i];
         if (el.offsetParent === null) continue;
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt.length > 4 && !App.Engine.esMensajeExitoSGSS(txt)) return txt;
+        if (txt.length > 4 && !App.Engine.esMensajeExitoSGSS(txt) && !msgs.includes(txt)) {
+          msgs.push(txt);
+        }
       }
-      return '';
+      return msgs.join(' · ');
     },
 
     leerSaldoActualGX() {
@@ -1767,7 +1854,8 @@
       const tablas = [...document.querySelectorAll('table[id$="MIGRILLA"], table[id*="MIGRILLA"], #Grid1ContainerTbl')];
       for (let t = 0; t < tablas.length; t++) {
         const tbl = tablas[t];
-        // Ignorar grilla editable de hospitalización si solo buscamos ítems grabados, pero leer sus inputs si existen
+        if (tbl.offsetParent === null || /GRIDKIT|KIT/i.test(tbl.id || '')) continue;
+        const esAreaHosp = Boolean(tbl.querySelector(SELECTORS.areaHospitalariaInput));
         const trs = tbl.querySelectorAll('tbody tr, tr');
         for (let r = 0; r < trs.length; r++) {
           const tr = trs[r];
@@ -1795,6 +1883,9 @@
 
           const cantNum = parseFloat(cantRaw);
           const diasNum = parseFloat(diasRaw);
+          // En grilla editable de área hospitalaria, solo clonar filas que realmente tienen cantidad > 0
+          if (esAreaHosp && (!Number.isFinite(cantNum) || cantNum <= 0)) continue;
+
           seen.add(sap);
           rows.push({
             codigo: sap,
@@ -1814,7 +1905,7 @@
     clasificarErrorSGSS(errTxt) {
       const norm = normalizarTexto(errTxt || '');
       if (/\bBLOQUEAD[OA]\b/.test(norm)) return 'Almacén bloqueado · clic derecho para otra presentación';
-      if (/\b(SIN STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA]|SALDO 0)\b/.test(norm)) {
+      if (/\b(SIN STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA]|SALDO 0|NO TIENE STOCK)\b/.test(norm)) {
         return 'Sin stock en farmacia · clic derecho para otra presentación';
       }
       if (/\b(YA EXISTE|DUPLICAD|YA SE ENCUENTRA REGISTRAD)\b/.test(norm)) {
@@ -1824,10 +1915,21 @@
     },
 
     leerDescripcionActualGX() {
-      const el = document.getElementById('_MATDES') ||
-                 document.querySelector(SELECTORS.descripcionMaterial);
-      if (!el) return '';
-      return (el.tagName === 'INPUT' ? el.value : el.textContent || '').trim();
+      const direct = document.getElementById('_MATDES') ||
+                     document.querySelector('input[name="_MATDES"], span[id="_MATDES"], span[id="span__MATDES"]');
+      if (direct) {
+        return (direct.tagName === 'INPUT' ? direct.value : direct.textContent || '').trim();
+      }
+      const candidates = document.querySelectorAll(SELECTORS.descripcionMaterial);
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        // Ignorar celdas de filas ya guardadas en grillas (terminan en _0001, _0002, etc.)
+        if (/_\d{3,4}$/.test(el.id || '')) continue;
+        if (el.closest && el.closest('table[id*="MIGRILLA"], table[id*="GRID"]')) continue;
+        const txt = (el.tagName === 'INPUT' ? el.value : el.textContent || '').trim();
+        if (txt) return txt;
+      }
+      return '';
     },
 
     leerContextoCodigoGX() {
@@ -1839,19 +1941,25 @@
     esErrorBloqueanteSGSS(errTxt) {
       if (!errTxt || App.Engine.esMensajeExitoSGSS(errTxt)) return false;
       const norm = normalizarTexto(errTxt);
-      return /\b(NO SE ENCUENTRA|NO EXISTE|NO REGISTRAD|YA SE ENCUENTRA REGISTRAD[OA]|ALMACEN|SIN STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA]|INACTIVO|ANULADO|BLOQUEADO|INVALIDO|YA EXISTE|DUPLICAD|NO PERTENECE|NO CORRESPONDE|NO AUTORIZAD)\b/.test(norm);
+      return /\b(NO SE ENCUENTRA|NO EXISTE|NO REGISTRAD|YA SE ENCUENTRA REGISTRAD[OA]|ALMACEN|SIN STOCK|NO TIENE STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA]|INACTIVO|ANULADO|BLOQUEADO|INVALIDO|YA EXISTE|DUPLICAD|NO PERTENECE|NO CORRESPONDE|NO AUTORIZAD|INDIQUE EL CODIGO|DEBE INGRESAR|SELECCIONE DIAGNOSTICO|RESTRINGID[OA]|SUPERA)\b/.test(norm);
     },
 
     obtenerCamposGrabar() {
-      const cCant = App.Engine.getCampo('SOLMADCAN') || App.Engine.getCampo('CANTSOL');
-      const cDias = App.Engine.getCampo('SOLMADDIASCAN') || App.Engine.getCampo('DIASCAN');
+      const cCant = App.Engine.getCampoInteractivo(['SOLMADCAN', 'CANTSOL'], true);
+      const cDias = App.Engine.getCampoInteractivo(['SOLMADDIASCAN', 'DIASCAN'], true);
       let bGraba = null;
       for (let i = 0; i < SELECTORS.btnGrabar.length; i++) {
-        bGraba = document.querySelector(SELECTORS.btnGrabar[i]);
+        const list = document.querySelectorAll(SELECTORS.btnGrabar[i]);
+        for (let j = 0; j < list.length; j++) {
+          if (isElementInteractive(list[j], false)) {
+            bGraba = list[j];
+            break;
+          }
+        }
         if (bGraba) break;
       }
-      if (!bGraba) bGraba = App.Engine.getCampo('BTNCONFMAT');
-      return (isElementInteractive(cCant, true) && isElementInteractive(cDias, true) && isElementInteractive(bGraba, false))
+      if (!bGraba) bGraba = App.Engine.getCampoInteractivo(['BTNCONFMAT'], false);
+      return (cCant && cDias && bGraba)
         ? { cCant, cDias, bGraba }
         : null;
     },
@@ -1920,13 +2028,15 @@
         }
         vistos.add(sap);
 
+        const cantParsed = parseFloat(String(it.cantidad ?? '1').replace(',', '.'));
+        const diasParsed = parseFloat(String(it.dias ?? '1').replace(',', '.'));
         const info = App.Dict.obtenerInfo(sap, it.nombreSugerido);
         const entry = {
           sap,
           realIdx,
           display: info.display || sap,
-          cantidad: String(it.cantidad ?? '1'),
-          dias: String(it.dias ?? '1'),
+          cantidad: Number.isFinite(cantParsed) && cantParsed > 0 ? String(cantParsed) : '1',
+          dias: Number.isFinite(diasParsed) && diasParsed > 0 ? String(diasParsed) : '1',
           indicacion: String(it.indicacion || '')
         };
 
@@ -1941,11 +2051,17 @@
     },
 
     obtenerPacienteActual() {
-      const spanPac = document.getElementById('MPW0009TXBAPENOM');
-      if (spanPac && spanPac.textContent) return spanPac.textContent.trim();
-      const rawTxt = document.body ? (document.body.textContent || '') : '';
-      const m = rawTxt.match(/Apellidos y Nombres\s*:\s*([^\n\r]+)/i);
-      return m ? m[1].trim().slice(0, 60) : '';
+      const readVal = sel => {
+        const el = document.querySelector(sel);
+        if (!el) return '';
+        return (el.tagName === 'INPUT' ? el.value : el.textContent || '').replace(/\s+/g, ' ').trim();
+      };
+      const nombre = readVal('#MPW0009TXBAPENOM');
+      const acto = readVal('#_ACTMEDNUM, input[name="_ACTMEDNUM"], span[id*="ACTMEDNUM"]');
+      const sol = readVal('#_SOLMATDOCNUM, input[name="_SOLMATDOCNUM"], span[id*="SOLMATDOCNUM"]');
+      const parts = [nombre, acto, sol].filter(Boolean);
+      if (parts.length > 0) return parts.join('|');
+      return '';
     },
 
     reiniciarRecetaSiCambioPaciente() {
@@ -1954,7 +2070,7 @@
       const previa = sessionStorage.getItem(STORAGE.receta);
       if (previa && previa !== actual && !App.State.getActivo()) {
         App.State.setTempItems([EMPTY_ROW()]);
-        [STORAGE.run_state, STORAGE.items, STORAGE.notes, STORAGE.hist_stack, STORAGE.hist_ptr, STORAGE.parser_log]
+        [STORAGE.run_state, STORAGE.items, STORAGE.notes, STORAGE.hist_stack, STORAGE.hist_ptr, STORAGE.parser_log, STORAGE.temp_origin]
           .forEach(k => sessionStorage.removeItem(k));
         clearSelection();
         App.State.setPaqueteActual(App.State.getPaqueteActual());
@@ -2059,14 +2175,17 @@
         faltantes
       };
 
-      App.State.patchRunState(curr => {
-        curr.audit = resultado;
-        return curr;
-      });
+      if (!desdeBarraEstado) {
+        App.State.patchRunState(curr => {
+          curr.audit = resultado;
+          return curr;
+        });
+      }
       return resultado;
     },
 
-    async finalizarYAuditar() {
+    async finalizarYAuditar(expectedGen = null) {
+      const myGen = expectedGen !== null ? expectedGen : runGeneration;
       const rsPrev = App.State.getRunState();
       const queueLen = rsPrev.queue.length;
 
@@ -2074,13 +2193,16 @@
         const ultimoSap = rsPrev.queue[queueLen - 1].sap;
         if (!App.Engine.obtenerCodigosEnSGSS().has(ultimoSap)) {
           await App.Engine.waitForCondition(() => {
+            if (myGen !== runGeneration) return true;
             if (App.Engine.obtenerCodigosEnSGSS().has(ultimoSap)) return true;
             const errNow = App.Engine.leerErrorGeneXus();
-            if (errNow) return true;
+            if (errNow && errNow !== rsPrev.lastErrorSeen) return true;
             return null;
-          }, { timeoutMs: 260, pollMs: 25, allowWhenIdle: true });
+          }, { timeoutMs: 900, pollMs: 30, allowWhenIdle: true });
         }
       }
+
+      if (isPageUnloading || myGen !== runGeneration) return;
 
       if (rsPrev.startedAt > 0) {
         const elapsed = Math.max(0, Date.now() - rsPrev.startedAt);
@@ -2102,14 +2224,16 @@
         }
       }
 
-      // Hidratar la UI ANTES de pasar status a COMPLETED (evita reseteo accidental por cambio de texto)
-      ensureFullUIHydrated(true);
+      // Esperar siempre a que carguen CSS, petitorio e iconos antes de hidratar la UI
+      await ensureFullUIHydrated(true);
+      if (isPageUnloading || myGen !== runGeneration) return;
 
       App.State.patchRunState(rs => {
         rs.status = 'COMPLETED';
         rs.fase = 'DONE';
         rs.stepIdx = rs.queue.length;
         rs.startedAt = 0;
+        rs.patientSig = rs.patientSig || App.Engine.obtenerPacienteActual();
         return rs;
       });
 
@@ -2141,10 +2265,11 @@
       }
     },
 
-    async faseCodigo(stepIdx) {
+    async faseCodigo(stepIdx, myGen) {
+      const alive = () => !isPageUnloading && myGen === runGeneration && App.State.getActivo();
       const rs = App.State.getRunState();
       const item = rs.queue[stepIdx];
-      if (!item) return false;
+      if (!item || !alive()) return false;
 
       // Si venimos de una recarga tras Graba Medicina y el ítem previo no entró por error de SGSS, registrarlo al ítem PREVIO (evita off-by-one)
       if (stepIdx > 0) {
@@ -2159,9 +2284,9 @@
 
       App.UI.actualizarProgresoCorrida(stepIdx, rs.queue.length);
 
-      const camCod = await App.Engine.waitForCondition(() => App.Engine.getCampo('MATCOD'), { timeoutMs: 3000 });
-      if (!App.State.getActivo() || isPageUnloading) {
-        if (!isPageUnloading) App.Engine.detencionEmergencia();
+      const camCod = await App.Engine.waitForCondition(() => App.Engine.getCampoInteractivo(['MATCOD'], true) || App.Engine.getCampo('MATCOD'), { timeoutMs: 3000 });
+      if (!alive()) {
+        if (!isPageUnloading && myGen === runGeneration) App.Engine.detencionEmergencia();
         return false;
       }
       if (!camCod) {
@@ -2171,20 +2296,31 @@
         return false;
       }
 
+      // Limpiar descripción previa editable si existe para evitar falsos positivos con texto residual
+      const inputMatDes = document.getElementById('_MATDES');
+      if (inputMatDes && inputMatDes.tagName === 'INPUT' && !inputMatDes.disabled && !inputMatDes.readOnly) {
+        inputMatDes.value = '';
+      }
+
       const dField = App.Engine.getFieldDelayMs();
       camCod.value = '';
-      if (dField > 0) await wait(dField);
-      if (!App.State.getActivo() || isPageUnloading) return false;
+      if (dField > 0 && !(await waitCancelable(dField))) return false;
+      if (!alive()) return false;
 
       App.Engine.setValGX(camCod, item.sap);
-      await wait(Math.max(dField, 35));
-      if (!App.State.getActivo() || isPageUnloading) return false;
+      if (!(await waitCancelable(Math.max(dField, 40)))) return false;
+      if (!alive()) return false;
 
-      const flechita = await App.Engine.waitForCondition(
-        () => [...document.querySelectorAll('a')].find(a => a.getAttribute('onclick')?.includes('EENTER')),
-        { timeoutMs: 2000 }
-      );
+      const buscarFlechita = () => {
+        const direct = document.querySelector('#BUSDESCODIGO');
+        if (direct && isElementInteractive(direct, false)) return direct;
+        return [...document.querySelectorAll('a')].find(a => a.getAttribute('onclick')?.includes('EENTER') && a.offsetParent !== null) ||
+               [...document.querySelectorAll('a')].find(a => a.getAttribute('onclick')?.includes('EENTER')) ||
+               null;
+      };
+      const flechita = await App.Engine.waitForCondition(buscarFlechita, { timeoutMs: 2000 });
 
+      if (!alive()) return false;
       if (!flechita) {
         App.UI.playSound('error');
         App.Engine.detencionEmergencia(true);
@@ -2205,7 +2341,8 @@
         return s;
       });
 
-      const esperarRespuestaEenter = (timeoutMs, tClick) => App.Engine.waitForCondition(() => {
+      const esperarRespuestaEenter = (timeoutMs) => App.Engine.waitForCondition(() => {
+        if (!alive()) return null;
         const campos = App.Engine.obtenerCamposGrabar();
         const errNow = App.Engine.leerErrorGeneXus();
 
@@ -2215,15 +2352,10 @@
         const descNow = App.Engine.leerDescripcionActualGX();
         if (campos && descNow && descNow !== descAntes) return { tipo: 'CAMPOS', campos };
 
-        if (esModoEmerAjax) {
-          if (campos && descNow && descNow === descAntes && (Date.now() - tClick) >= 700) {
-            return { tipo: 'CAMPOS', campos };
-          }
-          return null;
+        if (!esModoEmerAjax) {
+          const ctxNow = App.Engine.leerContextoCodigoGX();
+          if (campos && ctxNow && ctxNow !== ctxAntes && descNow) return { tipo: 'CAMPOS', campos };
         }
-
-        const ctxNow = App.Engine.leerContextoCodigoGX();
-        if (campos && ctxNow && ctxNow !== ctxAntes) return { tipo: 'CAMPOS', campos };
         return null;
       }, {
         timeoutMs,
@@ -2231,40 +2363,53 @@
       });
 
       flechita.click();
-      let resultadoAjax = await esperarRespuestaEenter(esModoEmerAjax ? 950 : 3800, Date.now());
+      // Esperar suficiente tiempo para no abortar un POST GeneXus en red hospitalaria lenta
+      let resultadoAjax = await esperarRespuestaEenter(esModoEmerAjax ? 2400 : 4200);
 
-      // Auto-reintento silencioso de EENTER en Emergencia si _MATDES no cargó en 950ms (evita "Debe ingresar material" y ahorra espera)
-      if (!resultadoAjax && esModoEmerAjax && !isPageUnloading && App.State.getActivo()) {
+      // Si no hubo recarga y _MATDES sigue vacío, reintentar EENTER una sola vez de forma limpia
+      if (!resultadoAjax && alive() && !App.Engine.leerDescripcionActualGX()) {
         const camCodRetry = App.Engine.getCampo('MATCOD');
-        const flechitaRetry = [...document.querySelectorAll('a')].find(a => a.getAttribute('onclick')?.includes('EENTER'));
-        if (camCodRetry && flechitaRetry && !App.Engine.leerDescripcionActualGX()) {
+        const flechitaRetry = buscarFlechita();
+        if (camCodRetry && flechitaRetry) {
           App.Engine.setValGX(camCodRetry, item.sap);
-          await wait(60);
-          if (!App.State.getActivo() || isPageUnloading) return false;
+          if (!(await waitCancelable(65))) return false;
+          if (!alive()) return false;
           flechitaRetry.click();
-          resultadoAjax = await esperarRespuestaEenter(2400, Date.now());
+          resultadoAjax = await esperarRespuestaEenter(3000);
         }
       }
 
-      if (isPageUnloading || !App.State.getActivo()) return false;
+      if (!alive()) return false;
 
       if (resultadoAjax && resultadoAjax.tipo === 'ERROR') {
         if (App.Engine.esErrorBloqueanteSGSS(resultadoAjax.err) || !App.Engine.obtenerCamposGrabar()) {
           App.Engine.saltarItemActual(stepIdx, item, resultadoAjax.err);
-          await wait(120);
-          return App.State.getActivo() && !isPageUnloading;
+          await waitCancelable(120);
+          return alive();
         }
       }
 
+      // Verificar que SGSS realmente cargó el código o la descripción antes de pasar a Grabar
+      const codDespues = normalizarSap(App.Engine.getCampo('MATCOD')?.value || '');
+      const descDespues = App.Engine.leerDescripcionActualGX();
+      const errDespues = App.Engine.leerErrorGeneXus();
+      if (!resultadoAjax && !descDespues && codDespues !== item.sap) {
+        const motivo = (errDespues && errDespues !== errAntes) ? errDespues : 'SGSS no respondió al código SAP';
+        App.Engine.saltarItemActual(stepIdx, item, motivo);
+        await waitCancelable(120);
+        return alive();
+      }
+
       const settle = App.Engine.getSettleDelayMs();
-      if (settle > 0) await wait(settle);
-      return App.State.getActivo() && !isPageUnloading;
+      if (settle > 0 && !(await waitCancelable(settle))) return false;
+      return alive();
     },
 
-    async faseGrabar(stepIdx) {
+    async faseGrabar(stepIdx, myGen) {
+      const alive = () => !isPageUnloading && myGen === runGeneration && App.State.getActivo();
       const rs = App.State.getRunState();
       const item = rs.queue[stepIdx];
-      if (!item) return false;
+      if (!item || !alive()) return false;
 
       App.UI.actualizarProgresoCorrida(stepIdx, rs.queue.length);
 
@@ -2274,18 +2419,18 @@
       const errEsNuevoParaEste = Boolean(errAlEntrar && (errAlEntrar !== rs.lastErrorSeen || !camposAlEntrar));
       if (errEsNuevoParaEste && App.Engine.esErrorBloqueanteSGSS(errAlEntrar)) {
         App.Engine.saltarItemActual(stepIdx, item, errAlEntrar);
-        await wait(100);
-        return App.State.getActivo() && !isPageUnloading;
+        await waitCancelable(100);
+        return alive();
       }
 
-      const esperaCamposMs = (errEsNuevoParaEste && !camposAlEntrar) ? 500 : 2500;
+      const esperaCamposMs = (errEsNuevoParaEste && !camposAlEntrar) ? 500 : 2800;
       const camposListos = camposAlEntrar || await App.Engine.waitForCondition(
         () => App.Engine.obtenerCamposGrabar(),
         { timeoutMs: esperaCamposMs, pollMs: 25 }
       );
 
-      if (!App.State.getActivo() || isPageUnloading) {
-        if (!isPageUnloading) App.Engine.detencionEmergencia();
+      if (!alive()) {
+        if (!isPageUnloading && myGen === runGeneration) App.Engine.detencionEmergencia();
         return false;
       }
 
@@ -2296,24 +2441,43 @@
       if (!camposListos) {
         const motivo = errActual || errPostWait || (saldoActual === 0 ? 'Sin stock en almacén · saldo 0' : 'Campos bloqueados por SGSS');
         App.Engine.saltarItemActual(stepIdx, item, motivo);
-        await wait(120);
-        return App.State.getActivo() && !isPageUnloading;
+        await waitCancelable(120);
+        return alive();
       }
 
+      // Guardia crítica anti-"Indique el código de la medicina": confirmar que MATCOD coincide con item.sap
+      const camCodNow = App.Engine.getCampo('MATCOD');
+      const codActualNorm = normalizarSap(camCodNow?.value || '');
+      const descActualNow = App.Engine.leerDescripcionActualGX();
+      if (camCodNow && codActualNorm !== item.sap && !descActualNow) {
+        if (!item._retriedCode) {
+          App.State.patchRunState(s => {
+            if (s.queue[stepIdx]) s.queue[stepIdx]._retriedCode = true;
+            s.fase = 'CODIGO';
+            return s;
+          });
+          return alive();
+        }
+        App.Engine.saltarItemActual(stepIdx, item, errActual || 'SGSS no cargó el código de la medicina');
+        await waitCancelable(120);
+        return alive();
+      }
+
+      // Solo saltar por saldo 0 si hay descripción cargada (evita saldo 0 residual antes del lookup) o error explícito
       if (saldoActual !== null && saldoActual <= 0 && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) {
         const motivoStock = errActual || 'Sin stock en almacén · saldo 0';
-        if (errActual || /hregrecetaemer/i.test(location.pathname || '')) {
+        if (errActual || (descActualNow && /hregrecetaemer/i.test(location.pathname || ''))) {
           App.Engine.saltarItemActual(stepIdx, item, motivoStock);
-          await wait(100);
-          return App.State.getActivo() && !isPageUnloading;
+          await waitCancelable(100);
+          return alive();
         }
       }
 
       if (errActual) {
         if (App.Engine.esErrorBloqueanteSGSS(errActual)) {
           App.Engine.saltarItemActual(stepIdx, item, errActual);
-          await wait(100);
-          return App.State.getActivo() && !isPageUnloading;
+          await waitCancelable(100);
+          return alive();
         }
         App.Engine.registrarAvisoInyeccion(item.sap, errActual, false);
         App.UI.notificarEstadoTemporal(`ℹ️ SGSS aviso: ${errActual.slice(0, 44)}`);
@@ -2322,14 +2486,20 @@
       const { cCant, cDias, bGraba } = camposListos;
       const camInd = App.Engine.getCampo('INDICACIONES');
       const dField = App.Engine.getFieldDelayMs();
+      const cantVal = (Number.isFinite(parseFloat(String(item.cantidad).replace(',', '.'))) && parseFloat(String(item.cantidad).replace(',', '.')) > 0)
+        ? String(item.cantidad)
+        : '1';
+      const diasVal = (Number.isFinite(parseFloat(String(item.dias).replace(',', '.'))) && parseFloat(String(item.dias).replace(',', '.')) > 0)
+        ? String(item.dias)
+        : '1';
 
-      App.Engine.setValGX(cCant, item.cantidad);
-      if (dField > 0) await wait(dField);
-      if (!App.State.getActivo() || isPageUnloading) return false;
+      App.Engine.setValGX(cCant, cantVal);
+      if (dField > 0 && !(await waitCancelable(dField))) return false;
+      if (!alive()) return false;
 
-      App.Engine.setValGX(cDias, item.dias);
-      if (dField > 0) await wait(dField);
-      if (!App.State.getActivo() || isPageUnloading) return false;
+      App.Engine.setValGX(cDias, diasVal);
+      if (dField > 0 && !(await waitCancelable(dField))) return false;
+      if (!alive()) return false;
 
       if (App.State.getUsaInd() && camInd) {
         let txtToInject = App.State.getModoInd() === 'RP' ? 'RP' : (item.indicacion || '');
@@ -2338,10 +2508,11 @@
           .replace(/\s{2,}/g, ' ')
           .trim();
 
-        if (txtToInject !== '') {
+        // En modo Detalle escribir siempre (incluso vacío) para no arrastrar indicaciones del fármaco anterior
+        if (App.State.getModoInd() !== 'RP' || txtToInject !== '') {
           App.Engine.setValGX(camInd, txtToInject);
-          if (dField > 0) await wait(dField);
-          if (!App.State.getActivo() || isPageUnloading) return false;
+          if (dField > 0 && !(await waitCancelable(dField))) return false;
+          if (!alive()) return false;
         }
       }
 
@@ -2349,23 +2520,25 @@
       const cantNumActual = parseFloat(String(cCant.value || '').replace(',', '.'));
       const diasNumActual = parseFloat(String(cDias.value || '').replace(',', '.'));
       if (!Number.isFinite(cantNumActual) || cantNumActual <= 0) {
-        App.Engine.setValGX(cCant, item.cantidad);
-        await wait(Math.max(dField, 60));
-        if (!App.State.getActivo() || isPageUnloading) return false;
+        App.Engine.setValGX(cCant, cantVal);
+        if (!(await waitCancelable(Math.max(dField, 60)))) return false;
+        if (!alive()) return false;
       }
       if (!Number.isFinite(diasNumActual) || diasNumActual <= 0) {
-        App.Engine.setValGX(cDias, item.dias);
-        await wait(Math.max(dField, 60));
-        if (!App.State.getActivo() || isPageUnloading) return false;
+        App.Engine.setValGX(cDias, diasVal);
+        if (!(await waitCancelable(Math.max(dField, 60)))) return false;
+        if (!alive()) return false;
       }
 
       const errAntesGrabar = App.Engine.leerErrorGeneXus();
       const codAntesGrabar = (App.Engine.getCampo('MATCOD')?.value || '').trim();
+      const prevSapCount = App.Engine.contarSapEnSGSS(item.sap);
 
       const siguienteStep = stepIdx + 1;
       App.State.patchRunState(s => {
         s.stepIdx = siguienteStep;
         s.fase = siguienteStep >= s.queue.length ? 'DONE' : 'CODIGO';
+        s.lastErrorSeen = '';
         return s;
       });
 
@@ -2373,39 +2546,41 @@
       bGraba.click();
 
       // Esperar pacientemente a que SGSS complete la recarga completa (sin abortar el POST en redes lentas).
-      // Si SGSS graba por AJAX sin recargar, saldrá al instante cuando el SAP aparezca en la grilla,
-      // cuando MATCOD pase de lleno a vacío, o cuando aparezca un nuevo error en ErrorViewer.
+      // Si SGSS graba por AJAX sin recargar, saldrá cuando aumente el conteo del SAP en la grilla,
+      // cuando MATCOD pase de lleno a vacío, o cuando aparezca un error en ErrorViewer.
       const resGrabar = await App.Engine.waitForCondition(() => {
+        if (!alive()) return null;
         const errNow = App.Engine.leerErrorGeneXus();
         if (errNow && errNow !== errAntesGrabar) return { tipo: 'ERROR', err: errNow };
-        if (App.Engine.obtenerCodigosEnSGSS().has(item.sap)) return { tipo: 'SAVED_AJAX' };
+        if (App.Engine.contarSapEnSGSS(item.sap) > prevSapCount) return { tipo: 'SAVED_AJAX' };
         const codEl = App.Engine.getCampo('MATCOD');
         if (codAntesGrabar && codEl && codEl.value.trim() === '') return { tipo: 'FORM_RESET' };
         return null;
       }, {
-        timeoutMs: 4500,
+        timeoutMs: 8000,
         pollMs: 30
       });
 
-      if (isPageUnloading || !App.State.getActivo()) return false;
+      if (!alive()) return false;
 
       // Blindaje Emergencia: si el formulario se limpió antes de renderizarse la grilla MIGRILLA, confirmar SAP brevemente
-      if (resGrabar && resGrabar.tipo === 'FORM_RESET' && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) {
+      if (resGrabar && resGrabar.tipo === 'FORM_RESET' && App.Engine.contarSapEnSGSS(item.sap) <= prevSapCount) {
         await App.Engine.waitForCondition(() => {
+          if (!alive()) return null;
           const errLate = App.Engine.leerErrorGeneXus();
           if (errLate && errLate !== errAntesGrabar) return { tipo: 'ERROR', err: errLate };
-          if (App.Engine.obtenerCodigosEnSGSS().has(item.sap)) return { tipo: 'SAVED_AJAX' };
+          if (App.Engine.contarSapEnSGSS(item.sap) > prevSapCount) return { tipo: 'SAVED_AJAX' };
           return null;
-        }, { timeoutMs: 550, pollMs: 35 });
+        }, { timeoutMs: 650, pollMs: 35 });
       }
 
-      if (isPageUnloading || !App.State.getActivo()) return false;
+      if (!alive()) return false;
 
       // Si Grabar devolvió error vía AJAX (sin stock / material bloqueado), atribuirlo al ítem ACTUAL (no al siguiente) y notificar con toast explícito
       const errLateFinal = App.Engine.leerErrorGeneXus();
       const errGrabarFinal = (resGrabar && resGrabar.tipo === 'ERROR')
         ? resGrabar.err
-        : ((errLateFinal && errLateFinal !== errAntesGrabar && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) ? errLateFinal : '');
+        : ((errLateFinal && errLateFinal !== errAntesGrabar && App.Engine.contarSapEnSGSS(item.sap) <= prevSapCount) ? errLateFinal : '');
 
       if (errGrabarFinal) {
         App.Metrics.record(m => { m.erroresServidorGX += 1; });
@@ -2417,47 +2592,59 @@
       }
 
       const settle = App.Engine.getSettleDelayMs();
-      if (settle > 0) await wait(settle);
-      return App.State.getActivo() && !isPageUnloading;
+      if (settle > 0 && !(await waitCancelable(settle))) return false;
+      return alive();
     },
 
     async ejecutar() {
       if (isStepRunning) return;
       isStepRunning = true;
+      const myGen = ++runGeneration;
       try {
-        while (!isPageUnloading) {
+        while (!isPageUnloading && myGen === runGeneration) {
           const rs = App.State.getRunState();
           if (rs.status !== 'RUNNING') break;
 
           if (rs.fase === 'DONE' || rs.stepIdx >= rs.queue.length) {
-            await App.Engine.finalizarYAuditar();
+            await App.Engine.finalizarYAuditar(myGen);
             break;
           }
 
           let continuar = false;
           if (rs.fase === 'GRABAR') {
-            continuar = await App.Engine.faseGrabar(rs.stepIdx);
+            continuar = await App.Engine.faseGrabar(rs.stepIdx, myGen);
           } else {
-            continuar = await App.Engine.faseCodigo(rs.stepIdx);
+            continuar = await App.Engine.faseCodigo(rs.stepIdx, myGen);
           }
 
-          if (!continuar || isPageUnloading) break;
+          if (!continuar || isPageUnloading || myGen !== runGeneration) break;
         }
+      } catch (err) {
+        console.error('[Auto-Receta SGSS] Error en ejecutar():', err);
       } finally {
-        isStepRunning = false;
+        if (myGen === runGeneration) {
+          isStepRunning = false;
+        }
       }
     },
 
     detencionEmergencia(resetText = true) {
+      runGeneration++;
+      if (bootScheduleTimer) {
+        clearTimeout(bootScheduleTimer);
+        bootScheduleTimer = null;
+      }
       App.Engine.cancelarObservadores();
       App.State.resetRunState();
       isStepRunning = false;
       App.UI.removerFastPill();
-      ensureFullUIHydrated(true);
-      if (resetText) {
-        App.UI.actualizarBotonInicioSegunSGSS();
-      }
-      App.UI.actualizarVisual();
+      ensureFullUIHydrated(true).then(() => {
+        if (isPageUnloading) return;
+        if (resetText) {
+          App.UI.actualizarBotonInicioSegunSGSS();
+        }
+        App.UI.actualizarVisual();
+      }).catch(() => {});
     }
   };
 
@@ -2470,25 +2657,31 @@
   function buildUIIcons() {
     const mode = getIconModeGlobal();
     return {
-      rayo:     renderIconoOficial('⚡', 16, mode),
-      menu:     renderIconoOficial('⚙️', 16, mode),
-      tema:     renderIconoOficial('🎨', 14, mode),
-      exp:      renderIconoOficial('💾', 14, mode),
-      ind:      renderIconoOficial('📝', 15, mode),
-      mas:      renderIconoOficial('➕', 14, mode),
-      magia:    SVG_WAND,
-      borrar:   renderIconoOficial('❌', 14, mode),
-      ayuda:    renderIconoOficial('❓', 16, mode),
-      edit:     renderIconoOficial('✏️', 15, mode),
-      escoba:   renderIconoOficial('🧹', 14, mode),
-      basura:   renderIconoOficial('🗑️', 14, mode),
-      copiar:   renderIconoOficial('📋', 14, mode),
-      pegar:    renderIconoOficial('📥', 14, mode),
-      manual:   renderIconoOficial('📖', 14, mode),
-      bug:      renderIconoOficial('🐞', 14, mode),
-      sonido:   renderIconoOficial('🔊', 14, mode),
-      silencio: renderIconoOficial('🔇', 14, mode),
-      fabrica:  renderIconoOficial('🔄', 14, mode)
+      rayo:      renderIconoOficial('⚡', 16, mode),
+      menu:      renderIconoOficial('⚙️', 16, mode),
+      tema:      renderIconoOficial('🎨', 14, mode),
+      exp:       renderIconoOficial('💾', 14, mode),
+      ind:       renderIconoOficial('📝', 15, mode),
+      mas:       renderIconoOficial('➕', 14, mode),
+      magia:     SVG_WAND,
+      borrar:    renderIconoOficial('❌', 14, mode),
+      ayuda:     renderIconoOficial('❓', 16, mode),
+      edit:      renderIconoOficial('✏️', 15, mode),
+      escoba:    renderIconoOficial('🧹', 14, mode),
+      basura:    renderIconoOficial('🗑️', 14, mode),
+      copiar:    renderIconoOficial('📋', 14, mode),
+      pegar:     renderIconoOficial('📥', 14, mode),
+      manual:    renderIconoOficial('📖', 14, mode),
+      bug:       renderIconoOficial('🐞', 14, mode),
+      sonido:    renderIconoOficial('🔊', 14, mode),
+      silencio:  renderIconoOficial('🔇', 14, mode),
+      fabrica:   renderIconoOficial('🔄', 14, mode),
+      clonar:    renderIconoOficial('📄', 14, mode),
+      rerecetar: renderIconoOficial('🔁', 14, mode),
+      paquetes:  renderIconoOficial('📦', 14, mode),
+      turbo:     renderIconoOficial('⚡', 13, mode),
+      estandar:  renderIconoOficial('⚖️', 13, mode),
+      pausado:   renderIconoOficial('🐢', 13, mode)
     };
   }
 
@@ -2592,6 +2785,25 @@
       setHtml('ar-btn-clear-temp', ICO.escoba);
       setHtml('ar-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
       setHtml('ar-grid-hdr-ico', renderIconoOficial('💊', 15));
+      setHtml('ar-menu-clone', `${ICO.clonar} Guardar como nuevo`);
+      setHtml('ar-menu-represcribe', `${ICO.rerecetar} Re-recetar desde SGSS`);
+      setHtml('ar-menu-load-defaults', `${ICO.paquetes} ¿Deseas cargar paquetes base?`);
+      setHtml('ar-menu-clear', `${ICO.escoba} Vaciar lista`);
+      setHtml('ar-menu-delete', `${ICO.basura} Eliminar paquete`);
+      setHtml('ar-menu-copy-packs', `${ICO.copiar} Copiar paquetes`);
+      setHtml('ar-menu-paste-packs', `${ICO.pegar} Pegar paquetes`);
+      setHtml('ar-menu-download-json', `${ICO.exp} Guardar respaldo`);
+      setHtml('ar-menu-help', `${ICO.manual} Manual`);
+      setHtml('ar-menu-telemetry', `${ICO.bug} Diagnóstico`);
+      setHtml('ar-menu-factory-reset', `${ICO.fabrica} Restaurar`);
+      const spdLabels = {
+        turbo: `${ICO.turbo} Turbo`,
+        std: `${ICO.estandar} Estándar`,
+        audit: `${ICO.pausado} Pausado`
+      };
+      document.querySelectorAll('#ar-menu-modal [data-set-speed]').forEach(b => {
+        if (spdLabels[b.dataset.setSpeed]) b.innerHTML = spdLabels[b.dataset.setSpeed];
+      });
     },
 
     mostrarToast(titulo, detalle = '', tipo = 'error') {
@@ -2760,7 +2972,7 @@
       App.UI.actualizarBotonInicioSegunSGSS(combinados);
       App.UI.playSound('done');
 
-      const box = document.getElementById('ar-lista');
+      const box = document.getElementById('ar-lista-scroll') || document.getElementById('ar-lista');
       if (box) box.scrollTop = box.scrollHeight;
 
       const sufijoDup = omitidasDup > 0 ? ` · ${omitidasDup} dup. omitidas` : '';
@@ -2956,27 +3168,46 @@
           if (!jsonStr || !jsonStr.trim()) return;
           try {
             const data = JSON.parse(jsonStr);
-            if (!data.paquetes && !data.diccionario) throw new Error('Formato inválido');
+            const nestedReceta = (data && data.paquetes && data.paquetes.receta && typeof data.paquetes.receta === 'object')
+              ? data.paquetes.receta
+              : null;
+            const srcPacks = nestedReceta
+              ? (nestedReceta.custom_packs && typeof nestedReceta.custom_packs === 'object' ? nestedReceta.custom_packs : null)
+              : (data && data.paquetes && typeof data.paquetes === 'object' ? data.paquetes : null);
+            const srcDic = nestedReceta
+              ? (nestedReceta.diccionario_custom && typeof nestedReceta.diccionario_custom === 'object' ? nestedReceta.diccionario_custom : null)
+              : (data && data.diccionario && typeof data.diccionario === 'object' ? data.diccionario : null);
+
+            if (!srcPacks && !srcDic) throw new Error('Formato inválido');
+
+            let importedCount = 0;
             let customPacks = {};
             try { customPacks = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}'); } catch (e) {}
             const deletedSet = new Set(App.State.getDeletedDefaults());
-            if (data.paquetes) {
-              Object.keys(data.paquetes).forEach(k => {
-                if (k && k !== '⚡ TEMP' && Array.isArray(data.paquetes[k])) {
-                  customPacks[k] = data.paquetes[k];
+            if (srcPacks) {
+              Object.keys(srcPacks).forEach(k => {
+                if (k && k !== '⚡ TEMP' && Array.isArray(srcPacks[k])) {
+                  customPacks[k] = srcPacks[k];
                   deletedSet.delete(k);
+                  importedCount++;
                 }
               });
               localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(customPacks));
               localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(Array.from(deletedSet)));
             }
             const dic = App.Dict.getCustom();
-            if (data.diccionario) {
-              Object.keys(data.diccionario).forEach(k => { dic[k] = String(data.diccionario[k]).toUpperCase(); });
+            let dicCount = 0;
+            if (srcDic) {
+              Object.keys(srcDic).forEach(k => {
+                dic[k] = String(srcDic[k]).toUpperCase();
+                dicCount++;
+              });
               localStorage.setItem(LS.DICCIONARIO, JSON.stringify(dic));
             }
+            if (importedCount === 0 && dicCount === 0) throw new Error('Sin paquetes compatibles');
+            [STORAGE.items, STORAGE.run_state, STORAGE.notes].forEach(k => sessionStorage.removeItem(k));
             App.UI.playSound('done');
-            App.UI.notificarEstadoTemporal('✅ Importación lista. Recargando...');
+            App.UI.notificarEstadoTemporal(`✅ Importados ${importedCount} paquetes. Recargando...`);
             setTimeout(() => location.reload(), 900);
           } catch (e) {
             App.UI.playSound('error');
@@ -2995,9 +3226,14 @@
       document.addEventListener('mousedown', e => {
         if (acMenuEl && acMenuEl.style.display === 'block') {
           if (!acMenuEl.contains(e.target) && e.target !== acActiveInput) {
-            if (acActiveInput) delete acActiveInput.dataset.selectedSap;
+            // No borrar selectedSap antes de blur/change para respetar la variante elegida con flechas
             App.UI.hideAutocomplete();
           }
+        }
+      });
+      window.addEventListener('resize', () => {
+        if (acMenuEl && acMenuEl.style.display === 'block' && acActiveInput) {
+          App.UI.posicionarDropdown(acActiveInput);
         }
       });
     },
@@ -3005,17 +3241,20 @@
     posicionarDropdown(inputEl) {
       if (!acMenuEl || !inputEl) return;
       const rect = inputEl.getBoundingClientRect();
-      const menuWidth = Math.max(rect.width + 125, 325);
+      const menuWidth = Math.min(Math.max(rect.width + 125, 325), window.innerWidth - 16);
       acMenuEl.style.width = menuWidth + 'px';
       acMenuEl.style.display = 'block';
 
-      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
       const menuHeight = acMenuEl.offsetHeight || 200;
-      if (spaceBelow < menuHeight + 12 && rect.top > menuHeight + 12) {
-        acMenuEl.style.top = (rect.top - menuHeight - 3) + 'px';
+      let topPos;
+      if (spaceBelow < menuHeight + 6 && spaceAbove > spaceBelow) {
+        topPos = Math.max(8, rect.top - menuHeight - 3);
       } else {
-        acMenuEl.style.top = (rect.bottom + 3) + 'px';
+        topPos = Math.min(window.innerHeight - Math.min(menuHeight, window.innerHeight - 16) - 8, rect.bottom + 3);
       }
+      acMenuEl.style.top = Math.max(8, topPos) + 'px';
       acMenuEl.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)) + 'px';
     },
 
@@ -3171,6 +3410,10 @@
     },
 
     hideAutocomplete() {
+      if (acDebounceTimer) {
+        clearTimeout(acDebounceTimer);
+        acDebounceTimer = null;
+      }
       if (acMenuEl) acMenuEl.style.display = 'none';
       acActiveInput = null;
       acGroups = [];
@@ -3182,27 +3425,35 @@
       const skin = App.UI.getSkinActual();
       document.documentElement.dataset.arSkin = skin;
 
+      let css = '';
+      try {
+        css = __getResourceText('SKINS_CSS') || '';
+      } catch (err) {
+        console.warn('[Auto-Receta SGSS] Error al leer SKINS_CSS:', err);
+      }
+
       let styleEl = document.getElementById('ar-skin-styles');
-      if (!styleEl) {
-        styleEl = document.createElement('style');
-        styleEl.id = 'ar-skin-styles';
-        let css = '';
-        try {
-          css = __getResourceText('SKINS_CSS') || '';
-        } catch (err) {
-          console.warn('[Auto-Receta SGSS] Error al leer SKINS_CSS:', err);
+      const tieneRealCSS = Boolean(css.trim());
+      if (!styleEl || (tieneRealCSS && styleEl.dataset.fallback === '1')) {
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = 'ar-skin-styles';
+          document.head.appendChild(styleEl);
         }
-        if (!css.trim()) {
-          console.warn('[Auto-Receta SGSS] SKINS_CSS vacío; usando estilo mínimo offline.');
-          css = `
+        if (tieneRealCSS) {
+          styleEl.textContent = css;
+          delete styleEl.dataset.fallback;
+        } else {
+          console.warn('[Auto-Receta SGSS] SKINS_CSS aún no disponible; usando estilo mínimo temporal.');
+          styleEl.dataset.fallback = '1';
+          styleEl.textContent = `
             #ar-panel { position: fixed; z-index: 99999; bottom: 20px; right: 20px; width: 342px; padding: 10px; background: #121824; color: #f1f5f9; border: 1px solid #3b5bdb; border-radius: 10px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; font-size: 12.5px; }
+            #ar-panel .ar-modal-overlay { display: none; }
             #ar-panel.ar-minimized { width: 55px; height: 55px; border-radius: 50%; padding: 0; background: transparent; border: none; }
-            #ar-panel.ar-minimized #ar-full-content { display: none; }
+            #ar-panel.ar-minimized #ar-full-content, #ar-panel.ar-minimized .ar-modal-overlay { display: none; }
             #ar-panel.ar-minimized #ar-mini { display: flex; }
           `;
         }
-        styleEl.textContent = css;
-        document.head.appendChild(styleEl);
       }
 
       // Estilos adicionales para marcar ítems grabados en SGSS y errores exactos de stock/bloqueo
@@ -3351,14 +3602,8 @@
       const esTemp = App.State.getPaqueteActual() === '⚡ TEMP';
       const btnToTemp = document.getElementById('ar-btn-to-temp');
       const btnClearTemp = document.getElementById('ar-btn-clear-temp');
-      const lblOrigin = document.getElementById('ar-temp-origin');
       if (btnToTemp) btnToTemp.style.setProperty('display', esTemp ? 'none' : 'inline-flex', 'important');
       if (btnClearTemp) btnClearTemp.style.setProperty('display', esTemp ? 'inline-flex' : 'none', 'important');
-      if (lblOrigin) {
-        const origen = esTemp ? (sessionStorage.getItem(STORAGE.temp_origin) || '') : '';
-        lblOrigin.textContent = origen ? `Base: ${origen}` : '';
-        lblOrigin.style.display = origen ? 'inline-block' : 'none';
-      }
     },
 
     vaciarListaActual() {
@@ -3416,23 +3661,31 @@
 
     cargarPaquetesSugeridos() {
       if (App.UI.bloqueadoPorInyeccion()) return;
-      let c = {};
-      try { c = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}'); } catch (e) { c = {}; }
-      if (!c || typeof c !== 'object' || Array.isArray(c)) c = {};
-      let added = 0;
-      Object.keys(PAQUETES_DEFECTO).forEach(k => {
-        if (!c[k] && Array.isArray(PAQUETES_DEFECTO[k])) {
-          c[k] = JSON.parse(JSON.stringify(PAQUETES_DEFECTO[k]));
-          added++;
+      App.UI.abrirDialogoInline({
+        titulo: 'Paquetes base',
+        mensaje: '¿Deseas cargar los paquetes base? Se agregarán sin borrar tus paquetes actuales.',
+        conInput: false,
+        textoOk: 'Sí, cargar',
+        onConfirm: () => {
+          let c = {};
+          try { c = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}'); } catch (e) { c = {}; }
+          if (!c || typeof c !== 'object' || Array.isArray(c)) c = {};
+          let added = 0;
+          Object.keys(PAQUETES_DEFECTO).forEach(k => {
+            if (!c[k] && Array.isArray(PAQUETES_DEFECTO[k])) {
+              c[k] = JSON.parse(JSON.stringify(PAQUETES_DEFECTO[k]));
+              added++;
+            }
+          });
+          localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(c));
+          localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify([]));
+          App.UI.playSound(added > 0 ? 'done' : 'pop');
+          App.UI.renderTabs();
+          App.UI.renderLista();
+          App.UI.actualizarBotonInicioSegunSGSS();
+          App.UI.notificarEstadoTemporal(added > 0 ? `${added} paquetes base cargados` : 'Los paquetes base ya están cargados');
         }
       });
-      localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(c));
-      localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify([]));
-      App.UI.playSound(added > 0 ? 'done' : 'pop');
-      App.UI.renderTabs();
-      App.UI.renderLista();
-      App.UI.actualizarBotonInicioSegunSGSS();
-      App.UI.notificarEstadoTemporal(added > 0 ? `${added} paquetes sugeridos cargados` : 'Los paquetes sugeridos ya están cargados');
     },
 
     sincronizarMenuAcciones() {
@@ -3509,6 +3762,7 @@
             ae.blur();
           }
           App.State.setPaqueteActual(p);
+          ignorarGrillaSGSS = false;
           const cloned = App.State.clonarItems(p);
           App.State.setItems(cloned);
           App.State.pushHistory(cloned, p, `Cambio a ${p}`);
@@ -3604,10 +3858,17 @@
 
     renderLista() {
       const box = document.getElementById('ar-lista');
+      const scrollBox = document.getElementById('ar-lista-scroll') || box;
       const sb = document.getElementById('ar-status-text');
       if (!box) return;
 
-      const prevScroll = box.scrollTop;
+      clearTimeout(tooltipTimer);
+      clearTimeout(acDebounceTimer);
+      acDebounceTimer = null;
+      const tt = document.getElementById('ar-global-tooltip');
+      if (tt) tt.style.display = 'none';
+
+      const prevScroll = scrollBox ? scrollBox.scrollTop : 0;
       const items = App.State.getItems();
       const openNotes = App.State.getOpenNotes();
       const isNameMode = App.UI.getViewMode() === 'name';
@@ -3648,7 +3909,7 @@
         `;
       }).join('');
 
-      box.scrollTop = prevScroll;
+      if (scrollBox) scrollBox.scrollTop = prevScroll;
       if (sb) sb.textContent = App.State.textoResumenEstado();
       App.UI.actualizarVisual();
       App.UI.enlazarEventosLista();
@@ -4198,6 +4459,9 @@
       const panel = document.getElementById('ar-panel');
       if (!panel) return;
       App.UI.hideAutocomplete();
+      clearTimeout(tooltipTimer);
+      const tt = document.getElementById('ar-global-tooltip');
+      if (tt) tt.style.display = 'none';
       const isMin = sessionStorage.getItem(STORAGE.min) === '1';
       if (isMin) {
         sessionStorage.setItem(STORAGE.min, '0');
@@ -4205,6 +4469,10 @@
         App.UI.anclarEnEsquina(panel);
         App.UI.aplicarMinimizado(panel);
       } else {
+        ['ar-wand-modal', 'ar-help-overlay', 'ar-dialog-modal', 'ar-menu-modal', 'ar-audit-modal'].forEach(id => {
+          const m = document.getElementById(id);
+          if (m) m.style.display = 'none';
+        });
         App.UI.setModalOpenState(false);
         sessionStorage.setItem(STORAGE.min, '1');
         App.UI.anclarEnEsquina(panel);
@@ -4337,17 +4605,18 @@
                   <button type="button" id="ar-btn-modo-ind" class="ar-tab-btn" style="font-weight:700; padding:2px 7px;" title="Alternar entre colocar RP o la posología detallada"></button>
                 </div>
                 <div style="display:flex; gap:5px; align-items:center;">
-                  <span id="ar-temp-origin" style="display:none;font-size:10.5px;opacity:0.8;font-weight:600;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
                   <button type="button" id="ar-btn-to-temp" class="ar-tab-btn" style="padding:2px 8px;display:inline-flex;align-items:center;gap:4px;" title="Copiar a Borrador sin alterar el paquete original">${SVG_SEND_TEMP} ${ICO.rayo}</button>
                   <button type="button" id="ar-btn-clear-temp" class="ar-tab-btn" style="padding:2px 7px;display:none;align-items:center;justify-content:center;" title="Vaciar Borrador · Ctrl+Z deshacer">${ICO.escoba}</button>
                 </div>
               </div>
-              <div class="ar-grid-header">
-                 <span id="ar-grid-hdr-ico" style="cursor:pointer;" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial('💊', 15)}</span>
-                 <span id="ar-col-mode-toggle" title="Clic para alternar entre Nombre y Código SAP">ABC NOMBRE ⇄</span>
-                 <span>CANT</span><span>DÍAS</span><span></span><span></span>
+              <div id="ar-lista-scroll">
+                <div class="ar-grid-header">
+                   <span id="ar-grid-hdr-ico" style="cursor:pointer;" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial('💊', 15)}</span>
+                   <span id="ar-col-mode-toggle" title="Clic para alternar entre Nombre y Código SAP">ABC NOMBRE ⇄</span>
+                   <span>CANT</span><span>DÍAS</span><span></span><span></span>
+                </div>
+                <div id="ar-lista"></div>
               </div>
-              <div id="ar-lista"></div>
               <button type="button" id="ar-btn-add-row" class="ar-tab-btn" style="width:100%;padding:4px 0;font-weight:700;">+ Añadir fila</button>
             </div>
             <div style="display:flex; gap:5px; margin-bottom:5px;">
@@ -4419,7 +4688,7 @@
               <ul class="ar-help-list">
                 <li><code>Esc</code> detiene la carga o cierra ventanas. <code>Alt + Q</code> minimiza o despliega el panel.</li>
                 <li><code>Ctrl + Z</code> y <code>Ctrl + Y</code> deshacen o rehacen cambios con la lista abierta fuera de campos de texto.</li>
-                <li><b>Menú:</b> clona la receta visible de SGSS para re-recetar, carga paquetes sugeridos, ajusta la velocidad y gestiona respaldos.</li>
+                <li><b>Menú:</b> clona la receta visible de SGSS para re-recetar, carga paquetes base, ajusta la velocidad y gestiona respaldos.</li>
                 <li><b>Apariencia y sonido:</b> se ajustan desde el icono de ESSI Tools en la barra del navegador.</li>
               </ul>
             </div>
@@ -4439,46 +4708,46 @@
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Paquete actual</span><span id="ar-menu-pack-name" style="opacity:0.95;font-weight:800;"></span></div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn">Guardar como nuevo</button>
+                <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn">${ICO.clonar} Guardar como nuevo</button>
               </div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" title="Clonar medicamentos visibles en SGSS hacia BORRADOR">Re-recetar desde SGSS</button>
+                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" title="Clonar medicamentos visibles en SGSS hacia BORRADOR">${ICO.rerecetar} Re-recetar desde SGSS</button>
               </div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-load-defaults" class="ar-tab-btn ar-menu-btn" title="Agregar paquetes sugeridos sin borrar los tuyos">Cargar paquetes sugeridos</button>
+                <button type="button" id="ar-menu-load-defaults" class="ar-tab-btn ar-menu-btn" title="Agregar paquetes base sin borrar los tuyos">${ICO.paquetes} ¿Deseas cargar paquetes base?</button>
               </div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-clear" class="ar-tab-btn ar-menu-btn" title="Dejar una sola fila vacía">Vaciar lista</button>
-                <button type="button" id="ar-menu-delete" class="ar-tab-btn ar-menu-btn is-danger" title="Eliminar este paquete">Eliminar paquete</button>
+                <button type="button" id="ar-menu-clear" class="ar-tab-btn ar-menu-btn" title="Dejar una sola fila vacía">${ICO.escoba} Vaciar lista</button>
+                <button type="button" id="ar-menu-delete" class="ar-tab-btn ar-menu-btn is-danger" title="Eliminar este paquete">${ICO.basura} Eliminar paquete</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Respaldo rápido</span></div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn">Copiar paquetes</button>
-                <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn">Pegar paquetes</button>
+                <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn">${ICO.copiar} Copiar paquetes</button>
+                <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn">${ICO.pegar} Pegar paquetes</button>
               </div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn">Guardar respaldo</button>
+                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn">${ICO.exp} Guardar respaldo</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Velocidad de carga</span></div>
               <div class="ar-menu-seg cols-3" style="margin-bottom:0;">
-                <button type="button" class="ar-tab-btn" data-set-speed="turbo">Turbo</button>
-                <button type="button" class="ar-tab-btn" data-set-speed="std">Estándar</button>
-                <button type="button" class="ar-tab-btn" data-set-speed="audit">Pausado</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="turbo">${ICO.turbo} Turbo</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="std">${ICO.estandar} Estándar</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="audit">${ICO.pausado} Pausado</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Soporte</span></div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-help" class="ar-tab-btn ar-menu-btn">Manual</button>
-                <button type="button" id="ar-menu-telemetry" class="ar-tab-btn ar-menu-btn">Diagnóstico</button>
-                <button type="button" id="ar-menu-factory-reset" class="ar-tab-btn ar-menu-btn is-danger">Restaurar</button>
+                <button type="button" id="ar-menu-help" class="ar-tab-btn ar-menu-btn">${ICO.manual} Manual</button>
+                <button type="button" id="ar-menu-telemetry" class="ar-tab-btn ar-menu-btn">${ICO.bug} Diagnóstico</button>
+                <button type="button" id="ar-menu-factory-reset" class="ar-tab-btn ar-menu-btn is-danger">${ICO.fabrica} Restaurar</button>
               </div>
             </div>
 
@@ -4505,7 +4774,7 @@
       document.body.appendChild(panel);
 
       let lastPanelWidth = panel.style.width || '';
-      panel.addEventListener('mouseup', () => {
+      window.addEventListener('mouseup', () => {
         if (!panel.classList.contains('ar-minimized') && panel.style.width && panel.style.width !== lastPanelWidth) {
           lastPanelWidth = panel.style.width;
           localStorage.setItem(LS.PANEL_WIDTH, panel.style.width);
@@ -4528,6 +4797,11 @@
         App.UI.toggleSeleccionarTodasLasFilas(false);
       });
 
+      let panelInteractedRecently = false;
+      document.addEventListener('mousedown', e => {
+        panelInteractedRecently = Boolean(panel.contains(e.target));
+      }, true);
+
       document.addEventListener('keydown', e => {
         if (e.repeat) return;
         if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'q') {
@@ -4541,14 +4815,19 @@
             App.UI.hideAutocomplete();
             return;
           }
-          document.getElementById('ar-wand-modal').style.display = 'none';
-          document.getElementById('ar-help-overlay').style.display = 'none';
-          document.getElementById('ar-dialog-modal').style.display = 'none';
-          const menuM = document.getElementById('ar-menu-modal');
-          if (menuM) menuM.style.display = 'none';
-          const audM = document.getElementById('ar-audit-modal');
-          if (audM) audM.style.display = 'none';
-          App.UI.setModalOpenState(false);
+          const modalIds = ['ar-wand-modal', 'ar-help-overlay', 'ar-dialog-modal', 'ar-menu-modal', 'ar-audit-modal'];
+          const habiaModalAbierto = modalIds.some(id => {
+            const m = document.getElementById(id);
+            return m && m.style.display && m.style.display !== 'none';
+          });
+          if (habiaModalAbierto) {
+            modalIds.forEach(id => {
+              const m = document.getElementById(id);
+              if (m) m.style.display = 'none';
+            });
+            App.UI.setModalOpenState(false);
+            return;
+          }
           if (App.State.getActivo()) {
             e.preventDefault();
             App.Engine.detencionEmergencia();
@@ -4563,8 +4842,11 @@
           return;
         }
 
+        const focusInPanel = panelInteractedRecently || (document.activeElement && panel.contains(document.activeElement));
+        const editorVisible = sessionStorage.getItem(STORAGE.editor) === '1';
+
         if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          if (selectedRowIndices.size > 0 && isPanelOpenForShortcuts() && !isEditableElement(document.activeElement) && sessionStorage.getItem(STORAGE.editor) === '1') {
+          if (focusInPanel && selectedRowIndices.size > 0 && isPanelOpenForShortcuts() && !isEditableElement(document.activeElement) && editorVisible) {
             e.preventDefault();
             if (App.UI.bloqueadoPorInyeccion()) return;
             const items = App.State.getItems();
@@ -4584,7 +4866,7 @@
         }
 
         if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
-        if (!isPanelOpenForShortcuts() || isEditableElement(document.activeElement)) return;
+        if (!focusInPanel || !editorVisible || !isPanelOpenForShortcuts() || isEditableElement(document.activeElement)) return;
 
         const key = e.key.toLowerCase();
         if (key === 'z') {
@@ -4594,21 +4876,17 @@
           e.preventDefault();
           App.State.redo();
         } else if (key === 'a') {
-          if (sessionStorage.getItem(STORAGE.editor) === '1') {
-            e.preventDefault();
-            App.UI.toggleSeleccionarTodasLasFilas(true);
-          }
+          e.preventDefault();
+          App.UI.toggleSeleccionarTodasLasFilas(true);
         } else if (key === 'c') {
           const selTxt = window.getSelection ? window.getSelection().toString().trim() : '';
-          if (!selTxt && sessionStorage.getItem(STORAGE.editor) === '1') {
+          if (!selTxt) {
             e.preventDefault();
             App.UI.copiarFilasSeleccionadas();
           }
         } else if (key === 'v') {
-          if (sessionStorage.getItem(STORAGE.editor) === '1') {
-            e.preventDefault();
-            App.UI.pegarFilasDesdePortapapeles();
-          }
+          e.preventDefault();
+          App.UI.pegarFilasDesdePortapapeles();
         }
       });
 
@@ -4869,7 +5147,7 @@
         App.UI.renderLista();
         App.UI.actualizarBotonInicioSegunSGSS(items);
         setTimeout(() => {
-          const box = document.getElementById('ar-lista');
+          const box = document.getElementById('ar-lista-scroll') || document.getElementById('ar-lista');
           if (box) box.scrollTop = box.scrollHeight;
           const lastInput = document.querySelector('#ar-lista .ar-item:last-child .ar-cod');
           if (lastInput) lastInput.focus();
@@ -4893,7 +5171,7 @@
         App.UI.renderLista();
         App.UI.actualizarBotonInicioSegunSGSS(copia);
         App.UI.playSound('pop');
-        App.UI.notificarEstadoTemporal(`Copiado a BORRADOR · base ${origen}`);
+        App.UI.notificarEstadoTemporal(`Copiado a BORRADOR · ${origen}`);
       });
 
       function iniciarSecuenciaSegura(panelRef) {
@@ -4932,6 +5210,7 @@
               skippedSGSS: yaEnSGSS,
               warnings: [],
               startedAt: 0,
+              patientSig: pacAhora,
               audit: null,
               listSignature: firmaActual,
               lastErrorSeen: ''
@@ -4962,7 +5241,7 @@
           warnings: [],
           startedAt: nowTs,
           updatedAt: nowTs,
-          patientSig: App.Engine.obtenerPacienteActual(),
+          patientSig: pacAhora,
           audit: null,
           listSignature: firmaActual,
           lastErrorSeen: App.Engine.leerErrorGeneXus()
@@ -4976,7 +5255,7 @@
         panelRef.style.bottom = '20px';
         panelRef.style.right = '20px';
         App.UI.aplicarMinimizado(panelRef);
-        App.Engine.ejecutar();
+        App.Engine.ejecutar().catch(err => console.error('[Auto-Receta SGSS] Error en ejecutar():', err));
       }
 
       let lastSmartClickTs = 0;
@@ -4987,7 +5266,11 @@
         if (App.State.getActivo()) {
           App.Engine.detencionEmergencia();
         } else {
-          isStepRunning = false;
+          if (isStepRunning) {
+            runGeneration++;
+            App.Engine.cancelarObservadores();
+            isStepRunning = false;
+          }
           iniciarSecuenciaSegura(panel);
         }
       });
@@ -5004,6 +5287,7 @@
       });
 
       document.getElementById('ar-btn-reset').addEventListener('click', () => {
+        runGeneration++;
         App.Engine.cancelarObservadores();
         isStepRunning = false;
         ignorarGrillaSGSS = true;
@@ -5041,30 +5325,54 @@
         e.preventDefault();
         App.Engine.detencionEmergencia(true);
         App.UI.playSound('error');
-        App.UI.notificarEstadoTemporal('🛑 Carga detenida por el usuario (ESC)');
+        App.UI.notificarEstadoTemporal('Carga detenida · Esc');
       }
     });
   }
 
   function ensureFullUIHydrated(skipPatientReset = false) {
-    if (uiHydrated) return;
-    App.UI.removerFastPill();
-    cargarIconosExternos();
-    App.Dict.init();
-    ICO = buildUIIcons();
-    if (!sessionStorage.getItem(STORAGE.usa_ind)) sessionStorage.setItem(STORAGE.usa_ind, '1');
-    if (!skipPatientReset) App.Engine.reiniciarRecetaSiCambioPaciente();
-    if (!sessionStorage.getItem(STORAGE.paquete)) App.State.setPaqueteActual(App.State.getPaqueteActual());
-    if (!sessionStorage.getItem(STORAGE.min)) sessionStorage.setItem(STORAGE.min, '1');
-    const packInit = App.State.getPaqueteActual();
-    const packKeysInit = Object.keys(App.State.getTodosLosPaquetes());
-    if (!sessionStorage.getItem(STORAGE.editor)) {
-      sessionStorage.setItem(STORAGE.editor, (packInit === '⚡ TEMP' && packKeysInit.length <= 1) ? '1' : '0');
-    }
-    const itemsIniciales = App.State.getItems();
-    App.State.ensureInitialHistory(itemsIniciales, App.State.getPaqueteActual());
-    uiHydrated = true;
-    App.UI.inyectarPanel();
+    if (uiHydrated) return Promise.resolve();
+    if (uiHydrationPromise) return uiHydrationPromise;
+
+    uiHydrationPromise = __loadMV3Assets().catch(() => __mv3Assets).then(() => {
+      if (uiHydrated || isPageUnloading) return;
+      App.UI.removerFastPill();
+      cargarIconosExternos();
+      App.Dict.init();
+      ICO = buildUIIcons();
+      if (!sessionStorage.getItem(STORAGE.usa_ind)) sessionStorage.setItem(STORAGE.usa_ind, '1');
+      if (!skipPatientReset) App.Engine.reiniciarRecetaSiCambioPaciente();
+      if (!sessionStorage.getItem(STORAGE.paquete)) App.State.setPaqueteActual(App.State.getPaqueteActual());
+      if (!sessionStorage.getItem(STORAGE.min)) sessionStorage.setItem(STORAGE.min, '1');
+      const packInit = App.State.getPaqueteActual();
+      const packKeysInit = Object.keys(App.State.getTodosLosPaquetes());
+      if (!sessionStorage.getItem(STORAGE.editor)) {
+        sessionStorage.setItem(STORAGE.editor, (packInit === '⚡ TEMP' && packKeysInit.length <= 1) ? '1' : '0');
+      }
+      const itemsIniciales = App.State.getItems();
+      App.State.ensureInitialHistory(itemsIniciales, App.State.getPaqueteActual());
+      uiHydrated = true;
+      App.UI.inyectarPanel();
+    }).finally(() => {
+      uiHydrationPromise = null;
+    });
+    return uiHydrationPromise;
+  }
+
+  function waitForDocumentComplete(timeoutMs = 1500) {
+    if (document.readyState === 'complete') return Promise.resolve();
+    return new Promise(resolve => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(tid);
+        window.removeEventListener('load', done);
+        resolve();
+      };
+      const tid = setTimeout(done, timeoutMs);
+      window.addEventListener('load', done, { once: true });
+    });
   }
 
   function esPantallaRecetaValida() {
@@ -5077,7 +5385,7 @@
       App.Engine.getCampo('SOLMADDIASCAN')
     );
     const tieneGrabarOEenter = Boolean(
-      document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"], a[onclick*="EENTER"]')
+      document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"], a[onclick*="EENTER"], #BUSDESCODIGO')
     );
     return tieneCantidadODias || tieneGrabarOEenter;
   }
@@ -5094,7 +5402,11 @@
           { timeoutMs: 2500, pollMs: 35, allowWhenIdle: true }
         );
       }
-      if (!camCod || !esPantallaRecetaValida()) return;
+      if (!camCod || !esPantallaRecetaValida()) {
+        // Evitar que una corrida RUNNING huérfana se reanude sola si SGSS redirigió fuera de la pantalla de receta
+        if (rs.status === 'RUNNING') App.State.resetRunState();
+        return;
+      }
 
       if (rs.status === 'RUNNING') {
         const pacienteAhora = App.Engine.obtenerPacienteActual();
@@ -5102,7 +5414,7 @@
         const corridaExpirada = Boolean(rs.updatedAt && (Date.now() - rs.updatedAt > RUN_STATE_TTL_MS));
         if (cambioPaciente || corridaExpirada) {
           App.State.resetRunState();
-          ensureFullUIHydrated(false);
+          await ensureFullUIHydrated(false);
           App.UI.notificarEstadoTemporal(
             cambioPaciente
               ? 'Corrida previa cancelada por cambio de paciente'
@@ -5111,22 +5423,29 @@
           return;
         }
         if (rs.fase === 'DONE' || rs.stepIdx >= rs.queue.length) {
-          App.Engine.finalizarYAuditar();
+          await App.Engine.finalizarYAuditar();
           return;
         }
-        // FAST-PATH BOOT (< 2ms): sin diccionario, sin iconos, sin CSS, sin panel hasta terminar
+        // FAST-PATH BOOT: esperar a que GeneXus termine onload para no inyectar antes de inicializar el form
         bindFastEscOnce();
         App.UI.mostrarFastPill(rs.stepIdx, rs.queue.length);
+        await waitForDocumentComplete(1200);
+        if (isPageUnloading || !App.State.getActivo()) return;
         const settle = App.Engine.getSettleDelayMs();
         if (settle > 0) {
-          setTimeout(() => App.Engine.ejecutar(), settle);
+          bootScheduleTimer = setTimeout(() => {
+            bootScheduleTimer = null;
+            if (!isPageUnloading && App.State.getActivo()) {
+              App.Engine.ejecutar().catch(err => console.error('[Auto-Receta SGSS] Error en ejecutar():', err));
+            }
+          }, settle);
         } else {
-          App.Engine.ejecutar();
+          await App.Engine.ejecutar();
         }
         return;
       }
 
-      ensureFullUIHydrated(false);
+      await ensureFullUIHydrated(false);
     } catch (err) {
       console.error('[Auto-Receta SGSS] Error en init():', err);
     }
@@ -5171,9 +5490,9 @@
 
     const run = () => {
       if (hayCorridaActiva) {
-        // Fast-Path Boot inmediato; los recursos solo se cargan si hace falta hidratar UI
-        boot();
+        // Fast-Path Boot inmediato + precarga en paralelo (ensureFullUIHydrated siempre espera __loadMV3Assets)
         __loadMV3Assets();
+        boot();
       } else {
         __loadMV3Assets().finally(() => {
           if (document.readyState === 'loading') {
@@ -5187,22 +5506,53 @@
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(['mod_receta'], (res) => {
-        if (res && res.mod_receta === false) return;
+        if (res && res.mod_receta === false) {
+          modRecetaEnabled = false;
+          return;
+        }
+        modRecetaEnabled = true;
         run();
       });
+      if (chrome.storage.onChanged) {
+        chrome.storage.onChanged.addListener((changes, area) => {
+          if (area !== 'local' || !changes.mod_receta) return;
+          modRecetaEnabled = changes.mod_receta.newValue !== false;
+          if (!modRecetaEnabled && App.State && App.State.getActivo()) {
+            App.Engine.detencionEmergencia(false);
+          }
+          const panel = document.getElementById('ar-panel');
+          if (panel) panel.style.display = modRecetaEnabled ? '' : 'none';
+          if (modRecetaEnabled && !uiHydrated) run();
+        });
+      }
     } else {
       run();
     }
   }
+
   window.addEventListener('sgss-appearance-changed', () => {
     try {
+      if (!modRecetaEnabled || !uiHydrated) return;
       if (App.UI && typeof App.UI.aplicarSkinCSS === 'function') App.UI.aplicarSkinCSS();
-      if (uiHydrated && App.UI) {
+      if (App.UI) {
         App.UI.aplicarIconos();
         App.UI.renderTabs();
         App.UI.renderLista();
         App.UI.sincronizarMenuAcciones();
       }
+    } catch (e) {}
+  });
+
+  window.addEventListener('sgss-presets-imported', () => {
+    try {
+      if (!uiHydrated) return;
+      [STORAGE.items, STORAGE.run_state, STORAGE.notes].forEach(k => sessionStorage.removeItem(k));
+      App.Dict.init();
+      const pack = App.State.getPaqueteActual();
+      App.State.setItems(App.State.clonarItems(pack));
+      App.UI.renderTabs();
+      App.UI.renderLista();
+      App.UI.actualizarBotonInicioSegunSGSS();
     } catch (e) {}
   });
 

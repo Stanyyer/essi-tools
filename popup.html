@@ -133,6 +133,8 @@
     .welcome-card li { margin-bottom: 3px; }
     .sub-tag { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; opacity: 0.65; font-weight: 500; margin-left: 5px; }
     .foot-credits { text-align: center; font-size: 10.5px; opacity: 0.68; padding-top: 2px; }
+    body.is-import-tab { width: 100%; max-width: 420px; margin: 28px auto; padding: 14px; }
+    .card.is-drop-hover { border-color: #3b5bdb !important; box-shadow: 0 0 0 2px rgba(59,91,219,0.25) !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
@@ -214,13 +216,13 @@
   <div class="shell">
     <div class="hdr">
       <span class="hdr-title">ESSI Tools</span>
-      <span class="ver">v2.6</span>
+      <span class="ver">v2.7</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
       <b>Primer uso en 3 pasos</b>
       <ul>
-        <li><b>Auto-Receta, Auto-Lab y Auto-Imágenes:</b> empieza en <b>BORRADOR</b> o carga ejemplos en el menú de ajustes.</li>
+        <li><b>Auto-Receta, Auto-Lab y Auto-Imágenes:</b> empieza en <b>BORRADOR</b> o carga los paquetes base en el menú de ajustes.</li>
         <li><b>Editor de Texto:</b> pulsa <b>Ctrl + Espacio</b> dentro de cualquier cuadro de nota.</li>
         <li><b>Monitor de Tópico:</b> genera el código <b>QR</b> al iniciar tu guardia.</li>
       </ul>
@@ -282,7 +284,7 @@
       <div class="hint">Cambio automático 08:00 y 20:00 · Sin datos del paciente.</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="backup_card">
       <div class="section-title"><span>Respaldo</span></div>
       <div class="btn-row-2">
         <button type="button" id="btn_export_json" class="btn">Guardar respaldo</button>
@@ -290,6 +292,7 @@
       </div>
       <input type="file" id="file_import_json" accept=".json,application/json" style="display:none">
       <div id="json_status" class="status" aria-live="polite"></div>
+      <div class="hint" id="backup_hint">También puedes arrastrar un archivo .json aquí.</div>
     </div>
     <div class="foot-credits">ESSI Tools · Dr. Stanyyer Garcia</div>
   </div>

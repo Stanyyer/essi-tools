@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.6';
+  const APP_VERSION = '2.7';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -55,7 +55,7 @@
       'input[type="button"][value*="Grabar"]'
     ],
     errorViewer: ['#gxErrorViewer', '.ErrorViewer', '.gx-warning-message', '.ErrorMessages', '.gx_ev'],
-    grillaSolicitados: ['table[id$="MIGRILLA"] tbody tr', '#GridLabTbl tbody tr', 'table.Grid tbody tr', 'table[id*="Grid"] tbody tr']
+    grillaSolicitados: ['table[id$="MIGRILLA"] tbody tr', '#GridLabTbl tbody tr', 'table[id*="MIGRILLA"] tbody tr']
   };
 
   function isVisibleControl(el) {
@@ -101,20 +101,19 @@
     .trim();
 
   function detectarContextoArea() {
-    const headerSelectors = [
-      '.sgss-section-header',
-      '#sim-stage h1, #sim-stage h2, #sim-stage h3',
-      '.Title, .SectionTitle, span[id*="TITULO"], td[class*="Title"], span.TextBlock'
-    ];
-    for (const sel of headerSelectors) {
-      const els = document.querySelectorAll(sel);
-      for (const el of els) {
-        if (el.closest('nav, .sim-nav')) continue;
-        if (!isVisibleControl(el)) continue;
-        const t = normText(el.innerText || el.textContent);
-        if (t.includes('ANATOMIA PATOLOGICA')) return 'anatomia';
-        if (t.includes('IMAGENOLOGIA')) return 'imagenologia';
-        if (t.includes('PATOLOGIA CLINICA')) return 'patologia';
+    // 1. Fuente autoritativa GeneXus: campo _SOLEXATIPEXACOD (01=Patología Clínica, 02=Imagenología, 03=Anatomía Patológica)
+    const tipExaEl = document.getElementById('_SOLEXATIPEXACOD') ||
+                     document.querySelector('input[name="_SOLEXATIPEXACOD"], select[name="_SOLEXATIPEXACOD"]');
+    if (tipExaEl) {
+      const v = String(tipExaEl.value || '').trim().replace(/^0+/, '');
+      if (v === '1') return 'patologia';
+      if (v === '2') return 'imagenologia';
+      if (v === '3') return 'anatomia';
+      if (tipExaEl.tagName === 'SELECT' && tipExaEl.selectedOptions && tipExaEl.selectedOptions[0]) {
+        const optTxt = normText(tipExaEl.selectedOptions[0].textContent);
+        if (optTxt.includes('ANATOMIA')) return 'anatomia';
+        if (optTxt.includes('IMAGEN')) return 'imagenologia';
+        if (optTxt.includes('PATOLOGIA') || optTxt.includes('LABORATORIO')) return 'patologia';
       }
     }
 
@@ -123,18 +122,33 @@
     if (vistaParam === 'imagenologia') return 'imagenologia';
     if (vistaParam === 'patologia') return 'patologia';
 
-    // Inspección de texto visible (excluyendo nodos ocultos compartidos por los 3 subtipos en hsolexaauxformhosemev2)
-    const bodyText = document.body ? normText(document.body.innerText || '') : '';
-    if (/EXAMENES AUXILIARES[^\n]*ANATOMIA PATOLOGICA/.test(bodyText)) return 'anatomia';
-    if (/EXAMENES AUXILIARES[^\n]*IMAGENOLOGIA/.test(bodyText)) return 'imagenologia';
-    if (/EXAMENES AUXILIARES[^\n]*PATOLOGIA CLINICA/.test(bodyText)) return 'patologia';
-    if (bodyText.includes('ANATOMIA PATOLOGICA') && !bodyText.includes('PATOLOGIA CLINICA') && !bodyText.includes('IMAGENOLOGIA')) return 'anatomia';
-    if (bodyText.includes('IMAGENOLOGIA') && !bodyText.includes('PATOLOGIA CLINICA')) return 'imagenologia';
-    if (bodyText.includes('PATOLOGIA CLINICA') && !bodyText.includes('IMAGENOLOGIA')) return 'patologia';
+    // 2. Cabeceras específicas de título (evitando menús laterales / pestañas genéricas)
+    const headerSelectors = [
+      '.sgss-section-header',
+      '#sim-stage h1, #sim-stage h2, #sim-stage h3',
+      '.Title, .SectionTitle, span[id*="TITULO"], td[class*="Title"]'
+    ];
+    for (const sel of headerSelectors) {
+      const els = document.querySelectorAll(sel);
+      for (const el of els) {
+        if (el.closest('nav, .sim-nav, #al-panel')) continue;
+        if (!isVisibleControl(el)) continue;
+        const t = normText(el.innerText || el.textContent);
+        if (t.includes('PATOLOGIA CLINICA')) return 'patologia';
+        if (t.includes('IMAGENOLOGIA')) return 'imagenologia';
+        if (t.includes('ANATOMIA PATOLOGICA')) return 'anatomia';
+      }
+    }
 
-    // Señal secundaria si el contenedor de sedación/contraste está realmente visible
+    // 3. Señal secundaria si el contenedor de sedación/contraste está realmente visible
     const tblSeda = document.getElementById('TBL_SEDA_CONT');
     if (tblSeda && isVisibleControl(tblSeda)) return 'imagenologia';
+
+    // 4. Texto visible explícito del título completo
+    const bodyText = document.body ? normText(document.body.innerText || '') : '';
+    if (/EXAMENES AUXILIARES[^\n]*PATOLOGIA CLINICA/.test(bodyText)) return 'patologia';
+    if (/EXAMENES AUXILIARES[^\n]*IMAGENOLOGIA/.test(bodyText)) return 'imagenologia';
+    if (/EXAMENES AUXILIARES[^\n]*ANATOMIA PATOLOGICA/.test(bodyText)) return 'anatomia';
 
     return 'patologia';
   }
@@ -346,7 +360,12 @@
       manual: renderIconoOficial('📖', 13),
       reset: renderIconoOficial('🔄', 13),
       sonido: renderIconoOficial('🔊', 13),
-      silencio: renderIconoOficial('🔇', 13)
+      silencio: renderIconoOficial('🔇', 13),
+      clonar: renderIconoOficial('📄', 13),
+      paquetes: renderIconoOficial('📦', 13),
+      turbo: renderIconoOficial('⚡', 12),
+      estandar: renderIconoOficial('⚖️', 12),
+      pausado: renderIconoOficial('🐢', 12)
     };
   }
 
@@ -926,6 +945,7 @@
 
   function cargarPaquetesSugeridos() {
     if (bloqueadoPorInyeccion()) return;
+    if (!confirm('¿Deseas cargar los paquetes base? Se agregarán sin borrar tus paquetes actuales.')) return;
     const custom = getCustomPacksMap();
     let added = 0;
     Object.keys(PAQUETES_DEFECTO).forEach(k => {
@@ -940,7 +960,7 @@
     renderTabs();
     renderLista();
     actualizarBotonInicioSegunSGSS();
-    notificarEstadoTemporal(added > 0 ? `${added} paquetes sugeridos cargados` : 'Los paquetes sugeridos ya están cargados');
+    notificarEstadoTemporal(added > 0 ? `${added} paquetes base cargados` : 'Los paquetes base ya están cargados');
   }
 
   function clonarItems(nombre) {
@@ -1092,11 +1112,19 @@
   }
 
   // Detección de códigos CPS ya grabados en la tabla SGSS (cola diferencial anti-duplicados)
+  function esTablaIgnorableLab(el) {
+    const tbl = el && el.closest ? el.closest('table') : null;
+    if (!tbl) return false;
+    if (tbl.offsetParent === null) return true;
+    return /PLANTILLA|SOLEXAGEN|HIST|ANTEC/i.test(tbl.id || '');
+  }
+
   function obtenerCodigosGrabadosSGSS() {
     const grabados = new Set();
     if (ignorarGrillaSGSS) return grabados;
     const rows = queryAllUnique(SELECTORS.grillaSolicitados);
     for (const tr of rows) {
+      if (esTablaIgnorableLab(tr)) continue;
       const tds = tr.querySelectorAll('td');
       if (!tds || tds.length < 2) continue;
       for (let k = 0; k < Math.min(3, tds.length); k++) {
@@ -1107,6 +1135,7 @@
       }
     }
     document.querySelectorAll('span[id*="CPSCOD_"], input[id*="CPSCOD_"], input[name*="CPSCOD_"], input[name*="SOLEXDCPSCOD_"], input[id*="SOLEXDCPSCOD_"]').forEach(el => {
+      if (esTablaIgnorableLab(el)) return;
       const v = (el.value || el.textContent || '').trim().toUpperCase();
       if (/^[A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?$/.test(v)) grabados.add(v);
     });
@@ -1213,27 +1242,33 @@
   async function waitForCondition(fnResolver, timeoutMs = 4000) {
     const start = performance.now();
     while (performance.now() - start < timeoutMs) {
-      if (!getActivo()) return null;
+      if (isPageUnloading || !getActivo()) return null;
       const res = fnResolver();
       if (res && !res.disabled) return res;
       await wait(25);
     }
-    return fnResolver();
+    if (isPageUnloading || !getActivo()) return null;
+    const last = fnResolver();
+    return (last && !last.disabled) ? last : null;
   }
 
   function setValGX(el, val) {
     if (!el) return;
+    let str = String(val ?? '');
+    const maxLen = typeof el.maxLength === 'number' && el.maxLength > 0 ? el.maxLength : 0;
+    if (maxLen > 0 && str.length > maxLen) str = str.slice(0, maxLen).trimEnd();
     el.focus();
-    el.value = val;
-    ['input', 'change', 'blur'].forEach(ev => el.dispatchEvent(new Event(ev, { bubbles: true })));
+    el.value = str;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: false }));
   }
 
   function hacerClicRobusto(el) {
-    if (!el) return false;
-    if (el.parentElement && el.parentElement.tagName === 'A') {
+    if (!el || el.disabled) return false;
+    // Usar siempre .click() real para ejecutar tanto onclick inline de GeneXus como el submit nativo de <input type="submit">
+    if (el.parentElement && el.parentElement.tagName === 'A' && el.tagName !== 'INPUT' && el.tagName !== 'BUTTON') {
       el.parentElement.click();
-    } else if (typeof el.onclick === 'function') {
-      el.onclick();
     } else {
       el.click();
     }
@@ -1259,8 +1294,7 @@
     const patterns = [
       /El C[oó]digo ingresado pertenece a otro Tipo[^\n\r]*/i,
       /C[oó]digo no ingresado[^\n\r]*/i,
-      /C[oó]digo CPS[^\n\r]*no encontrado[^\n\r]*/i,
-      /•\s*([^\n\r]*(?:c[oó]digo|error|existe|inv[aá]lido|obligatorio)[^\n\r]*)/i
+      /C[oó]digo CPS[^\n\r]*no encontrado[^\n\r]*/i
     ];
     for (const re of patterns) {
       const m = textoDoc.match(re);
@@ -1272,16 +1306,18 @@
     return null;
   }
 
-  async function esperarRespuestaValidacion(prevDesc, maxWaitMs) {
+  async function esperarRespuestaValidacion(prevDesc, prevErr, maxWaitMs) {
     await wait(120);
-    const deadline = performance.now() + Math.max(200, maxWaitMs - 120);
+    const deadline = performance.now() + Math.max(300, maxWaitMs - 120);
     while (performance.now() < deadline) {
-      if (isPageUnloading || !getActivo()) return;
-      if (detectarMensajeErrorGeneXus()) return;
+      if (isPageUnloading || !getActivo()) return 'UNLOADING';
+      const errNow = detectarMensajeErrorGeneXus();
+      if (errNow && errNow !== prevErr) return 'ERROR';
       const curDesc = getDescripcionActualGX();
-      if (curDesc && curDesc !== prevDesc) return;
+      if (curDesc && curDesc !== prevDesc) return 'VALIDATED';
       await wait(40);
     }
+    return 'TIMEOUT';
   }
 
   async function faseCodigo(stepIdx) {
@@ -1299,7 +1335,7 @@
     const btnFlecha = queryFirst(SELECTORS.btnValidarCodigo, true) || await waitForCondition(() => queryFirst(SELECTORS.btnValidarCodigo, true), 1200);
     const esEstadoWC = Boolean(inputCodigo && /_SOLEXDCPSCOD$/i.test(inputCodigo.id || inputCodigo.name || ''));
 
-    if (!inputCodigo || (!btnFlecha && !esEstadoWC)) {
+    if (!inputCodigo || inputCodigo.disabled || (!btnFlecha && !esEstadoWC)) {
       playSound('error');
       showToast('No se encontró el campo de código CPS ni el botón de validar en SGSS', 'error');
       detenerEmergencia(realIdx);
@@ -1307,22 +1343,24 @@
     }
 
     const prevDesc = getDescripcionActualGX();
+    const prevErr = detectarMensajeErrorGeneXus();
     setValGX(inputCodigo, item.codigo);
 
     const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
-    if (inputInd) {
+    if (inputInd && !inputInd.disabled) {
       setValGX(inputInd, item.indicacion || '');
     }
     await wait(50);
+    if (isPageUnloading || !getActivo()) return;
 
     playSound('click');
     sessionStorage.setItem(STORAGE.fase, 'CONFIRMAR');
     if (btnFlecha) {
       hacerClicRobusto(btnFlecha);
-      await esperarRespuestaValidacion(prevDesc, Math.max(getPauseMs() + 250, 900));
+      await esperarRespuestaValidacion(prevDesc, prevErr, Math.max(getPauseMs() + 2000, 3600));
     } else {
       // Estado 2 WC sin lupa visible: blur ya disparó validación GX
-      await wait(Math.max(getPauseMs(), 320));
+      await esperarRespuestaValidacion(prevDesc, prevErr, Math.max(getPauseMs() + 900, 1400));
     }
 
     if (!isPageUnloading && getActivo() && getFase() === 'CONFIRMAR') {
@@ -1344,15 +1382,33 @@
       return;
     }
 
-    // Reafirmar indicación por si el postback de validación limpió el campo
-    if (item.indicacion) {
-      const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
-      if (inputInd && !inputInd.disabled) setValGX(inputInd, item.indicacion);
-    }
-
     const btnAgregar = queryFirst(SELECTORS.btnAgregarExamen, true);
     const btnGrabar = queryFirst(SELECTORS.btnGrabar, true);
+    const btnAccion = (btnAgregar && !btnAgregar.disabled) ? btnAgregar : ((btnGrabar && !btnGrabar.disabled) ? btnGrabar : null);
+    if (!btnAccion) {
+      playSound('error');
+      showToast('No se encontró el botón Agregar Examen ni Grabar en SGSS', 'error');
+      detenerEmergencia(realIdx);
+      return;
+    }
 
+    // Verificar que el código CPS realmente está presente o validado antes de confirmar
+    const inputCodNow = queryFirst(SELECTORS.codigoInput, true);
+    const codEnCampo = inputCodNow ? String(inputCodNow.value || '').trim().toUpperCase() : '';
+    const descEnCampo = getDescripcionActualGX();
+    if (inputCodNow && !codEnCampo && !descEnCampo) {
+      sessionStorage.setItem(STORAGE.fase, 'CODIGO');
+      if (!isPageUnloading && getActivo()) ejecutar();
+      return;
+    }
+
+    // Reafirmar indicación por si el postback de validación limpió el campo
+    const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
+    if (inputInd && !inputInd.disabled) {
+      setValGX(inputInd, item.indicacion || '');
+    }
+
+    const prevErr = detectarMensajeErrorGeneXus();
     const siguienteStep = stepIdx + 1;
     sessionStorage.setItem(STORAGE.idx, String(siguienteStep));
     sessionStorage.setItem(STORAGE.fase, siguienteStep >= queue.length ? 'DONE' : 'CODIGO');
@@ -1362,22 +1418,31 @@
     playSound('click');
     registrarUsoCodigo(item.codigo);
 
-    if (btnAgregar) {
-      hacerClicRobusto(btnAgregar);
-    } else if (btnGrabar) {
-      hacerClicRobusto(btnGrabar);
-    } else {
-      playSound('error');
-      showToast('No se encontró el botón Agregar Examen ni Grabar en SGSS', 'error');
-      detenerEmergencia(realIdx);
-      return;
+    hacerClicRobusto(btnAccion);
+
+    // Esperar confirmación real (recarga POST, error, aparición en grilla o limpieza del campo CPS) en vez de avanzar a ciegas
+    const saveDeadline = performance.now() + 6000;
+    while (performance.now() < saveDeadline) {
+      if (isPageUnloading || !getActivo()) return;
+      const postSaveErr = detectarMensajeErrorGeneXus();
+      if (postSaveErr && postSaveErr !== prevErr) {
+        playSound('error');
+        showToast(`⚠️ [${item.codigo}] ${postSaveErr}`, 'error');
+        detenerEmergencia(realIdx);
+        return;
+      }
+      if (obtenerCodigosGrabadosSGSS().has(item.codigo)) break;
+      const curCodEl = queryFirst(SELECTORS.codigoInput, true);
+      if (codEnCampo && curCodEl && !String(curCodEl.value || '').trim()) break;
+      await wait(45);
     }
 
-    await wait(getPauseMs() + 240);
+    if (isPageUnloading || !getActivo()) return;
+    await wait(Math.max(getPauseMs(), 220));
     if (isPageUnloading || !getActivo()) return;
 
     const postSaveErr = detectarMensajeErrorGeneXus();
-    if (postSaveErr) {
+    if (postSaveErr && postSaveErr !== prevErr) {
       playSound('error');
       showToast(`⚠️ [${item.codigo}] ${postSaveErr}`, 'error');
       detenerEmergencia(realIdx);
@@ -1752,13 +1817,21 @@
     const resetEl = document.getElementById('al-btn-reset-run');
     if (resetEl) resetEl.textContent = '↺';
     setHtml('al-menu-title-ico', ICO.menu);
-    setHtml('al-menu-clone', 'Guardar como nuevo');
-    setHtml('al-menu-load-defaults', 'Cargar paquetes sugeridos');
-    setHtml('al-menu-clear', 'Vaciar lista');
-    setHtml('al-menu-delete', 'Eliminar paquete');
-    setHtml('al-menu-help', 'Manual y atajos');
-    setHtml('al-menu-factory', 'Restaurar');
+    setHtml('al-menu-clone', `${ICO.clonar} Guardar como nuevo`);
+    setHtml('al-menu-load-defaults', `${ICO.paquetes} ¿Deseas cargar paquetes base?`);
+    setHtml('al-menu-clear', `${ICO.escoba} Vaciar lista`);
+    setHtml('al-menu-delete', `${ICO.basura} Eliminar paquete`);
+    setHtml('al-menu-help', `${ICO.manual} Manual y atajos`);
+    setHtml('al-menu-factory', `${ICO.reset} Restaurar`);
     setHtml('al-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
+    const spdLabels = {
+      turbo: `${ICO.turbo} Turbo`,
+      std: `${ICO.estandar} Estándar`,
+      audit: `${ICO.pausado} Pausado`
+    };
+    document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
+      if (spdLabels[b.dataset.setSpeed]) b.innerHTML = spdLabels[b.dataset.setSpeed];
+    });
   }
 
   function eliminarPaquete(nom) {
@@ -2270,7 +2343,7 @@
       #al-header:active { cursor: grabbing; }
       .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; pointer-events: none; }
 
-      #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; max-height: 92px; overflow-y: auto; scrollbar-width: thin; }
+      #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; overflow: visible !important; }
       #al-tabs-container .al-tab-btn { max-width: 145px; overflow: hidden; text-overflow: ellipsis; }
       .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background 0.14s ease, border-color 0.14s ease; }
       .al-tab-btn:active:not(:disabled) { transform: scale(0.97) !important; }
@@ -2584,29 +2657,29 @@
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Paquete activo</span><span id="al-menu-pack-name" style="font-weight:800;"></span></div>
             <div class="al-menu-row" style="margin-bottom:4px;">
-              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">Guardar como nuevo</button>
+              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">${ICO.clonar} Guardar como nuevo</button>
             </div>
             <div class="al-menu-row" style="margin-bottom:4px;">
-              <button type="button" id="al-menu-load-defaults" class="al-tab-btn al-menu-btn" title="Agregar paquetes sugeridos sin borrar los tuyos">Cargar paquetes sugeridos</button>
+              <button type="button" id="al-menu-load-defaults" class="al-tab-btn al-menu-btn" title="Agregar paquetes base sin borrar los tuyos">${ICO.paquetes} ¿Deseas cargar paquetes base?</button>
             </div>
             <div class="al-menu-row">
-              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">Vaciar lista</button>
-              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">Eliminar paquete</button>
+              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">${ICO.escoba} Vaciar lista</button>
+              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">${ICO.basura} Eliminar paquete</button>
             </div>
           </div>
 
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Velocidad de carga</span></div>
             <div class="al-menu-seg cols-3" style="margin-bottom:0;">
-              <button type="button" class="al-tab-btn" data-set-speed="turbo">Turbo</button>
-              <button type="button" class="al-tab-btn" data-set-speed="std">Estándar</button>
-              <button type="button" class="al-tab-btn" data-set-speed="audit">Pausado</button>
+              <button type="button" class="al-tab-btn" data-set-speed="turbo">${ICO.turbo} Turbo</button>
+              <button type="button" class="al-tab-btn" data-set-speed="std">${ICO.estandar} Estándar</button>
+              <button type="button" class="al-tab-btn" data-set-speed="audit">${ICO.pausado} Pausado</button>
             </div>
           </div>
 
           <div class="al-menu-row">
-            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">Manual y atajos</button>
-            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">Restaurar</button>
+            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">${ICO.manual} Manual y atajos</button>
+            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">${ICO.reset} Restaurar</button>
           </div>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
             Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
@@ -2623,7 +2696,7 @@
           </div>
           <ul style="margin:0;padding-left:16px;line-height:1.42;font-size:11.5px;">
             <li><b>Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>BORRADOR</code> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> en otra pestaña la fusiona aquí.</li>
-            <li><b>Paquetes sugeridos:</b> empieza limpio o agrega ejemplos desde el menú en <b>Cargar paquetes sugeridos</b>.</li>
+            <li><b>Paquetes base:</b> empieza limpio o carga los paquetes base desde el menú en <b>¿Deseas cargar paquetes base?</b>.</li>
             <li><b>Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
             <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl+Clic</code> suma o quita, <code>Shift+Clic</code> marca un rango y clic en la cabecera selecciona todas.</li>
             <li><b>Omitir o reactivar:</b> haz <b>clic derecho</b> sobre el icono de la fila para alternar <code>⊘</code>.</li>
@@ -2946,6 +3019,20 @@
     }
   });
 
+  window.addEventListener('sgss-presets-imported', () => {
+    try {
+      sessionStorage.removeItem(STORAGE.items);
+      sessionStorage.removeItem(STORAGE.activo);
+      sessionStorage.removeItem(STORAGE.queue);
+      if (document.getElementById('al-panel')) {
+        setItems(clonarItems(getPaqueteActual()));
+        renderTabs();
+        renderLista();
+        actualizarBotonInicioSegunSGSS();
+      }
+    } catch {}
+  });
+
   // ==========================================
   // 9. CARGA OFFLINE DE CATÁLOGO E ICONOS MV3
   // ==========================================
@@ -3004,13 +3091,32 @@
 
   function startLabMV3() {
     const flags = { mod_lab: true, mod_img: true };
+    let bootedLab = false;
+    let lazyObserver = null;
+
+    const tryBootIfReady = () => {
+      if (bootedLab || !existeFormularioLab()) return false;
+      const area = detectarContextoArea();
+      if (area === 'anatomia') return false;
+      if (area === 'imagenologia' && flags.mod_img === false) return false;
+      if (area === 'patologia' && flags.mod_lab === false) return false;
+      bootedLab = true;
+      if (lazyObserver) {
+        lazyObserver.disconnect();
+        lazyObserver = null;
+      }
+      __bootAutoLaboratorio();
+      return true;
+    };
+
     const launch = async () => {
       const ok = await esperarFormularioLab(3500);
-      if (!ok) return;
-      const area = detectarContextoArea();
-      if (area === 'imagenologia' && flags.mod_img === false) return;
-      if (area === 'patologia' && flags.mod_lab === false) return;
-      __bootAutoLaboratorio();
+      if (ok && tryBootIfReady()) return;
+      // Respaldo: si _CPSCOD se monta tras elegir Tipo de Estudio (DEFINE_TIPO_ESTUDIO), montar al aparecer
+      if (!bootedLab && document.body && typeof MutationObserver !== 'undefined') {
+        lazyObserver = new MutationObserver(() => { tryBootIfReady(); });
+        lazyObserver.observe(document.body, { childList: true, subtree: true });
+      }
     };
     const go = () => {
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', launch, { once: true });
@@ -3022,9 +3128,22 @@
           flags.mod_lab = res.mod_lab !== false;
           flags.mod_img = res.mod_img !== false;
         }
-        if (!flags.mod_lab && !flags.mod_img) return;
-        go();
+        if (flags.mod_lab || flags.mod_img) go();
       });
+      if (chrome.storage.onChanged) {
+        chrome.storage.onChanged.addListener((changes, area) => {
+          if (area !== 'local') return;
+          if (changes.mod_lab) flags.mod_lab = changes.mod_lab.newValue !== false;
+          if (changes.mod_img) flags.mod_img = changes.mod_img.newValue !== false;
+          if (changes.mod_lab || changes.mod_img) {
+            const curArea = detectarContextoArea();
+            const allowed = curArea === 'imagenologia' ? flags.mod_img : flags.mod_lab;
+            const panel = document.getElementById('al-panel');
+            if (panel) panel.style.display = allowed ? '' : 'none';
+            if (allowed && !bootedLab) tryBootIfReady();
+          }
+        });
+      }
     } else {
       go();
     }

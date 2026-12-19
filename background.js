@@ -41,9 +41,12 @@ function generateShiftTopic(shiftInfo) {
   return `essi-${shiftInfo.shortTag}-${hex}`;
 }
 
+let ensureShiftTopicInFlight = null;
+
 function ensureShiftTopic(forceRotate = false) {
+  if (!forceRotate && ensureShiftTopicInFlight) return ensureShiftTopicInFlight;
   const info = getCurrentShiftInfo();
-  return new Promise(resolve => {
+  const promise = new Promise(resolve => {
     chrome.storage.local.get(['ntfy_topic', 'ntfy_shift_slot'], (res) => {
       const data = res || {};
       const currentTopic = String(data.ntfy_topic || '').trim();
@@ -60,14 +63,21 @@ function ensureShiftTopic(forceRotate = false) {
         resolve({ topic: nextTopic, slot: info.slot, label: info.label, rotated: true });
       });
     });
+  }).finally(() => {
+    if (ensureShiftTopicInFlight === promise) ensureShiftTopicInFlight = null;
   });
+
+  if (!forceRotate) ensureShiftTopicInFlight = promise;
+  return promise;
 }
 
 function sanitizeHeaderValue(text, fallback) {
   const cleaned = String(text || fallback || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\r\n]+/g, ' ')
     .replace(/\b\d{7,}\b/g, '[REDACTADO]')
-    .replace(/[^\x20-\xFF]/g, '')
+    .replace(/[^\x20-\x7E]/g, '')
     .trim()
     .slice(0, 120);
   return cleaned || fallback || 'SGSS Alerta Topico';
@@ -91,9 +101,12 @@ function sendNtfyRequest(topic, title, body, sendResponse, extraMeta = {}) {
 
   const safeTitle = sanitizeHeaderValue(title, 'SGSS: Nuevo paciente en Topico');
   const safeBody = sanitizeNtfyBody(body);
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
 
   fetch(`https://ntfy.sh/${encodeURIComponent(cleanTopic)}`, {
     method: 'POST',
+    signal: controller ? controller.signal : undefined,
     headers: {
       'Title': safeTitle,
       'Priority': 'high',
@@ -102,8 +115,15 @@ function sendNtfyRequest(topic, title, body, sendResponse, extraMeta = {}) {
     },
     body: safeBody
   })
-    .then(r => sendResponse({ ok: r.ok, status: r.status, topic: cleanTopic, ...extraMeta }))
-    .catch(err => sendResponse({ ok: false, error: String(err), topic: cleanTopic, ...extraMeta }));
+    .then(r => {
+      if (timeoutId) clearTimeout(timeoutId);
+      sendResponse({ ok: r.ok, status: r.status, topic: cleanTopic, ...extraMeta });
+    })
+    .catch(err => {
+      if (timeoutId) clearTimeout(timeoutId);
+      const msg = (err && err.name === 'AbortError') ? 'Timeout de red/firewall (8s)' : String(err);
+      sendResponse({ ok: false, error: msg, topic: cleanTopic, ...extraMeta });
+    });
 }
 
 chrome.runtime.onInstalled.addListener(() => { ensureShiftTopic(false); });
