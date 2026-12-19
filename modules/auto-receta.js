@@ -11,7 +11,7 @@
   // Evitar montar Auto-Receta dentro del popup de búsqueda de farmacia (hbusmatselreccas)
   if (/hbusmatselreccas/i.test(location.pathname || '')) return;
 
-  const APP_VERSION = '42.0';
+  const APP_VERSION = '42.1';
   const App = {};
 
   // =========================================================================
@@ -99,6 +99,7 @@
     paquete:    `ar_pack_${TID}`,
     items:      `ar_items_${TID}`,
     temp_items: `ar_temp_items_${TID}`,
+    temp_origin:`ar_temp_origin_${TID}`,
     notes:      `ar_notes_${TID}`,
     min:        `ar_min_${TID}`,
     editor:     `ar_editor_${TID}`,
@@ -124,7 +125,8 @@
     ICON_MODE:           'ar_icon_mode_v41',
     PANEL_WIDTH:         'ar_panel_width_v3',
     METRICS:             'ar_metrics_v41',
-    ROW_CLIPBOARD:       'ar_row_clipboard_v41'
+    ROW_CLIPBOARD:       'ar_row_clipboard_v41',
+    WAND_CORRECTIONS:    'ar_wand_corr_v42'
   };
 
   const RUN_STATE_TTL_MS = 180000; // 3 min sin latido invalida una corrida colgada
@@ -141,7 +143,9 @@
     dias: '1',
     indicacion: '',
     omitido: false,
-    nombreSugerido: ''
+    nombreSugerido: '',
+    ambiguo: false,
+    wandQuery: ''
   });
 
   // Paquetes clínicos base (cargados desde data/presets_receta.json con respaldo mínimo offline)
@@ -706,7 +710,7 @@
   };
 
   // =========================================================================
-  // 4. DICCIONARIO EN RAM (SYNC v8), ÍNDICE DE PREFIJOS, CHIPS Y PARSER (NLP)
+  // 4. DICCIONARIO EN RAM (SYNC v9), ÍNDICE DE PREFIJOS, CHIPS Y PARSER (NLP)
   // =========================================================================
   let diccionarioEsSalud = [];
   let mapaSAP = {};
@@ -1241,6 +1245,68 @@
     return bestFamily;
   }
 
+  // Tall Man lettering (ISMP) solo visual en el desplegable para pares LASA
+  const LASA_TALLMAN = [
+    [/\bDOPAMINA\b/g, 'DOPamina'],
+    [/\bDOBUTAMINA\b/g, 'DOBUTamina'],
+    [/\bCEFAZOLINA\b/g, 'cefaZOLina'],
+    [/\bCEFOTAXIMA\b/g, 'cefoTAXima'],
+    [/\bCEFTRIAXONA\b/g, 'ceftriAXona'],
+    [/\bCEFTAZIDIMA\b/g, 'cefTAZidima'],
+    [/\bCEFEPIMA\b/g, 'cefePIMA'],
+    [/\bPREDNISONA\b/g, 'predniSONA'],
+    [/\bPREDNISOLONA\b/g, 'prednisoLONA'],
+    [/\bMETILPREDNISOLONA\b/g, 'METILprednisolona'],
+    [/\bNOREPINEFRINA\b/g, 'NORepinefrina'],
+    [/\bEPINEFRINA\b/g, 'EPINEFrina'],
+    [/\bEFEDRINA\b/g, 'EFEDrina'],
+    [/\bHIDROXIZINA\b/g, 'hidroXIZina'],
+    [/\bHIDRALAZINA\b/g, 'hidralAZina'],
+    [/\bMETFORMINA\b/g, 'metFORMina'],
+    [/\bMETRONIDAZOL\b/g, 'metRONIdazol'],
+    [/\bCLONAZEPAM\b/g, 'CLONazepam'],
+    [/\bDIAZEPAM\b/g, 'DIAZepam'],
+    [/\bLORAZEPAM\b/g, 'LORAzepam'],
+    [/\bNIFEDIPINO\b/g, 'NIFEdipino'],
+    [/\bNIMODIPINO\b/g, 'NIMOdipino'],
+    [/\bCARBAMAZEPINA\b/g, 'CARBAmazepina'],
+    [/\bOXCARBAZEPINA\b/g, 'OXcarbazepina'],
+    [/\bAMIKACINA\b/g, 'AMIKAcina'],
+    [/\bAZITROMICINA\b/g, 'AZITROmicina'],
+    [/\bCLARITROMICINA\b/g, 'CLARItromicina'],
+    [/\bCLINDAMICINA\b/g, 'CLINDAmicina']
+  ];
+
+  function aplicarTallManLASA(texto) {
+    let out = String(texto || '');
+    for (let i = 0; i < LASA_TALLMAN.length; i++) {
+      out = out.replace(LASA_TALLMAN[i][0], LASA_TALLMAN[i][1]);
+    }
+    return out;
+  }
+
+  function getWandCorrections() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS.WAND_CORRECTIONS) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveWandCorrection(queryKey, sap) {
+    const k = normalizarUnidades(queryKey || '');
+    const s = normalizarSap(sap || '');
+    if (!k || k.length < 3 || !s) return;
+    try {
+      const map = getWandCorrections();
+      map[k] = s;
+      const keys = Object.keys(map);
+      if (keys.length > 150) delete map[keys[0]];
+      localStorage.setItem(LS.WAND_CORRECTIONS, JSON.stringify(map));
+    } catch (e) {}
+  }
+
   function resolverCodigoSAP(textoEntrada) {
     const raw = String(textoEntrada || '').trim();
     if (!raw) return '';
@@ -1256,6 +1322,10 @@
       .trim();
 
     if (!limpio) return 'NO_PETITORIO';
+
+    // Priorizar corrección manual previa del médico para este término
+    const corrPrev = getWandCorrections()[limpio];
+    if (corrPrev && mapaSAP[corrPrev]) return corrPrev;
 
     if (/\b(HIPERSODIO|CLNA\s*20|NACL\s*20|SODIO\s*20)\b/.test(contextoOriginal)) {
       const hit = diccionarioEsSalud.find(r => /CLORURO DE SODIO/.test(r._NORM_NOMBRE) && /20\s*%/.test(r._NORM_NOMBRE));
@@ -1493,6 +1563,16 @@
 
         const sap = resolverCodigoSAP(parteParaResolver);
         const reg = sap && sap !== 'NO_PETITORIO' ? mapaSAP[sap] : null;
+        const normClave = normalizarUnidades(parteParaResolver)
+          .replace(/\b(EV|IV|IM|VO|SC|SL|PRN|STAT|C\/\s*\d+\s*H|CADA\s+\d+\s*(?:H|HR|HRS|HORAS?)|POR\s+\d+\s+DIAS?|X\s*\d+\s*D)\b/g, ' ')
+          .replace(/\s+/g, ' ').trim();
+        let esAmbiguo = false;
+        if (sap && sap !== 'NO_PETITORIO' && normClave.length >= 3 && !getWandCorrections()[normClave]) {
+          const top2 = App.Dict.buscarSugerenciasAgrupadas(normClave, 2);
+          if (top2.length >= 2 && (top2[0].score - top2[1].score) <= 18) {
+            esAmbiguo = true;
+          }
+        }
         const esEnvaseMultidosis = Boolean(reg && /\b(FR|FCO|JARABE|SUSPENSION|LIQUIDO ORAL|GOTAS|CREMA|UNGUENTO|POMADA|GEL|TU|TUBO|INH|SPRAY|NBZ|COLIRIO|LOCION)\b/.test(`${reg._NORM_NOMBRE} ${reg._NORM_DIF}`));
 
         const mCantExpl = norm.match(/(?:CANT(?:IDAD)?\.?\s*[:=]?\s*|#\s*)(\d+)/);
@@ -1545,7 +1625,9 @@
           dias,
           indicacion: indicacionLimpia,
           omitido: sap === 'NO_PETITORIO',
-          nombreSugerido: sap === 'NO_PETITORIO' ? parte.toUpperCase().slice(0, 60) : ''
+          nombreSugerido: sap === 'NO_PETITORIO' ? parte.toUpperCase().slice(0, 60) : '',
+          ambiguo: esAmbiguo,
+          wandQuery: normClave
         });
       });
 
@@ -1674,16 +1756,75 @@
       return '';
     },
 
+    leerSaldoActualGX() {
+      const el = document.getElementById('_SALACT') || document.querySelector('input[name="_SALACT"]');
+      if (!el) return null;
+      const raw = String(el.value || '').replace(',', '.').trim();
+      if (!raw) return null;
+      const num = parseFloat(raw);
+      return Number.isFinite(num) ? num : null;
+    },
+
+    clonarRecetaVisibleSGSS() {
+      const rows = [];
+      const seen = new Set();
+      const tablas = [...document.querySelectorAll('table[id$="MIGRILLA"], table[id*="MIGRILLA"], #Grid1ContainerTbl')];
+      for (let t = 0; t < tablas.length; t++) {
+        const tbl = tablas[t];
+        // Ignorar grilla editable de hospitalización si solo buscamos ítems grabados, pero leer sus inputs si existen
+        const trs = tbl.querySelectorAll('tbody tr, tr');
+        for (let r = 0; r < trs.length; r++) {
+          const tr = trs[r];
+          const inpCod = tr.querySelector('input[name*="MATCOD_"], input[id*="MATCOD_"]');
+          const spanCod = tr.querySelector('span[id*="MATCOD_"], td[id*="MATCOD_"]');
+          let rawCod = inpCod ? inpCod.value : (spanCod ? spanCod.textContent : '');
+          if (!rawCod) {
+            const tds = tr.querySelectorAll('td');
+            for (let k = 0; k < Math.min(3, tds.length); k++) {
+              const tx = (tds[k].textContent || '').trim();
+              if (/^\d{7,9}$/.test(tx)) { rawCod = tx; break; }
+            }
+          }
+          const sap = normalizarSap((rawCod || '').replace(/\D/g, ''));
+          if (!sap || seen.has(sap)) continue;
+
+          const inpCant = tr.querySelector('input[name*="SOLMADCAN_"], input[id*="SOLMADCAN_"]');
+          const inpDias = tr.querySelector('input[name*="SOLMADDIASCAN_"], input[id*="SOLMADDIASCAN_"]');
+          const inpInd = tr.querySelector('input[name*="SOLMADIND_"], input[id*="SOLMADIND_"]');
+          const tds = tr.querySelectorAll('td');
+
+          const cantRaw = (inpCant ? inpCant.value : (tds[4]?.textContent || tds[3]?.textContent || '1')).replace(',', '.').trim();
+          const diasRaw = (inpDias ? inpDias.value : (tds[5]?.textContent || tds[4]?.textContent || '1')).replace(',', '.').trim();
+          const indRaw = (inpInd ? inpInd.value : (tds[8]?.textContent || tds[5]?.textContent || '')).replace(/\s+/g, ' ').trim();
+
+          const cantNum = parseFloat(cantRaw);
+          const diasNum = parseFloat(diasRaw);
+          seen.add(sap);
+          rows.push({
+            codigo: sap,
+            cantidad: Number.isFinite(cantNum) && cantNum > 0 ? String(cantNum) : '1',
+            dias: Number.isFinite(diasNum) && diasNum > 0 ? String(diasNum) : '1',
+            indicacion: indRaw === '-' ? '' : indRaw,
+            omitido: false,
+            nombreSugerido: '',
+            ambiguo: false,
+            wandQuery: ''
+          });
+        }
+      }
+      return rows;
+    },
+
     clasificarErrorSGSS(errTxt) {
       const norm = normalizarTexto(errTxt || '');
-      if (/\bBLOQUEAD[OA]\b/.test(norm)) return '🔒 Material en almacén bloqueado';
-      if (/\b(SIN STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA])\b/.test(norm)) {
-        return '🚫 Medicamento agotado en stock';
+      if (/\bBLOQUEAD[OA]\b/.test(norm)) return 'Material en almacén bloqueado';
+      if (/\b(SIN STOCK|STOCK INSUFICIENTE|SALDO INSUFICIENTE|NO DISPONIBLE|AGOTAD[OA]|SALDO 0)\b/.test(norm)) {
+        return 'Medicamento agotado en stock';
       }
       if (/\b(YA EXISTE|DUPLICAD|YA SE ENCUENTRA REGISTRAD)\b/.test(norm)) {
-        return '⚠️ Medicamento ya registrado';
+        return 'Medicamento ya registrado';
       }
-      return '⚠️ Rechazado por SGSS';
+      return 'Rechazado por SGSS';
     },
 
     leerDescripcionActualGX() {
@@ -2154,12 +2295,22 @@
 
       const errPostWait = App.Engine.leerErrorGeneXus();
       const errActual = (errPostWait && errPostWait !== rs.lastErrorSeen) ? errPostWait : (errEsNuevoParaEste ? errAlEntrar : '');
+      const saldoActual = App.Engine.leerSaldoActualGX();
 
       if (!camposListos) {
-        const motivo = errActual || errPostWait || 'Campos bloqueados / no habilitados por SGSS';
+        const motivo = errActual || errPostWait || (saldoActual === 0 ? 'Sin stock en almacén (saldo 0)' : 'Campos bloqueados por SGSS');
         App.Engine.saltarItemActual(stepIdx, item, motivo);
         await wait(120);
         return App.State.getActivo() && !isPageUnloading;
+      }
+
+      if (saldoActual !== null && saldoActual <= 0 && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) {
+        const motivoStock = errActual || 'Sin stock en almacén (saldo 0)';
+        if (errActual || /hregrecetaemer/i.test(location.pathname || '')) {
+          App.Engine.saltarItemActual(stepIdx, item, motivoStock);
+          await wait(100);
+          return App.State.getActivo() && !isPageUnloading;
+        }
       }
 
       if (errActual) {
@@ -2231,9 +2382,8 @@
       const resGrabar = await App.Engine.waitForCondition(() => {
         const errNow = App.Engine.leerErrorGeneXus();
         if (errNow && errNow !== errAntesGrabar) return { tipo: 'ERROR', err: errNow };
+        if (App.Engine.obtenerCodigosEnSGSS().has(item.sap)) return { tipo: 'SAVED_AJAX' };
         const codEl = App.Engine.getCampo('MATCOD');
-        const formLimpio = !codEl || codEl.value.trim() === '' || !App.Engine.obtenerCamposGrabar();
-        if (App.Engine.obtenerCodigosEnSGSS().has(item.sap) && formLimpio) return { tipo: 'SAVED_AJAX' };
         if (codAntesGrabar && codEl && codEl.value.trim() === '') return { tipo: 'FORM_RESET' };
         return null;
       }, {
@@ -2243,13 +2393,30 @@
 
       if (isPageUnloading || !App.State.getActivo()) return false;
 
+      // Blindaje Emergencia: si el formulario se limpió antes de renderizarse la grilla MIGRILLA, confirmar SAP brevemente
+      if (resGrabar && resGrabar.tipo === 'FORM_RESET' && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) {
+        await App.Engine.waitForCondition(() => {
+          const errLate = App.Engine.leerErrorGeneXus();
+          if (errLate && errLate !== errAntesGrabar) return { tipo: 'ERROR', err: errLate };
+          if (App.Engine.obtenerCodigosEnSGSS().has(item.sap)) return { tipo: 'SAVED_AJAX' };
+          return null;
+        }, { timeoutMs: 550, pollMs: 35 });
+      }
+
+      if (isPageUnloading || !App.State.getActivo()) return false;
+
       // Si Grabar devolvió error vía AJAX (sin stock / material bloqueado), atribuirlo al ítem ACTUAL (no al siguiente) y notificar con toast explícito
-      if (resGrabar && resGrabar.tipo === 'ERROR') {
+      const errLateFinal = App.Engine.leerErrorGeneXus();
+      const errGrabarFinal = (resGrabar && resGrabar.tipo === 'ERROR')
+        ? resGrabar.err
+        : ((errLateFinal && errLateFinal !== errAntesGrabar && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) ? errLateFinal : '');
+
+      if (errGrabarFinal) {
         App.Metrics.record(m => { m.erroresServidorGX += 1; });
-        App.Engine.registrarAvisoInyeccion(item.sap, resGrabar.err, true);
+        App.Engine.registrarAvisoInyeccion(item.sap, errGrabarFinal, true);
         App.UI.playSound('error');
-        const etqGrabar = App.Engine.clasificarErrorSGSS(resGrabar.err);
-        App.UI.mostrarToast(`${etqGrabar}: ${item.display || item.sap}`, resGrabar.err, 'error');
+        const etqGrabar = App.Engine.clasificarErrorSGSS(errGrabarFinal);
+        App.UI.mostrarToast(`${etqGrabar}: ${item.display || item.sap}`, errGrabarFinal, 'error');
         App.UI.notificarEstadoTemporal(`${etqGrabar} [${item.sap}]`);
       }
 
@@ -2429,18 +2596,6 @@
       setHtml('ar-btn-clear-temp', ICO.escoba);
       setHtml('ar-wand-ok', `Cargar en ${ICO.rayo} TEMP`);
       setHtml('ar-grid-hdr-ico', renderIconoOficial('💊', 15));
-      setHtml('ar-menu-clone', `${ICO.copiar} Guardar como nuevo`);
-      setHtml('ar-menu-clear', `${ICO.escoba} Vaciar lista`);
-      setHtml('ar-menu-delete', `${ICO.basura} Eliminar paquete`);
-      setHtml('ar-menu-copy-packs', `${ICO.copiar} Copiar paquetes`);
-      setHtml('ar-menu-paste-packs', `${ICO.pegar} Pegar paquetes`);
-      setHtml('ar-menu-download-json', `${ICO.exp} Descargar archivo .json`);
-      setHtml('ar-menu-appear-lbl', `${ICO.tema} Apariencia y Motor`);
-      setHtml('ar-menu-sound-on', `${ICO.sonido} Sonido On`);
-      setHtml('ar-menu-sound-off', `${ICO.silencio} Silencio`);
-      setHtml('ar-menu-help', `${ICO.manual} Manual`);
-      setHtml('ar-menu-telemetry', `${ICO.bug} Diagnóstico`);
-      setHtml('ar-menu-factory-reset', `${ICO.fabrica} Fábrica`);
     },
 
     mostrarToast(titulo, detalle = '', tipo = 'error') {
@@ -2937,7 +3092,7 @@
             <div class="ar-ac-family ${isGroupActive ? 'is-active' : ''}" data-g="${gIdx}">
               <div class="ar-ac-fam-head">
                 <span class="ar-ac-emo">${emojiHtml}</span>
-                <span class="ar-ac-title" title="${escapeHtml(g.corto)}">${escapeHtml(g.corto)}</span>
+                <span class="ar-ac-title" title="${escapeHtml(g.corto)}">${escapeHtml(aplicarTallManLASA(g.corto))}</span>
                 <span class="ar-ac-count">${g.variants.length} op.</span>
               </div>
               <div class="ar-ac-chips">${chipsHtml}</div>
@@ -2951,7 +3106,7 @@
         const difBadge = it.DIFERENCIADOR
           ? `<span class="ar-ac-dif">${escapeHtml(it.DIFERENCIADOR)}</span>`
           : '';
-        const tituloFila = it.CUSTOM_DISPLAY || it.CORTO;
+        const tituloFila = it.CUSTOM_DISPLAY || aplicarTallManLASA(it.CORTO);
 
         return `
           <div class="ar-ac-item ${isGroupActive ? 'is-active' : ''}" data-g="${gIdx}" data-v="0" title="${escapeHtml(it.NOMBRE)}">
@@ -2998,9 +3153,13 @@
 
       const items = App.State.getItems();
       if (items[rowIndex]) {
+        if (items[rowIndex].wandQuery && chosen.SAP) {
+          saveWandCorrection(items[rowIndex].wandQuery, chosen.SAP);
+        }
         items[rowIndex].codigo = chosen.SAP;
         items[rowIndex].omitido = false;
         items[rowIndex].nombreSugerido = '';
+        items[rowIndex].ambiguo = false;
         App.State.autoGuardar(items, null, `Selección ${chosen.DISPLAY}`);
         App.UI.hideAutocomplete();
         App.UI.playSound('pop');
@@ -3056,6 +3215,8 @@
         extra.id = 'ar-sgss-status-styles';
         extra.textContent = `
           .ar-row span[id^="ar-ico-"] { position: relative !important; }
+          #ar-panel button:focus-visible, #ar-panel input:focus-visible, #ar-panel textarea:focus-visible { outline: 2px solid #2563eb !important; outline-offset: 1px !important; }
+          .ar-cod.is-ambiguous { border-color: #f59e0b !important; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4) !important; }
           .ar-item.is-error:not(.is-selected):not(.is-current) {
             border-left-color: #ef4444 !important;
             background-color: rgba(239, 68, 68, 0.14) !important;
@@ -3193,22 +3354,67 @@
       const esTemp = App.State.getPaqueteActual() === '⚡ TEMP';
       const btnToTemp = document.getElementById('ar-btn-to-temp');
       const btnClearTemp = document.getElementById('ar-btn-clear-temp');
+      const lblOrigin = document.getElementById('ar-temp-origin');
       if (btnToTemp) btnToTemp.style.setProperty('display', esTemp ? 'none' : 'inline-flex', 'important');
       if (btnClearTemp) btnClearTemp.style.setProperty('display', esTemp ? 'inline-flex' : 'none', 'important');
+      if (lblOrigin) {
+        const origen = esTemp ? (sessionStorage.getItem(STORAGE.temp_origin) || '') : '';
+        lblOrigin.textContent = origen ? `Base: ${origen}` : '';
+        lblOrigin.style.display = origen ? 'inline-block' : 'none';
+      }
     },
 
     vaciarListaActual() {
       if (App.UI.bloqueadoPorInyeccion()) return;
       const nom = App.State.getPaqueteActual();
+      if (nom === '⚡ TEMP') sessionStorage.removeItem(STORAGE.temp_origin);
       const vacio = [EMPTY_ROW()];
       App.State.autoGuardar(vacio, nom, `Vaciado de ${nom}`);
       App.State.setOpenNotes([]);
       clearSelection();
       App.State.resetRunState();
       App.UI.playSound('pop');
+      App.UI.renderPackActionButtons();
       App.UI.renderLista();
       App.UI.actualizarBotonInicioSegunSGSS();
-      App.UI.notificarEstadoTemporal(`🧹 Lista "${nom}" vaciada (Ctrl+Z para deshacer)`);
+      App.UI.notificarEstadoTemporal(`Lista "${nom}" vaciada (Ctrl+Z deshacer)`);
+    },
+
+    eliminarPaqueteConfirmado(nom) {
+      if (App.UI.bloqueadoPorInyeccion()) return;
+      if (!nom || nom === '⚡ TEMP') return App.UI.vaciarListaActual();
+      App.UI.abrirDialogoInline({
+        titulo: 'Eliminar paquete',
+        mensaje: `¿Eliminar el paquete "${nom}"?`,
+        conInput: false,
+        textoOk: 'Eliminar',
+        onConfirm: () => {
+          const eraDefault = Boolean(PAQUETES_DEFECTO[nom]);
+          let c = {};
+          try { c = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}'); } catch (e) {}
+          delete c[nom];
+          localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(c));
+          if (eraDefault) {
+            const delSet = new Set(App.State.getDeletedDefaults());
+            delSet.add(nom);
+            localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(Array.from(delSet)));
+          }
+          const r = Object.keys(App.State.getTodosLosPaquetes());
+          const nuevoPack = r.length > 0 ? r[0] : '⚡ TEMP';
+          App.State.setPaqueteActual(nuevoPack);
+          const nuevosItems = App.State.clonarItems(nuevoPack);
+          App.State.setItems(nuevosItems);
+          App.State.pushHistory(nuevosItems, nuevoPack, `Borrado paquete ${nom}`);
+          App.State.setOpenNotes([]);
+          clearSelection();
+          App.State.resetRunState();
+          App.UI.renderTabs();
+          App.UI.renderLista();
+          App.UI.actualizarBotonInicioSegunSGSS(nuevosItems);
+          App.UI.playSound('pop');
+          App.UI.notificarEstadoTemporal(`Eliminado: ${nom}`);
+        }
+      });
     },
 
     sincronizarMenuAcciones() {
@@ -3221,21 +3427,9 @@
       const btnDel = document.getElementById('ar-menu-delete');
       if (btnDel) btnDel.style.setProperty('display', esTemp ? 'none' : 'inline-flex', 'important');
 
-      const skin = App.UI.getSkinActual();
-      document.querySelectorAll('#ar-menu-modal [data-set-skin]').forEach(b => {
-        b.classList.toggle('active', b.dataset.setSkin === skin);
-      });
-      const icoMode = getIconModeGlobal();
-      document.querySelectorAll('#ar-menu-modal [data-set-icon]').forEach(b => {
-        b.classList.toggle('active', b.dataset.setIcon === icoMode);
-      });
       const spd = App.State.getSpeedMode();
       document.querySelectorAll('#ar-menu-modal [data-set-speed]').forEach(b => {
         b.classList.toggle('active', b.dataset.setSpeed === spd);
-      });
-      const muted = App.State.isMuted();
-      document.querySelectorAll('#ar-menu-modal [data-set-mute]').forEach(b => {
-        b.classList.toggle('active', (b.dataset.setMute === '1') === muted);
       });
     },
 
@@ -3247,15 +3441,46 @@
       const actual = App.State.getPaqueteActual();
 
       Object.keys(packs).forEach(p => {
+        const isAct = p === actual;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'ar-tab-btn' + (p === actual ? ' active' : '');
-        if (p === '⚡ TEMP') btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">TEMP</span>`;
-        else btn.textContent = p.length > 11 ? p.substring(0, 11) + '.' : p;
-        btn.title = `${p}\nClic Izq: Abrir | Clic Der: Fusionar en paquete actual (omite duplicados)`;
+        btn.className = 'ar-tab-btn' + (isAct ? ' active' : '');
+        if (p === '⚡ TEMP') {
+          btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">TEMP</span>`;
+        } else {
+          const lbl = p.length > 11 ? p.substring(0, 11) + '.' : p;
+          btn.textContent = lbl;
+        }
+        btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
 
-        btn.onclick = () => {
+        // Usar mousedown con preventDefault evita que el blur/change de un input mueva la barra antes del clic,
+        // y detectar doble clic por marca de tiempo permite abrir/cerrar el editor incluso al cambiar de pestaña.
+        btn.addEventListener('mousedown', e => {
+          if (e.button !== 0) return;
+          e.preventDefault();
           if (App.UI.bloqueadoPorInyeccion()) return;
+          const now = Date.now();
+          const esDobleClic = (App.UI._lastTabClickPack === p && (now - (App.UI._lastTabClickTs || 0)) < 420);
+          if (esDobleClic) {
+            App.UI._lastTabClickPack = null;
+            App.UI._lastTabClickTs = 0;
+            sessionStorage.setItem(STORAGE.editor, sessionStorage.getItem(STORAGE.editor) === '1' ? '0' : '1');
+            App.UI.playSound('pop');
+            App.UI.actualizarEditor();
+            App.UI.renderTabs();
+            return;
+          }
+          App.UI._lastTabClickPack = p;
+          App.UI._lastTabClickTs = now;
+          if (p === App.State.getPaqueteActual()) return;
+
+          // Guardar cambio pendiente de input activo sin re-renderizar antes de cambiar de pestaña
+          const ae = document.activeElement;
+          if (ae && ae.closest && ae.closest('#ar-lista') && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+            ae.dataset.skipRender = '1';
+            ae.dispatchEvent(new Event('change'));
+            ae.blur();
+          }
           App.State.setPaqueteActual(p);
           const cloned = App.State.clonarItems(p);
           App.State.setItems(cloned);
@@ -3266,7 +3491,7 @@
           App.UI.renderTabs();
           App.UI.renderLista();
           App.UI.actualizarBotonInicioSegunSGSS(cloned);
-        };
+        });
 
         btn.addEventListener('contextmenu', e => {
           e.preventDefault();
@@ -3379,7 +3604,7 @@
           <div class="ar-item ${it.omitido ? 'is-omitted' : ''}" data-i="${i}">
             <div class="ar-row">
               <span id="ar-ico-${i}" data-i="${i}" data-emoji="${escapeHtml(infoMed.icono)}" data-rendered-key="${escapeHtml(infoMed.icono)}" title="Clic: Seleccionar fila | Ctrl+Clic: Múltiple | Shift+Clic: Rango | Clic Der: Omitir/Reactivar (⊘)">${icoHtml}</span>
-              <input class="ar-cod ${fontClass} ${invalido ? 'is-invalid' : ''} ${isDup ? 'is-duplicate' : ''}" autocomplete="off" data-kind="codigo" data-i="${i}" data-dup="${isDup ? '1' : '0'}" value="${escapeHtml(App.Dict.formatearCelda(it))}" placeholder="${placeholderTxt}" />
+              <input class="ar-cod ${fontClass} ${invalido ? 'is-invalid' : ''} ${isDup ? 'is-duplicate' : ''} ${it.ambiguo ? 'is-ambiguous' : ''}" autocomplete="one-time-code" data-kind="codigo" data-i="${i}" data-dup="${isDup ? '1' : '0'}" value="${escapeHtml(App.Dict.formatearCelda(it))}" placeholder="${placeholderTxt}" />
               <input class="ar-mono ${warnCoherencia ? 'is-warn' : ''}" data-kind="cantidad" data-i="${i}" value="${escapeHtml(it.cantidad)}" title="${warnCoherencia ? '⚠️ ' + escapeHtml(warnCoherencia) : 'Cantidad (Rueda del ratón para subir/bajar)'}" />
               <input class="ar-mono" data-kind="dias" data-i="${i}" value="${escapeHtml(it.dias)}" title="Días (Rueda del ratón para subir/bajar)" />
               <button type="button" class="ar-tab-btn ar-btn-nota ${openNotes.includes(i) ? 'active' : ''}" data-i="${i}" title="Clic: Ver Indicación | Shift+Clic: Abrir/Cerrar Todas">${ICO.ind}</button>
@@ -3670,18 +3895,25 @@
           if (kind === 'codigo') {
             App.UI.hideAutocomplete();
             if (inp.dataset.selectedSap) {
+              if (items[i].wandQuery) saveWandCorrection(items[i].wandQuery, inp.dataset.selectedSap);
               items[i].codigo = inp.dataset.selectedSap;
               items[i].omitido = false;
               items[i].nombreSugerido = '';
+              items[i].ambiguo = false;
               delete inp.dataset.selectedSap;
             } else {
               const rawVal = inp.value.replace(/^⚠️\s*/, '').trim();
               if (!rawVal) {
                 items[i].codigo = '';
                 items[i].nombreSugerido = '';
+                items[i].ambiguo = false;
               } else {
                 const resuelto = resolverCodigoSAP(rawVal);
+                if (resuelto && resuelto !== 'NO_PETITORIO' && items[i].wandQuery) {
+                  saveWandCorrection(items[i].wandQuery, resuelto);
+                }
                 items[i].codigo = resuelto;
+                items[i].ambiguo = false;
                 if (resuelto !== 'NO_PETITORIO') {
                   items[i].omitido = false;
                   items[i].nombreSugerido = '';
@@ -3700,9 +3932,13 @@
             items[i][kind] = inp.value.toUpperCase().trim();
           }
 
+          const skipRender = inp.dataset.skipRender === '1';
+          delete inp.dataset.skipRender;
           App.State.autoGuardar(items, null, `Edición de ${kind}`);
-          App.UI.renderLista();
-          App.UI.actualizarBotonInicioSegunSGSS(items);
+          if (!skipRender) {
+            App.UI.renderLista();
+            App.UI.actualizarBotonInicioSegunSGSS(items);
+          }
         });
 
         if (inp.tagName === 'INPUT' && (kind === 'cantidad' || kind === 'dias')) {
@@ -3803,15 +4039,18 @@
           const avisoSGSS = enSGSSNow
             ? '<div style="color:#10b981;font-weight:700;margin-top:2px;">✓ Ya registrado en esta receta SGSS (se omitirá al iniciar)</div>'
             : '';
+          const avisoAmb = item.ambiguo
+            ? '<div style="color:#f59e0b;font-weight:700;margin-top:2px;">Coincidencia ambigua: verifica la presentación</div>'
+            : '';
           const avisoDup = targetEl.dataset.dup === '1'
-            ? '<div style="color:#f59e0b;font-weight:700;margin-top:2px;">⚠️ INSUMO DUPLICADO EN LA LISTA</div>'
+            ? '<div style="color:#f59e0b;font-weight:700;margin-top:2px;">Insumo duplicado en la lista</div>'
             : '';
           const hermanos = (item.codigo && item.codigo !== 'NO_PETITORIO')
             ? (App.Dict.obtenerHermanos(item.codigo).length > 1
-              ? '<div style="opacity:0.75;font-size:10px;margin-top:3px;">Clic derecho: cambiar presentación · Ctrl+Clic derecho: renombrar</div>'
-              : '<div style="opacity:0.75;font-size:10px;margin-top:3px;">Ctrl+Clic derecho: renombrar etiqueta local</div>')
+              ? '<div style="opacity:0.75;font-size:10.5px;margin-top:3px;">Clic derecho: presentación · Ctrl+Clic der.: renombrar</div>'
+              : '<div style="opacity:0.75;font-size:10.5px;margin-top:3px;">Ctrl+Clic derecho: renombrar etiqueta local</div>')
             : '';
-          tt.innerHTML = `${icoPreview} <b>[${escapeHtml(item.codigo || 'SIN CÓDIGO')}]</b> ${escapeHtml(med.texto)}${estadoOmitido}${avisoErr}${avisoSGSS}${avisoDup}${hermanos}`;
+          tt.innerHTML = `${icoPreview} <b>[${escapeHtml(item.codigo || 'SIN CÓDIGO')}]</b> ${escapeHtml(med.texto)}${estadoOmitido}${avisoErr}${avisoAmb}${avisoSGSS}${avisoDup}${hermanos}`;
           tt.style.display = 'block';
           const rect = targetEl.getBoundingClientRect();
           const offsetTop = rect.top - tt.offsetHeight - 5;
@@ -3914,6 +4153,14 @@
       }
     },
 
+    anclarEnEsquina(panel) {
+      if (!panel) return;
+      panel.style.left = 'auto';
+      panel.style.top = 'auto';
+      panel.style.bottom = '20px';
+      panel.style.right = '20px';
+    },
+
     toggleMinimize() {
       const panel = document.getElementById('ar-panel');
       if (!panel) return;
@@ -3922,14 +4169,12 @@
       if (isMin) {
         sessionStorage.setItem(STORAGE.min, '0');
         App.UI.playSound('pop');
+        App.UI.anclarEnEsquina(panel);
         App.UI.aplicarMinimizado(panel);
       } else {
         App.UI.setModalOpenState(false);
         sessionStorage.setItem(STORAGE.min, '1');
-        panel.style.left = 'auto';
-        panel.style.top = 'auto';
-        panel.style.bottom = '20px';
-        panel.style.right = '20px';
+        App.UI.anclarEnEsquina(panel);
         App.UI.aplicarMinimizado(panel);
       }
     },
@@ -3945,6 +4190,7 @@
     actualizarEditor() {
       const ed = document.getElementById('ar-editor-container');
       if (ed) ed.style.display = sessionStorage.getItem(STORAGE.editor) === '1' ? 'block' : 'none';
+      App.UI.anclarEnEsquina(document.getElementById('ar-panel'));
     },
 
     renderSwitchIndicaciones() {
@@ -4057,9 +4303,10 @@
                   <label class="ar-checkbox-label"><input type="checkbox" id="ar-chk-indicaciones" class="ar-checkbox-native"> Ind:</label>
                   <button type="button" id="ar-btn-modo-ind" class="ar-tab-btn" style="font-weight:700; padding:2px 7px;" title="Alternar entre colocar 'RP' o la posología detallada"></button>
                 </div>
-                <div style="display:flex; gap:4px;">
-                  <button type="button" id="ar-btn-to-temp" class="ar-tab-btn" style="padding:2px 8px;display:inline-flex;align-items:center;gap:4px;" title="Enviar copia de este paquete a ⚡ TEMP para editar sin alterar el original">${SVG_SEND_TEMP} ${ICO.rayo}</button>
-                  <button type="button" id="ar-btn-clear-temp" class="ar-tab-btn" style="padding:2px 7px;display:none;align-items:center;justify-content:center;" title="Vaciar lista temporal ⚡ TEMP (Ctrl+Z para deshacer)">${ICO.escoba}</button>
+                <div style="display:flex; gap:5px; align-items:center;">
+                  <span id="ar-temp-origin" style="display:none;font-size:10.5px;opacity:0.8;font-weight:600;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                  <button type="button" id="ar-btn-to-temp" class="ar-tab-btn" style="padding:2px 8px;display:inline-flex;align-items:center;gap:4px;" title="Enviar copia a TEMP sin alterar el paquete original">${SVG_SEND_TEMP} ${ICO.rayo}</button>
+                  <button type="button" id="ar-btn-clear-temp" class="ar-tab-btn" style="padding:2px 7px;display:none;align-items:center;justify-content:center;" title="Vaciar TEMP (Ctrl+Z deshacer)">${ICO.escoba}</button>
                 </div>
               </div>
               <div class="ar-grid-header">
@@ -4077,7 +4324,7 @@
               <button type="button" id="ar-btn-reset" class="ar-tab-btn" title="Reiniciar estado e ignorar marcas SGSS para forzar la próxima inyección" style="padding:4px 12px;font-size:15px;font-weight:bold;">↺</button>
             </div>
             <div id="ar-status-bar" style="margin-top:auto;">
-              <span id="ar-status-text" style="cursor:pointer;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Clic para verificar faltantes contra la grilla SGSS">Cargando...</span>
+              <span id="ar-status-text" aria-live="polite" style="cursor:pointer;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Clic para verificar faltantes contra la grilla SGSS">Cargando...</span>
             </div>
           </div>
         </div>
@@ -4117,30 +4364,30 @@
                <button type="button" id="ar-btn-close-help" class="ar-tab-btn" style="font-weight:bold; margin-top:-8px; padding:2px 7px!important;">×</button>
             </div>
             <div class="ar-help-section">
-              <b>1. Buscador Inteligente (Petitorio v9)</b>
+              <b>1. Buscador y pestañas (Petitorio v9)</b>
               <ul class="ar-help-list">
-                <li>Ordena por coincidencia exacta y frecuencia clínica (<code>hipersodio</code>, <code>kalium</code>, <code>dextrosa 5% 100cc</code>, <code>clna 1l</code>, <code>vicryl 3/0</code>).</li>
-                <li>Las familias con variantes se agrupan en <b>chips</b> navegables con clic o <code>↑↓</code> / <code>←→</code> y <code>Enter</code>.</li>
-                <li><b>Clic derecho en un fármaco:</b> Cambia de calibre/presentación en 1 clic. <b>Ctrl + Clic derecho:</b> Renombra la etiqueta local en cualquier fármaco (vacío restaura el oficial).</li>
+                <li>Ordena por coincidencia y frecuencia de uso (<code>hipersodio</code>, <code>kalium</code>, <code>dextrosa 5% 100cc</code>, <code>clna 1l</code>, <code>vicryl 3/0</code>).</li>
+                <li>Las presentaciones de una misma familia se agrupan en <b>chips</b> navegables con clic o <code>↑↓</code> / <code>←→</code> y <code>Enter</code>.</li>
+                <li><b>Doble clic en una pestaña:</b> abre u oculta la lista de medicamentos. <b>Clic derecho en otra pestaña:</b> la suma al paquete abierto.</li>
+                <li><b>Clic derecho en un fármaco:</b> cambia de calibre o presentación. <b>Ctrl + Clic derecho:</b> edita su etiqueta local (vacío restaura el nombre oficial).</li>
               </ul>
             </div>
             <div class="ar-help-section">
-              <b>2. Selección Checkbox en Emoji, Bloqueo y Fusión</b>
+              <b>2. Selección, omisión y carga diferencial</b>
               <ul class="ar-help-list">
-                <li><b>Selección estilo Windows en el emoji:</b> <code>Clic</code> selecciona una fila, <code>Ctrl + Clic</code> suma/quita filas sueltas, <code>Shift + Clic</code> marca rango (clic en 💊 arriba selecciona todas).</li>
-                <li><b>Clic derecho en el emoji:</b> Omite / reactiva (<code>⊘</code>) ese medicamento. Botón <code>↺</code> reinicia e ignora marcas SGSS en la siguiente pasada.</li>
-                <li><b>Copiar / Pegar filas:</b> Marca los emojis que quieras, pulsa <code>Ctrl + C</code>, cambia de pestaña y pulsa <code>Ctrl + V</code> (omite duplicados).</li>
-                <li><b>Fusión 1-clic:</b> <b>Clic derecho sobre otra pestaña</b> suma todo ese paquete al paquete abierto (omitiendo SAP duplicados).</li>
-                <li><b>Cola Diferencial + Fast-Path Boot:</b> Salta los códigos ya grabados en SGSS e inyecta solo los nuevos sin recargar recursos entre medicamentos.</li>
+                <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl + Clic</code> suma/quita filas, <code>Shift + Clic</code> marca un rango (clic en 💊 arriba selecciona todas).</li>
+                <li><b>Clic derecho en el icono:</b> omite o reactiva (<code>⊘</code>) ese medicamento. El botón <code>↺</code> reinicia las marcas de la corrida.</li>
+                <li><b>Copiar / Pegar filas:</b> marca los iconos, pulsa <code>Ctrl + C</code>, cambia de pestaña y pulsa <code>Ctrl + V</code>.</li>
+                <li><b>Cola diferencial:</b> omite los códigos ya cargados en SGSS e ingresa solo los pendientes.</li>
               </ul>
             </div>
             <div class="ar-help-section">
-              <b>3. Atajos, Temas y Velocidad</b>
+              <b>3. Atajos y menú</b>
               <ul class="ar-help-list">
-                <li><code>Escape</code>: Detiene la inyección de inmediato. <code>Ctrl + Espacio</code>: Minimiza/Muestra el panel.</li>
-                <li><code>Ctrl + Z</code> / <code>Ctrl + Y</code>: Deshace o rehace cambios (solo con el panel abierto y fuera de campos de texto).</li>
-                <li><code>Ctrl + Shift + C</code>: Copia telemetría, métricas anónimas y log del parser.</li>
-                <li><b>Menú ⚙️ (cabecera):</b> Centraliza duplicar/borrar paquete, copiar/pegar paquetes entre PCs, temas, iconos, velocidad, sonido, diagnóstico y reset de fábrica.</li>
+                <li><code>Escape</code>: detiene la carga de inmediato. <code>Alt + Q</code>: oculta o muestra el panel.</li>
+                <li><code>Ctrl + Z</code> / <code>Ctrl + Y</code>: deshace o rehace cambios (con la lista abierta y fuera de campos de texto).</li>
+                <li><b>Menú ⚙️:</b> clona la receta visible del SGSS (Re-recetar), duplica o elimina paquetes, ajusta velocidad y copia/pega respaldo.</li>
+                <li><b>Apariencia y sonido:</b> se configuran de forma global desde el icono de ESSI Tools en la barra del navegador.</li>
               </ul>
             </div>
             <div class="ar-modal-footer" style="text-align:center;">
@@ -4149,70 +4396,58 @@
           </div>
         </div>
 
-        <div id="ar-menu-modal" class="ar-modal-overlay">
+        <div id="ar-menu-modal" class="ar-modal-overlay" role="dialog" aria-label="Menú Auto-Receta">
           <div class="ar-modal-box" style="max-width:308px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <h4 style="display:flex;align-items:center;gap:6px;border-bottom:none;margin:0;"><span id="ar-menu-title-ico">${ICO.menu}</span> Menú</h4>
-              <button type="button" id="ar-menu-close-x" class="ar-tab-btn" style="font-weight:bold; padding:2px 7px!important;">×</button>
+              <button type="button" id="ar-menu-close-x" class="ar-tab-btn" aria-label="Cerrar menú" style="font-weight:bold; padding:2px 7px!important;">×</button>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Paquete actual</span><span id="ar-menu-pack-name" style="opacity:0.95;font-weight:800;"></span></div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">${ICO.copiar} Guardar como nuevo</button>
+                <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Guardar como nuevo</button>
               </div>
-              <div class="ar-menu-row">
-                <button type="button" id="ar-menu-clear" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Deja el paquete actual con una sola fila vacía (Ctrl+Z para deshacer)">${ICO.escoba} Vaciar lista</button>
-                <button type="button" id="ar-menu-delete" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;" title="Eliminar la pestaña de este paquete">${ICO.basura} Eliminar paquete</button>
-              </div>
-            </div>
-
-            <div class="ar-menu-sec">
-              <div class="ar-menu-lbl"><span>Pasar a otra PC / Respaldo</span></div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Copia tus paquetes y renombrados al portapapeles para pegarlos en otra PC">${ICO.copiar} Copiar paquetes</button>
-                <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Pega el texto o JSON de paquetes copiado desde otra PC">${ICO.pegar} Pegar paquetes</button>
+                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Clonar medicamentos visibles en SGSS hacia TEMP">Re-recetar desde SGSS</button>
               </div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Descargar archivo .json en Descargas">${ICO.exp} Descargar archivo .json</button>
+                <button type="button" id="ar-menu-clear" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Dejar una sola fila vacía">Vaciar lista</button>
+                <button type="button" id="ar-menu-delete" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;" title="Eliminar este paquete">Eliminar paquete</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
-              <div class="ar-menu-lbl"><span id="ar-menu-appear-lbl" style="display:inline-flex;align-items:center;gap:4px;">${ICO.tema} Apariencia y Motor</span></div>
-              <div class="ar-menu-seg cols-4">
-                <button type="button" class="ar-tab-btn" data-set-skin="studio">Dark</button>
-                <button type="button" class="ar-tab-btn" data-set-skin="light">Light</button>
-                <button type="button" class="ar-tab-btn" data-set-skin="teal">Teal</button>
-                <button type="button" class="ar-tab-btn" data-set-skin="win95">Win95</button>
+              <div class="ar-menu-lbl"><span>Respaldo rápido</span></div>
+              <div class="ar-menu-row" style="margin-bottom:4px;">
+                <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Copiar paquetes</button>
+                <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Pegar paquetes</button>
               </div>
-              <div class="ar-menu-seg cols-2">
-                <button type="button" class="ar-tab-btn" data-set-icon="noto">Iconos Noto</button>
-                <button type="button" class="ar-tab-btn" data-set-icon="fluent">Iconos 3D</button>
+              <div class="ar-menu-row">
+                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Descargar .json</button>
               </div>
-              <div class="ar-menu-seg cols-3">
+            </div>
+
+            <div class="ar-menu-sec">
+              <div class="ar-menu-lbl"><span>Velocidad del motor</span></div>
+              <div class="ar-menu-seg cols-3" style="margin-bottom:0;">
                 <button type="button" class="ar-tab-btn" data-set-speed="turbo">Turbo</button>
                 <button type="button" class="ar-tab-btn" data-set-speed="std">Estándar</button>
                 <button type="button" class="ar-tab-btn" data-set-speed="audit">Pausado</button>
-              </div>
-              <div class="ar-menu-seg cols-2" style="margin-bottom:0;">
-                <button type="button" id="ar-menu-sound-on" class="ar-tab-btn" style="display:inline-flex;align-items:center;gap:4px;" data-set-mute="0">${ICO.sonido} Sonido On</button>
-                <button type="button" id="ar-menu-sound-off" class="ar-tab-btn" style="display:inline-flex;align-items:center;gap:4px;" data-set-mute="1">${ICO.silencio} Silencio</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Soporte</span></div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-help" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">${ICO.manual} Manual</button>
-                <button type="button" id="ar-menu-telemetry" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">${ICO.bug} Diagnóstico</button>
-                <button type="button" id="ar-menu-factory-reset" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;" title="Restablecer paquetes y preferencias de fábrica">${ICO.fabrica} Fábrica</button>
+                <button type="button" id="ar-menu-help" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Manual</button>
+                <button type="button" id="ar-menu-telemetry" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Diagnóstico</button>
+                <button type="button" id="ar-menu-factory-reset" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;">Fábrica</button>
               </div>
             </div>
 
             <div class="ar-menu-credits">
-              <b>Auto-Receta SGSS EsSalud</b> · v${APP_VERSION}<br>
-              Stanyyer Isai Garcia Aguilar
+              Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
             </div>
           </div>
         </div>
@@ -4233,9 +4468,12 @@
       `;
       document.body.appendChild(panel);
 
+      let lastPanelWidth = panel.style.width || '';
       panel.addEventListener('mouseup', () => {
-        if (!panel.classList.contains('ar-minimized') && panel.style.width) {
+        if (!panel.classList.contains('ar-minimized') && panel.style.width && panel.style.width !== lastPanelWidth) {
+          lastPanelWidth = panel.style.width;
           localStorage.setItem(LS.PANEL_WIDTH, panel.style.width);
+          App.UI.anclarEnEsquina(panel);
         }
       });
 
@@ -4256,12 +4494,7 @@
 
       document.addEventListener('keydown', e => {
         if (e.repeat) return;
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
-          e.preventDefault();
-          App.State.copiarTelemetria();
-          return;
-        }
-        if ((e.altKey && e.key.toLowerCase() === 'q') || (e.altKey && e.key.toLowerCase() === 'z')) {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'q') {
           e.preventDefault();
           App.UI.toggleMinimize();
           return;
@@ -4416,43 +4649,34 @@
         App.UI.vaciarListaActual();
       });
 
-      document.getElementById('ar-menu-delete').addEventListener('click', () => {
+      document.getElementById('ar-menu-represcribe').addEventListener('click', () => {
         cerrarMenu();
         if (App.UI.bloqueadoPorInyeccion()) return;
-        const nom = App.State.getPaqueteActual();
-        if (nom === '⚡ TEMP') return App.UI.vaciarListaActual();
-        App.UI.abrirDialogoInline({
-          titulo: '🗑️ Eliminar Paquete',
-          mensaje: `¿Seguro que deseas eliminar el paquete "${nom}"?`,
-          conInput: false,
-          textoOk: 'Eliminar',
-          onConfirm: () => {
-            const eraDefault = Boolean(PAQUETES_DEFECTO[nom]);
-            let c = {};
-            try { c = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}'); } catch (e) {}
-            delete c[nom];
-            localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(c));
-            if (eraDefault) {
-              const delSet = new Set(App.State.getDeletedDefaults());
-              delSet.add(nom);
-              localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(Array.from(delSet)));
-            }
-            const r = Object.keys(App.State.getTodosLosPaquetes());
-            const nuevoPack = r.length > 0 ? r[0] : '⚡ TEMP';
-            App.State.setPaqueteActual(nuevoPack);
-            const nuevosItems = App.State.clonarItems(nuevoPack);
-            App.State.setItems(nuevosItems);
-            App.State.pushHistory(nuevosItems, nuevoPack, `Borrado paquete ${nom}`);
-            App.State.setOpenNotes([]);
-            clearSelection();
-            App.State.resetRunState();
-            App.UI.renderTabs();
-            App.UI.renderLista();
-            App.UI.actualizarBotonInicioSegunSGSS(nuevosItems);
-            App.UI.playSound('pop');
-            App.UI.notificarEstadoTemporal(`🗑️ Paquete "${nom}" eliminado`);
-          }
-        });
+        const clonados = App.Engine.clonarRecetaVisibleSGSS();
+        if (!clonados.length) {
+          App.UI.playSound('error');
+          App.UI.notificarEstadoTemporal('No hay medicamentos visibles en la grilla SGSS');
+          return;
+        }
+        sessionStorage.setItem(STORAGE.temp_origin, 'Receta SGSS');
+        App.State.setPaqueteActual('⚡ TEMP');
+        App.State.autoGuardar(clonados, '⚡ TEMP', 'Re-recetar desde SGSS');
+        App.State.setOpenNotes([]);
+        clearSelection();
+        ignorarGrillaSGSS = true;
+        sessionStorage.setItem(STORAGE.editor, '1');
+        App.State.resetRunState();
+        App.UI.actualizarEditor();
+        App.UI.renderTabs();
+        App.UI.renderLista();
+        App.UI.actualizarBotonInicioSegunSGSS(clonados);
+        App.UI.playSound('done');
+        App.UI.notificarEstadoTemporal(`${clonados.length} ítem(s) clonados a TEMP`);
+      });
+
+      document.getElementById('ar-menu-delete').addEventListener('click', () => {
+        cerrarMenu();
+        App.UI.eliminarPaqueteConfirmado(App.State.getPaqueteActual());
       });
 
       // Transferir / Respaldo
@@ -4469,34 +4693,7 @@
         App.UI.exportarDatos();
       });
 
-      // Apariencia y Motor
-      const skinNames = { studio: 'Studio Dark', light: 'Studio Light', teal: 'Teal SGSS', win95: 'Win95 Classic' };
-      document.querySelectorAll('#ar-menu-modal [data-set-skin]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const s = btn.dataset.setSkin;
-          App.UI.setSkinActual(s);
-          App.UI.sincronizarMenuAcciones();
-          App.UI.playSound('pop');
-          App.UI.notificarEstadoTemporal(`🎨 Tema: ${skinNames[s] || s}`);
-        });
-      });
-
-      document.querySelectorAll('#ar-menu-modal [data-set-icon]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const nextMode = btn.dataset.setIcon;
-          localStorage.setItem(LS.ICON_MODE, nextMode);
-          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-            try { chrome.storage.local.set({ suite_icon_mode: nextMode }); } catch (e) {}
-          }
-          App.UI.aplicarIconos();
-          App.UI.renderTabs();
-          App.UI.renderLista();
-          App.UI.sincronizarMenuAcciones();
-          App.UI.playSound('pop');
-          App.UI.notificarEstadoTemporal(`✨ Iconos: ${nextMode === 'noto' ? 'Noto SVG' : 'Fluent 3D'}`);
-        });
-      });
-
+      // Motor
       document.querySelectorAll('#ar-menu-modal [data-set-speed]').forEach(btn => {
         btn.addEventListener('click', () => {
           const spd = btn.dataset.setSpeed;
@@ -4504,19 +4701,6 @@
           App.UI.sincronizarMenuAcciones();
           App.UI.playSound(spd);
           App.UI.notificarEstadoTemporal(`[ ${SPEEDS[spd].badge} ]`);
-        });
-      });
-
-      document.querySelectorAll('#ar-menu-modal [data-set-mute]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const m = btn.dataset.setMute;
-          localStorage.setItem(LS.MUTED, m);
-          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-            try { chrome.storage.local.set({ suite_muted: m }); } catch (e) {}
-          }
-          App.UI.sincronizarMenuAcciones();
-          if (m === '0') App.UI.playSound('pop');
-          App.UI.notificarEstadoTemporal(m === '1' ? '🔇 Sonidos silenciados' : '🔊 Sonidos activados');
         });
       });
 
@@ -4601,6 +4785,7 @@
         if (modoAppend) {
           App.UI.fusionarFilasEnPaqueteActual(imps, 'Varita', 'merge');
         } else {
+          sessionStorage.setItem(STORAGE.temp_origin, 'Texto libre');
           App.State.setPaqueteActual('⚡ TEMP');
           App.State.autoGuardar(imps, '⚡ TEMP', 'Carga con Varita');
           App.State.setOpenNotes([]);
@@ -4655,6 +4840,7 @@
         const origen = App.State.getPaqueteActual();
         if (origen === '⚡ TEMP') return;
         const copia = JSON.parse(JSON.stringify(App.State.getItems()));
+        sessionStorage.setItem(STORAGE.temp_origin, origen);
         App.State.setPaqueteActual('⚡ TEMP');
         App.State.autoGuardar(copia, '⚡ TEMP', `Copia temporal de ${origen}`);
         App.State.setOpenNotes([]);
@@ -4666,7 +4852,7 @@
         App.UI.renderLista();
         App.UI.actualizarBotonInicioSegunSGSS(copia);
         App.UI.playSound('pop');
-        App.UI.notificarEstadoTemporal(`⚡ "${origen}" copiado a TEMP (original intacto)`);
+        App.UI.notificarEstadoTemporal(`Copiado a TEMP (base: ${origen})`);
       });
 
       function iniciarSecuenciaSegura(panelRef) {

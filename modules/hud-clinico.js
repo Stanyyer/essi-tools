@@ -1,8 +1,8 @@
-// ESSI Tools — HUD Inteligente & Formato Clínico (v9.0 — Fase 3b)
-// - Toggles de listas numeradas/guion, rotador de mayúsculas (Alt+U), escape doble Enter, limpieza al pegar, contador VARCHAR y visor ¶
-// - Plantillas SOAP y Examen Físico personalizables por servicio (Emergencia Adultos, Pediatría, Neonatología)
-// - Persistencia en chrome.storage.local (sincronizado con respaldo JSON en Popup) + skins unificados (Claro, Oscuro, Teal, Win95)
-// - Montaje inteligente: no inyecta nodos innecesarios en pantallas sin textareas clínicos (ej. hbusatentopico)
+// ESSI Tools — HUD de Formato Clínico (v9.1)
+// - Listas numeradas/guion, rotación de mayúsculas (Alt+U), escape doble Enter, limpieza al pegar, contador VARCHAR y visor ¶
+// - Plantillas SOAP y Examen Físico editables por servicio (Emergencia, Pediatría, Neonatología) con memoria por estación
+// - Persistencia en chrome.storage.local (respaldo JSON en Popup) y temas compartidos (Claro, Oscuro, Teal, Win95)
+// - Montaje bajo demanda: no agrega nodos en pantallas sin campos de texto clínicos (ej. hbusatentopico)
 
 (function () {
   'use strict';
@@ -13,6 +13,7 @@
 
     const DEFAULT_MAX_CHARS = 2500;
     const LS_SERVICE = 'ess_hud_service_v9';
+    const LS_STATION_MAP = 'ess_hud_station_map_v9';
     const LS_TEMPLATES = 'ess_hud_custom_templates_v9';
     const SERVICE_IDS = ['emergencia', 'pediatria', 'neonatologia'];
 
@@ -80,6 +81,7 @@
     };
 
     let currentService = 'emergencia';
+    let detectedStationKey = '';
     let customTemplates = {};
     let activeTextarea = null;
     let ghostOverlay = null;
@@ -87,8 +89,38 @@
     let resizeObserver = null;
     let domMounted = false;
     let hud = null;
-    let pillBtn = null;
     let editorOverlay = null;
+
+    function detectStationFromDOM() {
+      // Detectar estación/servicio visible en cabecera SGSS (MPW0009TABLE3, TABLE3_MPAGE o simulador)
+      const tamNeo = document.getElementById('TBLTAMNEO');
+      if (tamNeo && tamNeo.offsetParent !== null) {
+        return { stationKey: 'NEONATOLOGIA', defaultService: 'neonatologia' };
+      }
+      const scopes = [
+        document.getElementById('MPW0009TABLE3'),
+        document.getElementById('TABLE3_MPAGE'),
+        document.querySelector('.sim-pac-bar'),
+        document.querySelector('.sgss-section-header')
+      ].filter(Boolean);
+      const raw = scopes.map(el => (el.innerText || el.textContent || '')).join(' ')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      if (/\bNEONAT/.test(raw)) return { stationKey: 'NEONATOLOGIA', defaultService: 'neonatologia' };
+      if (/\bPEDIAT/.test(raw)) return { stationKey: 'PEDIATRIA', defaultService: 'pediatria' };
+      if (/\b(MEDICINA|CIRUGIA|TRAUMAT|SHOCK|ADULTO|EMERGENCIA)\b/.test(raw)) {
+        return { stationKey: 'EMERGENCIA', defaultService: 'emergencia' };
+      }
+      return { stationKey: '', defaultService: '' };
+    }
+
+    function getStationMap() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(LS_STATION_MAP) || '{}');
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
 
     function isExtensionTextarea(el) {
       if (!el || el.tagName !== 'TEXTAREA') return true;
@@ -118,10 +150,20 @@
     }
 
     function loadLocalState() {
-      try {
-        const s = localStorage.getItem(LS_SERVICE);
-        if (s && SERVICE_IDS.includes(s)) currentService = s;
-      } catch {}
+      const det = detectStationFromDOM();
+      detectedStationKey = det.stationKey;
+      const stationMap = getStationMap();
+
+      if (detectedStationKey && SERVICE_IDS.includes(stationMap[detectedStationKey])) {
+        currentService = stationMap[detectedStationKey];
+      } else if (det.defaultService && SERVICE_IDS.includes(det.defaultService)) {
+        currentService = det.defaultService;
+      } else {
+        try {
+          const s = localStorage.getItem(LS_SERVICE);
+          if (s && SERVICE_IDS.includes(s)) currentService = s;
+        } catch {}
+      }
       try {
         const raw = localStorage.getItem(LS_TEMPLATES);
         const parsed = raw ? JSON.parse(raw) : {};
@@ -134,6 +176,11 @@
     function saveStateToStorage() {
       try {
         localStorage.setItem(LS_SERVICE, currentService);
+        if (detectedStationKey) {
+          const map = getStationMap();
+          map[detectedStationKey] = currentService;
+          localStorage.setItem(LS_STATION_MAP, JSON.stringify(map));
+        }
         localStorage.setItem(LS_TEMPLATES, JSON.stringify(customTemplates));
       } catch {}
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -150,7 +197,8 @@
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.get(['hud_service', 'hud_custom_templates'], (res) => {
           const data = res || {};
-          if (data.hud_service && SERVICE_IDS.includes(data.hud_service)) {
+          // Solo usar hud_service global si no se detectó una estación específica en pantalla
+          if (!detectedStationKey && data.hud_service && SERVICE_IDS.includes(data.hud_service)) {
             currentService = data.hud_service;
             try { localStorage.setItem(LS_SERVICE, currentService); } catch {}
           }
@@ -202,9 +250,6 @@
       if (exfisLbl) exfisLbl.textContent = `Ex. Físico (${tpl.shortLabel})`;
       const soapLbl = hud.querySelector('#ess-lbl-soap');
       if (soapLbl) soapLbl.textContent = `Plantilla SOAP (${tpl.shortLabel})`;
-      if (pillBtn) {
-        pillBtn.title = `Formato Clínico (${tpl.label}) · Clic o Ctrl+Espacio`;
-      }
     }
 
     function injectStyles() {
@@ -215,32 +260,16 @@
       const style = document.createElement('style');
       style.id = 'ess-hud-style-v9';
       style.textContent = `
-        #ess-hud-pill {
-          position: fixed;
-          bottom: 20px;
-          right: 20px;
-          z-index: 2147483645;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 7px 12px;
-          border-radius: 999px;
-          font-family: "Segoe UI Variable Text", "Segoe UI", Inter, sans-serif;
-          font-size: 11.5px;
-          font-weight: 700;
-          cursor: pointer;
-          user-select: none;
-          transition: transform 0.14s ease, box-shadow 0.14s ease;
+        #ess-glass-hud button:focus-visible, #ess-tpl-modal button:focus-visible, #ess-tpl-modal textarea:focus-visible {
+          outline: 2px solid #2563eb;
+          outline-offset: 2px;
         }
-        #ess-hud-pill:hover { transform: translateY(-1px); }
-        #ess-hud-pill.is-hidden { display: none !important; }
-
         #ess-glass-hud {
           position: fixed;
           bottom: 20px;
           right: 20px;
           z-index: 2147483647;
-          background: rgba(241, 245, 249, 0.96);
+          background: rgba(241, 245, 249, 0.97);
           backdrop-filter: blur(14px) saturate(160%);
           -webkit-backdrop-filter: blur(14px) saturate(160%);
           color: #0f172a;
@@ -248,7 +277,7 @@
           border-radius: 12px;
           box-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.24), inset 0 1px 0 #fff;
           padding: 8px;
-          width: 300px;
+          width: 304px;
           display: none;
           flex-direction: column;
           gap: 3px;
@@ -260,12 +289,11 @@
         }
         @keyframes essFadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
         .ess-hud-header {
-          font-size: 9.5px;
+          font-size: 11px;
           font-weight: 700;
-          color: #475569;
-          text-transform: uppercase;
-          letter-spacing: 0.45px;
-          padding: 3px 6px 5px 6px;
+          color: #334155;
+          letter-spacing: 0.2px;
+          padding: 3px 4px 5px 6px;
           border-bottom: 1px solid rgba(148, 163, 184, 0.28);
           margin-bottom: 3px;
           display: flex;
@@ -273,6 +301,24 @@
           align-items: center;
           gap: 6px;
         }
+        .ess-hud-hdr-right { display: inline-flex; align-items: center; gap: 5px; }
+        .ess-hud-close {
+          width: 22px;
+          height: 20px;
+          padding: 0;
+          border-radius: 5px;
+          border: 1px solid #cbd5e1;
+          background: #ffffff;
+          color: #334155;
+          font-size: 13px;
+          line-height: 1;
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .ess-hud-close:hover { border-color: #3b5bdb; color: #1d4ed8; }
         .ess-svc-bar {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
@@ -409,13 +455,10 @@
         #ess-ghost-overlay .ess-sym-pilcrow { display: inline-block; width: 0; overflow: visible; color: rgba(2, 132, 199, 0.75); font-weight: normal; user-select: none; }
 
         /* Skins unificados ESSI Tools (Light predeterminado, Studio Dark, Teal, Win95) */
-        html[data-ar-skin="light"] #ess-hud-pill { background: linear-gradient(135deg, #3b5bdb, #2b44b8); color: #fff; border: 1px solid #1e3a8a; box-shadow: 0 8px 20px rgba(30, 58, 138, 0.32); }
-
-        html[data-ar-skin="studio"] #ess-hud-pill { background: #121824; color: #e0e7ff; border: 1px solid rgba(129, 140, 248, 0.55); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6); }
         html[data-ar-skin="studio"] #ess-glass-hud, html[data-ar-skin="studio"] #ess-tpl-box { background: #121824; border: 1px solid rgba(129, 140, 248, 0.45); color: #f1f5f9; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72); }
-        html[data-ar-skin="studio"] .ess-hud-header { color: #94a3b8; border-bottom-color: rgba(255, 255, 255, 0.1); }
+        html[data-ar-skin="studio"] .ess-hud-header { color: #cbd5e1; border-bottom-color: rgba(255, 255, 255, 0.1); }
         html[data-ar-skin="studio"] .ess-counter-badge { background: #182234; border-color: rgba(255, 255, 255, 0.15); color: #cbd5e1; }
-        html[data-ar-skin="studio"] .ess-svc-btn, html[data-ar-skin="studio"] .ess-hud-mini-btn { background: #182234; border-color: rgba(255, 255, 255, 0.15); color: #cbd5e1; }
+        html[data-ar-skin="studio"] .ess-svc-btn, html[data-ar-skin="studio"] .ess-hud-mini-btn, html[data-ar-skin="studio"] .ess-hud-close { background: #182234; border-color: rgba(255, 255, 255, 0.16); color: #e2e8f0; }
         html[data-ar-skin="studio"] .ess-svc-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; border-color: #818cf8; }
         html[data-ar-skin="studio"] .ess-hud-item { color: #e2e8f0; }
         html[data-ar-skin="studio"] .ess-hud-icon { color: #94a3b8; }
@@ -424,11 +467,10 @@
         html[data-ar-skin="studio"] .ess-hud-badge { background: #182234; color: #a5b4fc; border-color: rgba(129, 140, 248, 0.35); }
         html[data-ar-skin="studio"] #ess-tpl-box textarea { background: #0f1624; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.35); }
 
-        html[data-ar-skin="teal"] #ess-hud-pill { background: #051720; color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.55); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65); }
         html[data-ar-skin="teal"] #ess-glass-hud, html[data-ar-skin="teal"] #ess-tpl-box { background: linear-gradient(180deg, rgba(8, 30, 40, 0.96), rgba(4, 15, 20, 0.98)); border: 1px solid rgba(77, 208, 225, 0.48); color: #e0f7fa; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72); }
         html[data-ar-skin="teal"] .ess-hud-header { color: #00e5ff; border-bottom-color: rgba(77, 208, 225, 0.25); }
         html[data-ar-skin="teal"] .ess-counter-badge { background: rgba(13, 59, 76, 0.75); border-color: rgba(77, 208, 225, 0.35); color: #b2ebf2; }
-        html[data-ar-skin="teal"] .ess-svc-btn, html[data-ar-skin="teal"] .ess-hud-mini-btn { background: #092a38; border-color: rgba(77, 208, 225, 0.35); color: #b2ebf2; }
+        html[data-ar-skin="teal"] .ess-svc-btn, html[data-ar-skin="teal"] .ess-hud-mini-btn, html[data-ar-skin="teal"] .ess-hud-close { background: #092a38; border-color: rgba(77, 208, 225, 0.35); color: #e0f7fa; }
         html[data-ar-skin="teal"] .ess-svc-btn.is-active { background: linear-gradient(180deg, #00acc1, #00838f); color: #fff; border-color: #00e5ff; }
         html[data-ar-skin="teal"] .ess-hud-item { color: #e0f7fa; }
         html[data-ar-skin="teal"] .ess-hud-icon { color: #4dd0e1; }
@@ -436,11 +478,10 @@
         html[data-ar-skin="teal"] .ess-hud-badge { background: rgba(9, 42, 56, 0.9); color: #00e5ff; border-color: rgba(77, 208, 225, 0.35); }
         html[data-ar-skin="teal"] #ess-tpl-box textarea { background: #051720; color: #e0f7fa; border-color: rgba(0, 229, 255, 0.35); }
 
-        html[data-ar-skin="win95"] #ess-hud-pill { background: #c0c0c0; color: #000080; border-radius: 0; border: 2px outset #fff; font-family: Tahoma, "MS Sans Serif", sans-serif; }
         html[data-ar-skin="win95"] #ess-glass-hud, html[data-ar-skin="win95"] #ess-tpl-box { background: #c0c0c0; color: #000; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; box-shadow: 1px 1px 0 1px #000; font-family: Tahoma, "MS Sans Serif", sans-serif; }
         html[data-ar-skin="win95"] .ess-hud-header { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; padding: 3px 6px; border-bottom: none; }
         html[data-ar-skin="win95"] .ess-counter-badge { background: #c0c0c0; color: #000080; border-radius: 0; border: 1px solid #fff; }
-        html[data-ar-skin="win95"] .ess-svc-btn, html[data-ar-skin="win95"] .ess-hud-mini-btn { background: #c0c0c0; color: #000; border-radius: 0; border: 2px outset #fff; }
+        html[data-ar-skin="win95"] .ess-svc-btn, html[data-ar-skin="win95"] .ess-hud-mini-btn, html[data-ar-skin="win95"] .ess-hud-close { background: #c0c0c0; color: #000; border-radius: 0; border: 2px outset #fff; }
         html[data-ar-skin="win95"] .ess-svc-btn.is-active { background: #000080; color: #fff; border: 2px inset #808080; }
         html[data-ar-skin="win95"] .ess-hud-item { color: #000; border-radius: 0; }
         html[data-ar-skin="win95"] .ess-hud-item:hover { background: #000080; color: #fff; border-color: #000080; }
@@ -458,12 +499,17 @@
 
       hud = document.createElement('div');
       hud.id = 'ess-glass-hud';
+      hud.setAttribute('role', 'dialog');
+      hud.setAttribute('aria-label', 'Formato Clínico');
       hud.innerHTML = `
         <div class="ess-hud-header">
           <span>Formato Clínico</span>
-          <span id="ess-char-counter" class="ess-counter-badge">0 / 2500</span>
+          <span class="ess-hud-hdr-right">
+            <span id="ess-char-counter" class="ess-counter-badge">0 / 2500</span>
+            <button type="button" class="ess-hud-close" id="ess-btn-close-hud" aria-label="Cerrar Formato Clínico" title="Cerrar (Esc)">×</button>
+          </span>
         </div>
-        <div class="ess-svc-bar" title="Servicio clínico activo para SOAP y Examen Físico">
+        <div class="ess-svc-bar" title="Servicio clínico activo">
           <button type="button" class="ess-svc-btn" data-svc="emergencia">Emerg.</button>
           <button type="button" class="ess-svc-btn" data-svc="pediatria">Pediat.</button>
           <button type="button" class="ess-svc-btn" data-svc="neonatologia">Neonat.</button>
@@ -497,26 +543,28 @@
           <span class="ess-hud-badge">Alt+P</span>
         </button>
         <div class="ess-hud-footer">
-          <button type="button" class="ess-hud-mini-btn" id="ess-btn-edit-tpl" title="Personalizar plantillas SOAP y Examen Físico de este servicio">✏️ Editar plantillas</button>
-          <span style="font-size:9.5px;opacity:0.72;">Ctrl+Espacio</span>
+          <button type="button" class="ess-hud-mini-btn" id="ess-btn-edit-tpl">Editar plantillas</button>
+          <span style="font-size:10.5px;opacity:0.75;">Ctrl+Espacio</span>
         </div>
       `;
       document.body.appendChild(hud);
 
       editorOverlay = document.createElement('div');
       editorOverlay.id = 'ess-tpl-modal';
+      editorOverlay.setAttribute('role', 'dialog');
+      editorOverlay.setAttribute('aria-label', 'Editor de plantillas clínicas');
       editorOverlay.innerHTML = `
         <div id="ess-tpl-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <b id="ess-tpl-title" style="font-size:13px;">✏️ Plantillas Clínicas</b>
-            <button type="button" class="ess-hud-mini-btn" id="ess-tpl-close">✕</button>
+            <b id="ess-tpl-title" style="font-size:13px;">Plantillas Clínicas</b>
+            <button type="button" class="ess-hud-mini-btn" id="ess-tpl-close" aria-label="Cerrar">×</button>
           </div>
           <label for="ess-tpl-soap">Plantilla SOAP (Alt+S)</label>
           <textarea id="ess-tpl-soap"></textarea>
           <label for="ess-tpl-exfis">Examen Físico (Alt+X)</label>
           <textarea id="ess-tpl-exfis"></textarea>
           <div class="ess-tpl-actions">
-            <button type="button" class="ess-hud-mini-btn" id="ess-tpl-reset">↺ Restaurar servicio</button>
+            <button type="button" class="ess-hud-mini-btn" id="ess-tpl-reset">Restaurar</button>
             <div style="display:flex;gap:6px;">
               <button type="button" class="ess-hud-mini-btn" id="ess-tpl-cancel">Cancelar</button>
               <button type="button" class="ess-svc-btn is-active" id="ess-tpl-save" style="padding:4px 12px;">Guardar</button>
@@ -526,26 +574,8 @@
       `;
       document.body.appendChild(editorOverlay);
 
-      // Botón discreto solo en pantallas dedicadas de Atención Médica (nunca en Receta/Lab/Tópico)
-      if (isClinicalNotesPage()) {
-        pillBtn = document.createElement('button');
-        pillBtn.type = 'button';
-        pillBtn.id = 'ess-hud-pill';
-        pillBtn.innerHTML = '<span>📝</span><span>Formato</span>';
-        pillBtn.addEventListener('mousedown', e => e.preventDefault());
-        pillBtn.addEventListener('click', () => {
-          if (!activeTextarea || !document.contains(activeTextarea)) {
-            const firstTa = [...document.querySelectorAll('textarea')].find(ta => !isExtensionTextarea(ta) && ta.offsetParent !== null);
-            if (firstTa) {
-              activeTextarea = firstTa;
-              firstTa.focus();
-            }
-          }
-          if (hud.style.display === 'flex') closeHUD();
-          else openHUD(true);
-        });
-        document.body.appendChild(pillBtn);
-      }
+      document.getElementById('ess-btn-close-hud').addEventListener('mousedown', e => e.preventDefault());
+      document.getElementById('ess-btn-close-hud').addEventListener('click', closeHUD);
 
       hud.querySelectorAll('.ess-svc-btn').forEach(btn => {
         btn.addEventListener('mousedown', e => e.preventDefault());
@@ -593,7 +623,7 @@
     function openTemplateEditor() {
       ensureDomMounted();
       const tpl = getActiveTemplates();
-      document.getElementById('ess-tpl-title').textContent = `✏️ Plantillas — ${tpl.label}`;
+      document.getElementById('ess-tpl-title').textContent = `Plantillas — ${tpl.label}`;
       document.getElementById('ess-tpl-soap').value = tpl.soap;
       document.getElementById('ess-tpl-exfis').value = tpl.exfis;
       hud.style.display = 'none';
@@ -602,7 +632,6 @@
 
     function closeTemplateEditor() {
       if (editorOverlay) editorOverlay.style.display = 'none';
-      if (pillBtn) pillBtn.classList.remove('is-hidden');
       if (activeTextarea) activeTextarea.focus();
     }
 
@@ -816,12 +845,10 @@
       updateCharCounter();
       refreshServiceUI();
       hud.style.display = 'flex';
-      if (pillBtn) pillBtn.classList.add('is-hidden');
     }
 
     function closeHUD() {
       if (hud) hud.style.display = 'none';
-      if (pillBtn) pillBtn.classList.remove('is-hidden');
       if (activeTextarea) activeTextarea.focus();
     }
 
@@ -932,7 +959,7 @@
     }, true);
 
     document.addEventListener('mousedown', e => {
-      if (hud && hud.style.display === 'flex' && !hud.contains(e.target) && (!pillBtn || !pillBtn.contains(e.target))) {
+      if (hud && hud.style.display === 'flex' && !hud.contains(e.target)) {
         closeHUD();
       }
     });

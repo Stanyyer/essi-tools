@@ -1,30 +1,18 @@
-# Roadmap — ESSI Tools (Suite Clínica SGSS / ESSI)
+# Historial y Fases — ESSI Tools
 
-## Fase 1 — Entorno Local de Pruebas (COMPLETADA)
-- [x] Creado `simulador/simulador-sgss-v4.html` (6 vistas: Receta, Patología Clínica, Imagenología, Anatomía Patológica, Atención Médica y Lista de Tópico) y alineado al contrato real `docs/sgss_mapa_genexus.json` (`W0077MIGRILLA`, `W0184_SOLEXDCPSCOD`, `W0062MIGRID`, `#_ATENHOS*`).
+## Fase 1 — Simulador Local Multi-Pantalla (Completada)
+- [x] `simulador/simulador-sgss-v4.html` con 6 vistas alineadas al contrato real `docs/sgss_mapa_genexus.json` (`W0077MIGRILLA`, `W0184_SOLEXDCPSCOD`, `W0062MIGRID`, `#_ATENHOS*`).
 
-## Fase 2 — Monitor de Tópico + Privacidad + Popup + QR Offline (COMPLETADA)
-- [x] **Corregidos los 3 bugs raíz en `modules/monitor-topico.js`**:
-  1. Recarga completa POST GeneXus en `#IMAGE3` ya no es absorbida por `seedSeenFromCurrent()`.
-  2. Expiración diaria de `START_TS` + `seenMap` con TTL de 24h y protección de filas visibles (`MAX_SEEN: 2500`).
-  3. Soporte para DNI, CE, Pasaporte, RN y documentos no estándar + calibración automática cuando la tabla arranca vacía.
-- [x] **Contrato real SGSS (`hbusatentopico`)**: soporte prioritario de grilla dinámica `table[id$="MIGRID"]` (`W0062MIGRID`) y clave única por **Acto Médico** (`input[name*="ADMEMEACTMEDNUM_"]`), sin leer nunca atributos `onclick` con PII (`FUGAPACIENTE`).
-- [x] Garantizado **cero PII** en `ntfy.sh` (`background.js`) + alertas locales (`chrome.notifications`) + audio offline.
-- [x] `popup.html` / `popup.js` + `modules/qr-offline.js` + `modules/presets-bridge.js`: apariencia global en vivo (4 temas + Noto/3D + sonido), generación de tópico de turno con fecha/hora y **código QR SVG 100% offline**, botón de prueba y **Exportar / Importar JSON** completo.
+## Fase 2 — Monitor de Tópico, Privacidad y Popup (Completada)
+- [x] Corrección de bugs en `modules/monitor-topico.js`: recarga POST en `#IMAGE3`, expiración diaria de `START_TS`/`seenMap` y soporte de documentos no estándar mediante **Acto Médico** (`ADMEMEACTMEDNUM_`).
+- [x] Filtro estricto cero PII en `background.js` y **rotación automática de canal `ntfy.sh` por guardia (08:00 y 20:00)** con código QR SVG 100 % offline (`modules/qr-offline.js`) en Popup y Monitor.
+- [x] Apariencia global centralizada en el Popup (4 temas, iconos Noto/3D, sonido) y respaldo JSON unificado.
 
-## Fase 3 — Maduración de Módulos Clínicos (COMPLETADA)
-- [x] **`modules/auto-laboratorio.js` (v2.2)**:
-  - Soporte completo para **Estado 1** (`#_CPSCOD`, `#_SOLEXDIND`, `BTN_GRABAR`) y **Estado 2 Web Component dinámico** (`input[id$="_SOLEXDCPSCOD"]`, `textarea[id$="_SOLEXDIND"]`, `input[name$="INGRESAR"]`, `table[id$="MIGRILLA"]`).
-  - Detección segura de área visible (**Patología Clínica** vs. **Imagenología** vs. **Anatomía Patológica**, ignorando nodos ocultos compartidos).
-  - Catálogos enriquecidos `data/laboratorio.json` (1,443 ítems con `CORTO`, `ALIAS`, `MUESTRA`, `PESO`, incluyendo `B0070`, `86140`, `84132`, `84295`, `85610`, `85730`) y `data/imagenes.json` (1,062 ítems con `CORTO`, `ALIAS`, `MODALIDAD`, `CONTRASTE`, `PESO`) + aprendizaje por frecuencia local.
-  - Paridad total con Auto-Receta: 4 temas, iconos Noto/3D, selección estilo Windows, `Ctrl+C/V`, fusión 1-clic, `Ctrl+Z/Y`, cola diferencial, indicaciones por examen y atajo `Alt+A`.
-- [x] **`modules/hud-clinico.js` (v9.0)**:
-  - Plantillas **SOAP** y **Examen Físico** personalizables por servicio (**Emergencia**, **Pediatría**, **Neonatología**) con selector rápido y editor inline.
-  - Persistencia en `chrome.storage.local` e integración total con Exportar / Importar JSON del Popup.
-  - Montaje inteligente: solo inyecta controles donde existen textareas clínicos (`hatencmedhospv2*`, `hatencemetopicov2*`), evitando nodos residuales en `hbusatentopico`.
+## Fase 3 — Auto-Laboratorio/Imágenes y HUD Clínico (Completada)
+- [x] `modules/auto-laboratorio.js` (`v2.3`): soporte Estado 1 y Estado 2 Web Component dinámico, catálogos enriquecidos (`laboratorio.json` 1,443 ítems, `imagenes.json` 1,062 ítems), alineación exacta de grilla, re-anclaje en esquina y eliminación directa con `×` en la pestaña activa.
+- [x] `modules/hud-clinico.js` (`v9.1`): oculto hasta `Ctrl + Espacio`, cierre con `×` arriba, detección automática de servicio/estación (Emergencia, Pediatría, Neonatología) y editor inline de plantillas SOAP / Examen Físico.
 
-## Fase 4 — Limpieza Quirúrgica y Fixes Hospitalarios de Auto-Receta (v2.1.0 — COMPLETADA)
-- [x] Extraídos los paquetes clínicos por defecto de `modules/auto-receta.js` a `data/presets_receta.json` (cargado offline vía `chrome.runtime.getURL`).
-- [x] Selectores GeneXus agrupados en `SELECTORS` al inicio y eliminadas cabeceras/URLs/APIs residuales de Tampermonkey/Gist.
-- [x] **Fix hospitalario 1:** Bloqueada la inyección de `auto-receta.js` dentro del popup de farmacia `hbusmatselreccas` (tanto por `exclude_matches` en `manifest.json` como por validación DOM en `init()`).
-- [x] **Fix hospitalario 2:** Corregido el bug *off-by-one* de errores de stock/almacén bloqueado (atribución exacta al SAP fallido, filtrado de mensajes de éxito `"Receta se grabó con éxito"` en `.ErrorViewer`, marcado visual rojo `.is-error` exacto y **toast flotante explícito** visible incluso durante Fast-Path Boot minimizado).
+## Fase 4 — Mejoras Quirúrgicas de Auto-Receta y Uniformidad (v2.2.0 — Completada)
+- [x] Presets extraídos a `data/presets_receta.json`, selectores GeneXus centralizados y exclusión de `hbusmatselreccas`.
+- [x] Fix doble clic en pestañas, blindaje de confirmación en `table[id$="MIGRILLA"]`, lectura de `#_SALACT` + fix off-by-one con toast explícito.
+- [x] Modo Continuidad / Re-recetar desde SGSS, etiqueta de origen en `⚡ TEMP`, memoria de correcciones + borde ámbar en Varita, resaltado Tall Man LASA en el buscador, re-anclaje en esquina, accesibilidad y limpieza de microcopy.

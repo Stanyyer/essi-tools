@@ -1,115 +1,89 @@
-# 🏥 ESSI Tools — Suite Clínica Offline para EsSalud SGSS / ESSI (MV3)
+# ESSI Tools
 
-Extensión de navegador **Manifest V3**, **100 % JavaScript puro** y **100 % Offline-First** (cero compilación, cero dependencias externas, cero CDNs), diseñada para agilizar el flujo clínico diario en el sistema **SGSS / ESSI (GeneXus)** de EsSalud sin comprometer la privacidad del paciente.
+Extensión Chrome/Edge (Manifest V3) para el sistema **SGSS / ESSI** de EsSalud. Funciona completamente offline, sin dependencias externas ni compilación.
 
 **Autor:** Stanyyer Isai Garcia Aguilar  
-**Versión actual:** `2.1.0`
+**Versión:** `2.2.0`
 
----
+## Módulos
 
-## ✨ Módulos Incluidos
+| Módulo | Pantalla SGSS | Atajo | Función principal |
+| :--- | :--- | :--- | :--- |
+| **Auto-Receta** (`modules/auto-receta.js`) | `hregrecetaemer*` (excluye `hbusmatselreccas*`) | `Alt + Q` | Carga de paquetes de medicamentos e insumos, buscador con petitorio local (2,584 ítems) y resaltado Tall Man en pares LASA, clonación de receta visible (Re-recetar), cola diferencial y control de stock/bloqueo en almacén. |
+| **Auto-Laboratorio e Imágenes** (`modules/auto-laboratorio.js`) | `hsolexaauxformhosemev2*` | `Alt + A` | Solicitud de análisis de Patología Clínica (1,443 ítems) e Imagenología (1,062 ítems), compatible con Estado 1 y Estado 2 (Web Component dinámico). Omite Anatomía Patológica. |
+| **HUD Formato Clínico** (`modules/hud-clinico.js`) | `hatencmedhospv2*`, `hatencemetopicov2*` | `Ctrl + Espacio` | Permanece oculto hasta invocarlo en un cuadro de texto. Formatea listas, rotación de mayúsculas, contador VARCHAR, visor de caracteres ocultos y plantillas SOAP / Examen Físico por servicio (Emergencia, Pediatría, Neonatología) con detección automática de estación. |
+| **Monitor de Tópico** (`modules/monitor-topico.js`) | `hbusatentopico*` | Botón inf. izq. | Revisa nuevos ingresos en la tabla de tópico usando Acto Médico como clave única, con soporte para recarga POST de GeneXus, notificación local y canal `ntfy.sh` con rotación automática por guardia (08:00 y 20:00) y código QR offline. |
 
-| Módulo | Archivo | Pantalla SGSS (Servlet) | Atajo | Descripción |
-| :--- | :--- | :--- | :--- | :--- |
-| **💊 Auto-Receta** | `modules/auto-receta.js` | `hregrecetaemer*` (excluye popup `hbusmatselreccas*`) | `Alt + Q` / `Alt + Z` | Prescripción automatizada con petitorio offline (2,584 ítems), NLP clínico (Varita Mágica), cola diferencial anti-duplicados, Fast-Path Boot, detección exacta de stock/almacén bloqueado con toast flotante y auditoría post-inyección. |
-| **🧪 Auto-Laboratorio & 🩻 Imagenología** | `modules/auto-laboratorio.js` | `hsolexaauxformhosemev2*` | `Alt + A` | Solicitud de exámenes auxiliares con detección automática de área (**Patología Clínica** vs. **Imagenología**, omitiendo Anatomía Patológica), soporte completo para **Estado 1** (`_CPSCOD` + `BTN_GRABAR`) y **Estado 2 Web Component** (`*_SOLEXDCPSCOD` + `*INGRESAR`), catálogos enriquecidos con pesos clínicos, badges de muestra/modalidad y aprendizaje por frecuencia local. |
-| **📝 HUD Formato Clínico** | `modules/hud-clinico.js` | `hatencmedhospv2*`, `hatencemetopicov2*` y cualquier `<textarea>` clínico | `Ctrl + Espacio` | Formateador rápido de notas médicas (listas numeradas/guion, rotación de mayúsculas, limpieza al pegar, contador VARCHAR 2500, visor de caracteres ocultos `¶`) y **plantillas SOAP / Examen Físico personalizables por servicio** (*Emergencia*, *Pediatría*, *Neonatología*). |
-| **🔔 Monitor de Tópico** | `modules/monitor-topico.js` | `hbusatentopico*` | Botón circular inf. izq. | Vigilancia automática de ingresos nuevos en la lista de tópico (`W0062MIGRID` / `#IMAGE3`), clave única por **Acto Médico** (`ADMEMEACTMEDNUM`), soporte para recarga completa POST GeneXus, expiración diaria por turno, **cero PII en `ntfy.sh`**, alerta local del SO + audio y **código QR 100 % offline** para emparejar el celular al iniciar turno. |
+## Privacidad y operación hospitalaria
 
----
+- **Sin datos de pacientes en alertas externas:** el service worker (`background.js`) filtra cualquier número de documento o dato identificable antes de enviar a `ntfy.sh`. Solo se envía aviso operativo genérico.
+- **Rotación automática de canal por guardia (08:00 y 20:00):** al cambiar de turno el canal de `ntfy.sh` rota automáticamente a uno aleatorio, evitando que el médico saliente siga recibiendo alertas de la guardia siguiente. El médico entrante escanea el QR offline en el Monitor o en el Popup de la extensión.
+- **Sin lectura de `onclick` sensibles:** `monitor-topico.js` lee inputs ocultos estructurados y celdas visibles, sin tocar enlaces como `FUGAPACIENTE`.
+- **Respaldo local:** si la intranet bloquea `ntfy.sh`, se mantienen las alertas del sistema operativo y el aviso sonoro local.
 
-## 🎨 Experiencia Unificada y Respaldo
+## Instalación
 
-- **4 Temas sincronizados en vivo** desde el Popup o el menú `⚙️` de cualquier módulo: **Studio Light** (predeterminado), **Studio Dark**, **Teal SGSS** y **Win95 Classic**.
-- **Iconos 100 % Offline:** Alterna en vivo entre **Noto SVG** y **Fluent 3D** desde `data/iconos_essalud.json`.
-- **📱 Código QR de Turno Offline (`modules/qr-offline.js`):** Genera un tópico único etiquetado con fecha y hora (`essi-YYYYMMDD-HHMM-<hex>`) y dibuja el código QR en SVG sin salir de la intranet para suscribirse desde el celular en `ntfy.sh`.
-- **📤 / 📥 Exportar e Importar JSON:** Respalda en un solo archivo la configuración de módulos, apariencia, tópico `ntfy.sh`, paquetes personalizados (Auto-Receta, Patología Clínica, Imagenología) y plantillas personalizadas del HUD Clínico.
+1. Descarga o clona el repositorio.
+2. Abre `chrome://extensions` o `edge://extensions` y activa el **Modo de desarrollador**.
+3. Pulsa **Cargar descomprimida** y selecciona la carpeta raíz del proyecto (donde está `manifest.json`).
+4. Para usar el simulador local por archivo (`file://`), habilita **Permitir acceso a URL de archivos** en los detalles de la extensión.
 
----
+## Apariencia y respaldo
 
-## 🔒 Privacidad Médica y Compatibilidad Hospitalaria
+- Los temas (**Claro**, **Oscuro**, **Teal**, **Win95**), el estilo de iconos (**Noto** / **3D**) y el sonido se controlan desde un solo lugar: el Popup de la extensión.
+- Desde el mismo Popup puedes **Exportar / Importar JSON** con tus paquetes personalizados y plantillas clínicas del HUD (el canal `ntfy` de guardia no se exporta para mantener el aislamiento entre turnos).
 
-- **Cero PII en notificaciones externas:** `background.js` aplica un cortafuegos estricto sobre título y cuerpo antes de publicar en `ntfy.sh` (redacta secuencias numéricas largas y bloquea encabezados de paciente/DNI/HCL). Jamás envía nombres, iniciales, DNI ni historias clínicas.
-- **Sin lectura de `onclick` sensibles:** `monitor-topico.js` lee únicamente los `input[type="hidden"]` estructurados y celdas visibles, evitando atributos `onclick` de GeneXus (como `FUGAPACIENTE`) que exponen PII en `confirm()`.
-- **Respaldo 100 % offline:** Si el proxy del hospital bloquea `ntfy.sh`, el monitor mantiene alertas nativas del sistema operativo (`chrome.notifications`) y alerta sonora local.
+## Atajos
 
----
-
-## 🚀 Instalación (Chrome / Edge)
-
-1. Descarga o clona este repositorio en tu computadora (sin necesidad de Node.js ni compilación).
-2. Abre `chrome://extensions` (o `edge://extensions`).
-3. Activa el **Modo de desarrollador** (esquina superior derecha).
-4. Haz clic en **Cargar descomprimida** (*Load unpacked*) y selecciona la carpeta raíz del proyecto (donde está `manifest.json`).
-5. *(Opcional, para pruebas locales)* En los detalles de la extensión, activa **"Permitir acceso a URL de archivos"** si abrirás `simulador/simulador-sgss-v4.html` directamente por `file://`.
-
----
-
-## 🧪 Simulador Local Multi-Pantalla (v4)
-
-Abre [`simulador/simulador-sgss-v4.html`](simulador/simulador-sgss-v4.html) en Chrome/Edge para probar todas las pantallas sin conectarte al hospital:
-
-1. **💊 Receta (`hregrecetaemer`)**: Grilla post-grabación WC `W0077MIGRILLA`, simulación de `"Material en Almacén Bloqueado"` / Sin Stock, mensaje `"Receta se grabó con éxito"` en `.ErrorViewer` y modo recarga completa.
-2. **🧪 Patología Clínica (`hsolexaauxformhosemev2`)**: Transición real Estado 1 (`_CPSCOD` + `_SOLEXDIND` + `BTN_GRABAR`) → Estado 2 Web Component (`W0184_SOLEXDCPSCOD` + `textarea W0184_SOLEXDIND` + `W0184INGRESAR` + `W0184MIGRILLA`).
-3. **🩻 Imagenología (`hsolexaauxformhosemev2`)**: Catálogo exclusivo de imágenes (1,062 ítems), modalidades (`RX`, `ECO`, `DOP`, `TAC`, `RMN`, etc.) y búsqueda sensible a contraste (`con contraste` vs. `sin contraste`).
-4. **🔬 Anatomía Patológica**: Incluye nodos ocultos (`_CPSCOD`, `#TBL_SEDA_CONT`) igual que SGSS real para verificar que `auto-laboratorio.js` **no** interfiere.
-5. **📝 Atención Médica (`hatencmedhospv2`)**: 5 textareas clínicos (`#_ATENHOSANAM`, `#_ATENHOSEXAMCLIN`, `#_ATENHOSEVOL`, `#_ATENHOSPLANTRA`, `#_ATENHOSINDI`, `maxlength=2500`) para probar plantillas SOAP / Examen Físico por servicio.
-6. **🔔 Lista de Tópico (`hbusatentopico`)**: Grilla `#W0062MIGRID` de 13 columnas con `W0062ADMEMEACTMEDNUM_XXXX`, recarga completa en `#IMAGE3` y simulación de desfase horario del servidor.
-
----
-
-## ⌨️ Atajos de Teclado
-
-| Contexto | Atajo | Acción |
+| Módulo | Atajo | Acción |
 | :--- | :--- | :--- |
-| **Auto-Receta** | `Alt + Q` / `Alt + Z` | Mostrar / Minimizar panel |
-| **Auto-Laboratorio / Imágenes** | `Alt + A` | Mostrar / Minimizar panel |
-| **Auto-Receta & Auto-Lab** | `Escape` | Detener inyección inmediatamente / cerrar modal |
-| **Auto-Receta & Auto-Lab** | `Ctrl + Z` / `Ctrl + Y` | Deshacer / Rehacer cambios en la lista |
-| **Auto-Receta & Auto-Lab** | `Ctrl + C` / `Ctrl + V` / `Supr` | Copiar, pegar o eliminar filas seleccionadas |
-| **Auto-Receta & Auto-Lab** | `Clic derecho` en otra pestaña | Fusión 1-clic de paquetes (sin duplicados) |
-| **Auto-Receta & Auto-Lab** | `Ctrl + Clic derecho` en ítem | Renombrar etiqueta local (vacío restaura oficial) |
-| **HUD Clínico** | `Ctrl + Espacio` | Abrir / Cerrar HUD de Formato Clínico |
-| **HUD Clínico** | `Alt + 1` / `Alt + -` | (Des)Numerar lista / (Des)Viñetas guion |
-| **HUD Clínico** | `Alt + U` / `Alt + L` | Rotar Mayús/Minús / Limpiar saltos vacíos |
-| **HUD Clínico** | `Alt + S` / `Alt + X` / `Alt + P` | Insertar SOAP / Examen Físico / Visor `¶` |
+| Auto-Receta | `Alt + Q` | Mostrar / minimizar |
+| Auto-Lab / Imágenes | `Alt + A` | Mostrar / minimizar |
+| Auto-Receta y Auto-Lab | `Escape` | Detener carga / cerrar ventana modal |
+| Auto-Receta y Auto-Lab | `Ctrl + Z` / `Ctrl + Y` | Deshacer / rehacer |
+| Auto-Receta y Auto-Lab | `Ctrl + C` / `Ctrl + V` / `Supr` | Copiar, pegar o eliminar filas seleccionadas |
+| Auto-Receta y Auto-Lab | Clic derecho en otra pestaña | Fusionar paquete sin duplicados |
+| Auto-Receta y Auto-Lab | `Ctrl + Clic derecho` en ítem | Renombrar etiqueta local |
+| HUD Clínico | `Ctrl + Espacio` | Abrir / cerrar |
+| HUD Clínico | `Alt + 1` / `Alt + -` | Numerar / viñetas guion |
+| HUD Clínico | `Alt + U` / `Alt + L` | Rotar mayúsculas / limpiar saltos |
+| HUD Clínico | `Alt + S` / `Alt + X` / `Alt + P` | SOAP / Examen Físico / Mostrar caracteres ocultos |
 
----
+## Simulador local
 
-## 📁 Estructura del Repositorio
+Abre `simulador/simulador-sgss-v4.html` para probar las 6 pantallas sin acceso al hospital: Receta (`W0077MIGRILLA` y bloqueo de almacén), Patología Clínica e Imagenología (Estado 1 y Estado 2 `W0184`), Anatomía Patológica (con nodos ocultos), Atención Médica (`#_ATENHOS*`) y Lista de Tópico (`#W0062MIGRID`).
+
+## Estructura
 
 ```text
 .
-├── manifest.json                         # Configuración Manifest V3 (v2.1.0)
-├── background.js                         # Service Worker: ntfy.sh (cortafuegos cero PII) + alertas locales
-├── popup.html / popup.js                 # Panel de control: módulos, 4 skins, QR ntfy offline, Export/Import JSON
+├── manifest.json                         # Manifest V3 (v2.2.0)
+├── background.js                         # Service Worker (rotación 08:00/20:00, filtro cero PII, alertas locales)
+├── popup.html / popup.js                 # Panel de control global, QR de guardia y respaldo JSON
 ├── modules/
-│   ├── presets-bridge.js                 # Sincronización global de apariencia y puente Export/Import JSON
-│   ├── auto-receta.js                    # Prescripción automatizada (v42.0 MV3)
-│   ├── auto-laboratorio.js               # Patología Clínica e Imagenología (v2.2)
-│   ├── hud-clinico.js                    # HUD Formato Clínico + plantillas por servicio (v9.0)
-│   ├── monitor-topico.js                 # Vigilancia de Tópico con Acto Médico y cero PII (v2.1)
-│   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 100% offline
+│   ├── presets-bridge.js                 # Sincronización de apariencia y respaldo de paquetes
+│   ├── auto-receta.js                    # Prescripción automatizada (v42.1)
+│   ├── auto-laboratorio.js               # Patología Clínica e Imagenología (v2.3)
+│   ├── hud-clinico.js                    # Formato clínico y plantillas por servicio (v9.1)
+│   ├── monitor-topico.js                 # Monitor de Tópico con Acto Médico y QR (v2.2)
+│   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 offline
 ├── data/
-│   ├── diccionario_maestro_essalud.json  # Petitorio farmacológico/insumos (2,584 ítems)
-│   ├── presets_receta.json               # Paquetes clínicos por defecto de Auto-Receta
-│   ├── laboratorio.json                  # Catálogo enriquecido Patología Clínica (1,443 ítems + perfiles B0xxx)
-│   ├── imagenes.json                     # Catálogo enriquecido Imagenología (1,062 ítems + modalidades/contraste)
-│   ├── iconos_essalud.json               # Iconos Noto SVG y Fluent 3D offline
-│   └── skins_essalud.css                 # Hojas de estilo de los 4 temas visuales
-├── icons/                                # Iconos oficiales de la extensión (16, 48, 128 px)
+│   ├── diccionario_maestro_essalud.json  # Petitorio (2,584 ítems)
+│   ├── presets_receta.json               # Paquetes base de Auto-Receta
+│   ├── laboratorio.json                  # Catálogo Patología Clínica (1,443 ítems)
+│   ├── imagenes.json                     # Catálogo Imagenología (1,062 ítems)
+│   ├── iconos_essalud.json               # Iconos Noto y Fluent 3D offline
+│   └── skins_essalud.css                 # Temas visuales
+├── icons/                                # Iconos de la extensión (16, 48, 128 px)
 ├── docs/
-│   └── sgss_mapa_genexus.json            # Contrato técnico real del DOM SGSS/GeneXus (cero PII)
+│   ├── sgss_mapa_genexus.json            # Contrato DOM de SGSS/GeneXus (sin PII)
+│   └── ARQUITECTURA.md                   # Notas técnicas y convenciones de mantenimiento
 ├── simulador/
-│   ├── simulador-sgss-v4.html            # Simulador local multi-pantalla alineado al SGSS real
-│   └── simulador-essi-v3.user.js         # Simulador histórico v3 (referencia)
-├── GEMINI.md                             # Reglas arquitectónicas y guía para agentes IA
-└── ROADMAP.md                            # Seguimiento de fases completadas
+│   ├── simulador-sgss-v4.html            # Simulador local multi-pantalla
+│   └── simulador-essi-v3.user.js         # Simulador histórico v3
+└── ROADMAP.md                            # Historial de versiones y mejoras
 ```
 
 ---
 
-## 📄 Licencia y Créditos
-
-Desarrollado por **Stanyyer Isai Garcia Aguilar** para apoyo clínico asistencial en el entorno **SGSS / ESSI (EsSalud)**.  
-Uso bajo responsabilidad profesional del médico prescriptor; revise siempre toda orden antes de firmar o imprimir en SGSS.
+Uso bajo responsabilidad profesional del médico prescriptor. Revise siempre toda indicación antes de confirmar o imprimir en SGSS.

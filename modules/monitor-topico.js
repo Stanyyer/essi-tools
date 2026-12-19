@@ -61,6 +61,8 @@
     let logLines = [];
     let notifyQueue = Promise.resolve();
     let activeNtfyTopic = CFG.NTFY_TOPIC_DEFAULT;
+    let activeShiftLabel = '';
+    let qrVisible = false;
 
     const norm = s => (s || '').replace(/\s+/g, ' ').trim();
     const lnorm = s => norm(s).toLowerCase();
@@ -134,11 +136,23 @@
       return false;
     }
 
-    function loadNtfyTopicFromStorage() {
+    function loadNtfyTopicFromStorage(forceRotate = false) {
       return new Promise(resolve => {
-        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-          chrome.storage.local.get(['ntfy_topic'], (res) => {
-            activeNtfyTopic = String((res && res.ntfy_topic) || '').trim();
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SGSS_GET_SHIFT_TOPIC', forceRotate }, (res) => {
+            const err = chrome.runtime.lastError;
+            if (!err && res && res.ok) {
+              const prev = activeNtfyTopic;
+              activeNtfyTopic = String(res.topic || '').trim();
+              activeShiftLabel = String(res.label || '');
+              if (res.rotated && prev && prev !== activeNtfyTopic) {
+                addLog(`Cambio de guardia: nuevo canal ntfy`, 'warn');
+              }
+              renderMonitorQR();
+              refreshHUD();
+              resolve(activeNtfyTopic);
+              return;
+            }
             resolve(activeNtfyTopic);
           });
         } else {
@@ -148,12 +162,31 @@
       });
     }
 
+    function renderMonitorQR() {
+      const p = document.getElementById(UI.PANEL_ID);
+      if (!p) return;
+      const box = p.querySelector('.sgss-qr-box');
+      if (!box) return;
+      if (!qrVisible || !activeNtfyTopic || !window.EssiQR) {
+        box.style.display = 'none';
+        return;
+      }
+      const url = `https://ntfy.sh/${activeNtfyTopic}`;
+      try {
+        box.innerHTML = `<div class="sgss-qr-svg">${window.EssiQR.toSvg(url, 136, 4)}</div><div class="sgss-qr-txt">${escapeHtml(activeShiftLabel || 'Guardia actual')} · Rota 08:00/20:00</div>`;
+        box.style.display = 'block';
+      } catch {
+        box.style.display = 'none';
+      }
+    }
+
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local' || !changes.ntfy_topic) return;
         activeNtfyTopic = String(changes.ntfy_topic.newValue || '').trim();
+        renderMonitorQR();
         refreshHUD();
-        addLog(activeNtfyTopic ? 'Tópico ntfy actualizado' : 'Tópico ntfy vacío', 'info');
+        addLog('Canal ntfy actualizado', 'info');
       });
     }
 
@@ -444,22 +477,28 @@
       const s = document.createElement('style');
       s.id = UI.STYLE_ID;
       s.textContent = `
-        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:276px;border-radius:12px;padding:11px 12px;font-family:"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
+        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:282px;border-radius:12px;padding:10px 11px;font-family:"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
+        #${UI.PANEL_ID} button:focus-visible,#${UI.OPEN_ID}:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
         #${UI.PANEL_ID}.hidden{display:none}
+        #${UI.PANEL_ID} .hdr-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid rgba(148,163,184,.28);font-size:12px;font-weight:700}
+        #${UI.PANEL_ID} .btn-close-x{width:24px;height:22px;padding:0;border-radius:6px;font-size:14px;line-height:1;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
         #${UI.PANEL_ID} .top-row{display:flex;align-items:center;gap:10px}
-        #${UI.PANEL_ID} .icon-wrap{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:12px}
+        #${UI.PANEL_ID} .icon-wrap{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:10px}
         #${UI.PANEL_ID} .meta{display:flex;flex-direction:column;gap:3px;min-width:0}
-        #${UI.PANEL_ID} .count{font-size:26px;font-weight:700;line-height:1;letter-spacing:-.8px}
-        #${UI.PANEL_ID} .status{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-        #${UI.PANEL_ID} .badge{display:inline-block;font-size:10px;padding:2px 8px;border-radius:999px;color:#fff;font-weight:700;width:fit-content}
+        #${UI.PANEL_ID} .count{font-size:24px;font-weight:700;line-height:1;letter-spacing:-.6px}
+        #${UI.PANEL_ID} .status{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+        #${UI.PANEL_ID} .badge{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;color:#fff;font-weight:700;width:fit-content}
         #${UI.PANEL_ID} .bar-wrap{margin-top:8px;height:5px;border-radius:999px;overflow:hidden}
         #${UI.PANEL_ID} .bar{width:0%;height:100%;transition:width 1s linear}
-        #${UI.PANEL_ID} .subline{margin-top:7px;font-size:10.5px;display:flex;justify-content:space-between;font-weight:600}
-        #${UI.PANEL_ID} .ntfy-row{margin-top:6px;display:flex;align-items:center;gap:5px;font-size:10.5px;cursor:pointer;font-weight:600}
-        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:Consolas,"Courier New",monospace;font-size:9.8px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
+        #${UI.PANEL_ID} .subline{margin-top:7px;font-size:11px;display:flex;justify-content:space-between;font-weight:600}
+        #${UI.PANEL_ID} .ntfy-row{margin-top:6px;display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;font-weight:600}
+        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-family:Consolas,monospace;font-size:10.5px}
+        #${UI.PANEL_ID} .sgss-qr-box{display:none;margin-top:7px;padding:7px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;text-align:center;color:#0f172a}
+        #${UI.PANEL_ID} .sgss-qr-svg{display:inline-flex}
+        #${UI.PANEL_ID} .sgss-qr-txt{margin-top:4px;font-size:10.5px;color:#334155;font-weight:600}
+        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:Consolas,"Courier New",monospace;font-size:10.5px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
         #${UI.PANEL_ID} .actions{margin-top:8px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
-        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:10.5px;font-weight:600;cursor:pointer}
+        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:11px;font-weight:600;cursor:pointer}
         #${UI.OPEN_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483646;width:44px;height:44px;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0;margin:0;line-height:1;border-radius:50%;cursor:pointer;font-size:19px;transition:transform .16s ease}
         #${UI.OPEN_ID}:hover{transform:scale(1.07)}
         #${UI.OPEN_ID}.hide{display:none}
@@ -473,8 +512,8 @@
         html[data-ar-skin="light"] #${UI.PANEL_ID} .bar-wrap{background:#cbd5e1}
         html[data-ar-skin="light"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#3b5bdb,#10b981)}
         html[data-ar-skin="light"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid #cbd5e1;background:#0f172a;border-radius:6px;padding:5px 6px}
-        html[data-ar-skin="light"] #${UI.PANEL_ID} .actions button{background:linear-gradient(180deg,#fff,#f8fafc);color:#1e293b;border:1px solid #94a3b8}
-        html[data-ar-skin="light"] #${UI.PANEL_ID} .actions button:hover{border-color:#3b5bdb;color:#2b44b8}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .actions button, html[data-ar-skin="light"] #${UI.PANEL_ID} .btn-close-x{background:linear-gradient(180deg,#fff,#f8fafc);color:#1e293b;border:1px solid #94a3b8}
+        html[data-ar-skin="light"] #${UI.PANEL_ID} .actions button:hover, html[data-ar-skin="light"] #${UI.PANEL_ID} .btn-close-x:hover{border-color:#3b5bdb;color:#2b44b8}
         html[data-ar-skin="light"] #${UI.OPEN_ID}{background:linear-gradient(135deg,#3b5bdb,#2b44b8);color:#fff;border:1px solid #1e3a8a;box-shadow:0 8px 22px rgba(30,58,138,.36)}
 
         /* SKIN 2: STUDIO DARK */
@@ -485,7 +524,7 @@
         html[data-ar-skin="studio"] #${UI.PANEL_ID} .bar-wrap{background:rgba(255,255,255,.08)}
         html[data-ar-skin="studio"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#6366f1,#34d399)}
         html[data-ar-skin="studio"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid rgba(255,255,255,.08)}
-        html[data-ar-skin="studio"] #${UI.PANEL_ID} .actions button{background:linear-gradient(180deg,#253352,#1a253d);color:#e2e8f0;border:1px solid rgba(255,255,255,.14)}
+        html[data-ar-skin="studio"] #${UI.PANEL_ID} .actions button, html[data-ar-skin="studio"] #${UI.PANEL_ID} .btn-close-x{background:linear-gradient(180deg,#253352,#1a253d);color:#e2e8f0;border:1px solid rgba(255,255,255,.14)}
         html[data-ar-skin="studio"] #${UI.OPEN_ID}{background:#121824;color:#fff;border:1px solid rgba(129,140,248,.5);box-shadow:0 10px 26px rgba(0,0,0,.6)}
 
         /* SKIN 3: TEAL SGSS */
@@ -496,7 +535,7 @@
         html[data-ar-skin="teal"] #${UI.PANEL_ID} .bar-wrap{background:rgba(77,208,225,.15)}
         html[data-ar-skin="teal"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#00e5ff,#00e676)}
         html[data-ar-skin="teal"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid rgba(77,208,225,.22)}
-        html[data-ar-skin="teal"] #${UI.PANEL_ID} .actions button{background:linear-gradient(180deg,#104458,#092a38);color:#e0f7fa;border:1px solid rgba(77,208,225,.32);border-radius:5px}
+        html[data-ar-skin="teal"] #${UI.PANEL_ID} .actions button, html[data-ar-skin="teal"] #${UI.PANEL_ID} .btn-close-x{background:linear-gradient(180deg,#104458,#092a38);color:#e0f7fa;border:1px solid rgba(77,208,225,.32);border-radius:5px}
         html[data-ar-skin="teal"] #${UI.OPEN_ID}{background:#051720;color:#00e5ff;border:1px solid rgba(0,229,255,.55);box-shadow:0 10px 26px rgba(0,0,0,.7)}
 
         /* SKIN 4: WIN95 CLASSIC */
@@ -506,7 +545,7 @@
         html[data-ar-skin="win95"] #${UI.PANEL_ID} .bar-wrap{background:#fff;border:1px inset #808080;border-radius:0}
         html[data-ar-skin="win95"] #${UI.PANEL_ID} .bar{background:#000080}
         html[data-ar-skin="win95"] #${UI.PANEL_ID} .sgss-log{background:#000;border:2px inset #808080;padding:4px 5px}
-        html[data-ar-skin="win95"] #${UI.PANEL_ID} .actions button{background:#c0c0c0;color:#000;border-radius:0;border-top:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #808080;border-bottom:2px solid #808080}
+        html[data-ar-skin="win95"] #${UI.PANEL_ID} .actions button, html[data-ar-skin="win95"] #${UI.PANEL_ID} .btn-close-x{background:#c0c0c0;color:#000;border-radius:0;border-top:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #808080;border-bottom:2px solid #808080}
         html[data-ar-skin="win95"] #${UI.OPEN_ID}{background:#c0c0c0;color:#000080;border:2px outset #fff}
       `;
       (document.head || document.documentElement).appendChild(s);
@@ -519,17 +558,24 @@
       if (!panel) {
         panel = document.createElement('div');
         panel.id = UI.PANEL_ID;
+        panel.setAttribute('role', 'region');
+        panel.setAttribute('aria-label', 'Monitor de Tópico');
         if (!getHudVisible()) panel.classList.add('hidden');
         panel.innerHTML = `
+          <div class="hdr-row">
+            <span>Monitor de Tópico</span>
+            <button type="button" class="btn-close-x btn-hide" aria-label="Minimizar Monitor de Tópico" title="Minimizar">×</button>
+          </div>
           <div class="top-row">
             <div class="icon-wrap"><svg class="sgss-bell" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8c-5.5 0-10 4.5-10 10v5.2c0 1.9-.7 3.8-2 5.1l-1.7 1.8c-.8.8-.2 2.1 1 2.1h25.4c1.2 0 1.8-1.3 1-2.1L36 28.3c-1.3-1.3-2-3.2-2-5.1V18c0-5.5-4.5-10-10-10z" fill="#f59e0b"/><circle cx="24" cy="34" r="2.4" fill="#fde68a"/></svg></div>
-            <div class="meta"><div class="count">${CFG.REFRESH_SEC}s</div><div class="status">Iniciando...</div><div class="badge" style="background:rgba(31,41,55,.55)">Sin nuevos</div></div>
+            <div class="meta"><div class="count">${CFG.REFRESH_SEC}s</div><div class="status" aria-live="polite">Iniciando...</div><div class="badge" style="background:rgba(31,41,55,.55)">Sin nuevos</div></div>
           </div>
           <div class="bar-wrap"><div class="bar"></div></div>
           <div class="subline"><span>Base: <span class="start-hhmm">--:--</span></span><span>Vistos: <span class="seen-count">0</span></span></div>
-          <div class="ntfy-row" title="Clic para activar/desactivar envío externo ntfy (cero PII)"><span>📲</span><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
+          <div class="ntfy-row" title="Clic para activar o pausar envío ntfy"><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
+          <div class="sgss-qr-box"></div>
           <div class="sgss-log"></div>
-          <div class="actions"><button type="button" class="btn-toggle">Pausar</button><button type="button" class="btn-audio">Sonido</button><button type="button" class="btn-now">Ahora</button><button type="button" class="btn-test">Test ntfy</button><button type="button" class="btn-reset">Reset base</button><button type="button" class="btn-hide">Ocultar</button></div>
+          <div class="actions"><button type="button" class="btn-toggle">Pausar</button><button type="button" class="btn-audio">Sonido</button><button type="button" class="btn-now">Ahora</button><button type="button" class="btn-qr">QR</button><button type="button" class="btn-test">Probar</button><button type="button" class="btn-reset">Reset</button></div>
         `;
         document.body.appendChild(panel);
       }
@@ -569,6 +615,11 @@
         addLog('Refresh manual', 'info');
         await doScan(true);
       };
+      p.querySelector('.btn-qr').onclick = async () => {
+        qrVisible = !qrVisible;
+        if (qrVisible) await loadNtfyTopicFromStorage(false);
+        renderMonitorQR();
+      };
       p.querySelector('.btn-test').onclick = () => sendTestNtfy();
       p.querySelector('.btn-reset').onclick = () => {
         const rows = getAllPatientRows(true);
@@ -592,6 +643,8 @@
         refreshHUD('Base reseteada');
       };
       p.querySelector('.btn-hide').onclick = () => {
+        qrVisible = false;
+        renderMonitorQR();
         setHudVisible(false);
         p.classList.add('hidden');
         ob.classList.remove('hide');
@@ -623,7 +676,7 @@
       p.querySelector('.seen-count').textContent = String(seenMap.size);
       const topicEl = p.querySelector('.ntfy-topic-label');
       if (topicEl) {
-        topicEl.textContent = activeNtfyTopic ? activeNtfyTopic : 'Sin tópico (configurar en Popup)';
+        topicEl.textContent = activeNtfyTopic ? activeNtfyTopic : 'Generando canal...';
       }
       const ntfyState = p.querySelector('.ntfy-state');
       if (ntfyState) {
@@ -887,6 +940,7 @@
       refreshHUD('Actualizando');
 
       try {
+        await loadNtfyTopicFromStorage(false);
         const preClickRows = getAllPatientRows(true);
         const beforeSnap = buildSnapshot(preClickRows);
 
@@ -963,7 +1017,7 @@
       loadSeen();
       buildHUD();
       ensureAudio();
-      addLog('Monitor v2.1 listo', 'info');
+      addLog('Monitor v2.2 listo', 'info');
 
       const wasPendingReload = consumePendingScan();
       const expired = isBaseExpired();

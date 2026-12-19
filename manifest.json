@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ESSI Tools",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Suite clínica offline para EsSalud SGSS/ESSI: Auto-Receta, Auto-Laboratorio/Imágenes, HUD de Formato Clínico y Monitor de Tópico.",
   "icons": {
     "16": "icons/icon16.png",
@@ -97,6 +97,7 @@
         "file:///*simulador-sgss-v4.html*"
       ],
       "js": [
+        "modules/qr-offline.js",
         "modules/monitor-topico.js"
       ],
       "run_at": "document_idle"

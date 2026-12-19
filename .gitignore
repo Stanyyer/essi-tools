@@ -6,8 +6,12 @@ desktop.ini
 *.tmp
 *.bak
 
+# Notas internas locales
+GEMINI.md
+
 # Respaldos locales con datos del usuario
 sgss-suite-backup-*.json
+essi-tools-backup-*.json
 Recetas_EsSalud_*.json
 
 # Capturas o dumps temporales (evitar subir PII por error)

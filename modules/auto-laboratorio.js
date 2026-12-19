@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.2';
+  const APP_VERSION = '2.3';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -1383,10 +1383,10 @@
       sessionStorage.removeItem(STORAGE.queue);
       ignorarGrillaSGSS = false;
       lastErrorIdx = -1;
-      actualizarSmartButton(`✅ Solicitud Lista (${queue.length} ${AREA_META.sustantivo})`, 'exito', 0);
+      actualizarSmartButton(`Solicitud lista (${queue.length} ${AREA_META.sustantivo})`, 'exito', 0);
       renderLista();
       playSound('done');
-      showToast(`🎉 ${queue.length} ${AREA_META.sustantivo.toLowerCase()} incorporados`, 'success');
+      showToast(`${queue.length} ${AREA_META.sustantivo.toLowerCase()} agregados`, 'success');
       return;
     }
 
@@ -1693,9 +1693,9 @@
     const queue = buildExecutionQueue();
     const totalActivos = contarActivos();
     if (totalActivos > 0 && queue.length === 0) {
-      actualizarSmartButton(`✅ Ya en SGSS (${totalActivos}) · Usa ↺`, 'exito', 0);
+      actualizarSmartButton(`Ya en SGSS (${totalActivos}) · Usa ↺`, 'exito', 0);
     } else if (queue.length < totalActivos && queue.length > 0) {
-      actualizarSmartButton(`▶ Iniciar (+${queue.length} Faltantes)`, 'inicio', 0);
+      actualizarSmartButton(`▶ Iniciar (+${queue.length} faltantes)`, 'inicio', 0);
     } else {
       actualizarSmartButton(`▶ Iniciar (${queue.length} ${AREA_META.sustantivo})`, 'inicio', 0);
     }
@@ -1715,21 +1715,9 @@
     const btnDel = document.getElementById('al-menu-delete');
     if (btnDel) btnDel.style.display = esTemp ? 'none' : 'inline-flex';
 
-    const skin = getSkinActual();
-    document.querySelectorAll('#al-menu-modal [data-set-skin]').forEach(b => {
-      b.classList.toggle('active', b.dataset.setSkin === skin);
-    });
-    const ic = getIconMode();
-    document.querySelectorAll('#al-menu-modal [data-set-icon]').forEach(b => {
-      b.classList.toggle('active', b.dataset.setIcon === ic);
-    });
     const spd = getSpeedMode();
     document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
       b.classList.toggle('active', b.dataset.setSpeed === spd);
-    });
-    const muted = isMuted();
-    document.querySelectorAll('#al-menu-modal [data-set-mute]').forEach(b => {
-      b.classList.toggle('active', (b.dataset.setMute === '1') === muted);
     });
   }
 
@@ -1742,16 +1730,42 @@
     setHtml('al-grid-hdr-ico', renderIconoOficial(AREA_META.emojiBase, 14));
     setHtml('al-btn-reset-run', ICO.reset);
     setHtml('al-menu-title-ico', ICO.menu);
-    setHtml('al-menu-clone', `${ICO.copiar} Guardar como nuevo`);
-    setHtml('al-menu-clear', `${ICO.escoba} Vaciar lista`);
-    setHtml('al-menu-delete', `${ICO.basura} Eliminar paquete`);
-    setHtml('al-menu-appear-lbl', `${ICO.tema} Apariencia y Motor`);
-    setHtml('al-menu-sound-on', `${ICO.sonido} Sonido On`);
-    setHtml('al-menu-sound-off', `${ICO.silencio} Silencio`);
-    setHtml('al-menu-help', `${ICO.manual} Manual y Atajos`);
-    setHtml('al-menu-factory', `${ICO.basura} Fábrica`);
-    setHtml('al-wand-ok', `Cargar en ${ICO.rayo} TEMP`);
+    setHtml('al-menu-clone', 'Guardar como nuevo');
+    setHtml('al-menu-clear', 'Vaciar lista');
+    setHtml('al-menu-delete', 'Eliminar paquete');
+    setHtml('al-menu-help', 'Manual y atajos');
+    setHtml('al-menu-factory', 'Restaurar fábrica');
+    setHtml('al-wand-ok', 'Cargar en TEMP');
   }
+
+  function eliminarPaquete(nom) {
+    if (bloqueadoPorInyeccion()) return;
+    if (!nom || nom === '⚡ TEMP') return;
+    if (!confirm(`¿Eliminar el paquete "${nom}"?`)) return;
+    const custom = getCustomPacksMap();
+    delete custom[nom];
+    localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+    if (PAQUETES_DEFECTO[nom]) {
+      const del = getDeletedDefaults();
+      if (!del.includes(nom)) {
+        del.push(nom);
+        localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(del));
+      }
+    }
+    setPaqueteActual('⚡ TEMP');
+    const base = clonarItems('⚡ TEMP');
+    setItems(base);
+    pushHistory(base, '⚡ TEMP', `Eliminar ${nom}`);
+    closeAllModals();
+    playSound('pop');
+    renderTabs();
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal(`Eliminado: ${nom}`);
+  }
+
+  let lastTabClickPack = null;
+  let lastTabClickTs = 0;
 
   function renderTabs() {
     const container = document.getElementById('al-tabs-container');
@@ -1761,15 +1775,42 @@
     const actual = getPaqueteActual();
 
     Object.keys(packs).forEach(p => {
+      const isAct = p === actual;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'al-tab-btn' + (p === actual ? ' active' : '');
-      if (p === '⚡ TEMP') btn.innerHTML = `${ICO.rayo} <span>TEMP</span>`;
-      else btn.textContent = p.length > 12 ? p.substring(0, 12) + '.' : p;
-      btn.title = `${p}\nClic Izq: Abrir | Clic Der: Fusionar en paquete actual (omite duplicados)`;
+      btn.className = 'al-tab-btn' + (isAct ? ' active' : '');
+      if (p === '⚡ TEMP') {
+        btn.innerHTML = `${ICO.rayo} <span>TEMP</span>`;
+      } else {
+        const lbl = p.length > 12 ? p.substring(0, 12) + '.' : p;
+        btn.textContent = lbl;
+      }
+      btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
 
-      btn.onclick = () => {
+      btn.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
         if (bloqueadoPorInyeccion()) return;
+        const now = Date.now();
+        if (lastTabClickPack === p && (now - lastTabClickTs) < 420) {
+          lastTabClickPack = null;
+          lastTabClickTs = 0;
+          sessionStorage.setItem(STORAGE.editor, sessionStorage.getItem(STORAGE.editor) === '1' ? '0' : '1');
+          playSound('pop');
+          actualizarEditor();
+          renderTabs();
+          return;
+        }
+        lastTabClickPack = p;
+        lastTabClickTs = now;
+        if (p === getPaqueteActual()) return;
+
+        const ae = document.activeElement;
+        if (ae && ae.closest && ae.closest('#al-lista') && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+          ae.dataset.skipRender = '1';
+          ae.dispatchEvent(new Event('change'));
+          ae.blur();
+        }
         setPaqueteActual(p);
         const cloned = clonarItems(p);
         setItems(cloned);
@@ -1779,7 +1820,7 @@
         renderTabs();
         renderLista();
         actualizarBotonInicioSegunSGSS();
-      };
+      });
 
       btn.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -1874,7 +1915,7 @@
         <div class="al-item ${it.omitido ? 'is-omitted' : ''}" data-i="${i}">
           <div class="al-row">
             <span id="al-ico-${i}" class="al-row-ico" data-i="${i}" title="Clic: Seleccionar | Ctrl+Clic: Múltiple | Shift+Clic: Rango | Clic Der: Omitir/Reactivar (⊘)">${icoHtml}</span>
-            <input type="text" class="al-cod ${fontClass} ${isDup ? 'is-duplicate' : ''} ${isInvalid ? 'is-invalid' : ''}" data-i="${i}" autocomplete="off" spellcheck="false" value="${escapeHtml(formatearValorCelda(it.codigo))}" placeholder="${escapeHtml(AREA_META.placeholder)}" />
+            <input type="text" class="al-cod ${fontClass} ${isDup ? 'is-duplicate' : ''} ${isInvalid ? 'is-invalid' : ''}" data-i="${i}" autocomplete="one-time-code" spellcheck="false" value="${escapeHtml(formatearValorCelda(it.codigo))}" placeholder="${escapeHtml(AREA_META.placeholder)}" />
             <div style="display:flex;justify-content:center;">${badgeTipo}</div>
             <button type="button" class="al-tab-btn al-btn-nota ${noteOpen ? 'active' : ''} ${hasNote ? 'has-note' : ''}" data-i="${i}" title="Clic: Indicación clínica (_INDICACIONES) | Shift+Clic: Abrir/Cerrar todas">${ICO.ind}</button>
             <button type="button" class="al-tab-btn al-del-row" data-i="${i}" title="Eliminar fila (Ctrl+Z deshacer)">${ICO.borrar}</button>
@@ -1966,6 +2007,10 @@
         if (resuelto && items[i].omitido) items[i].omitido = false;
         e.target.value = formatearValorCelda(resuelto);
         autoGuardar(items, null, `Editar fila ${i + 1}`);
+        if (e.target.dataset.skipRender === '1') {
+          delete e.target.dataset.skipRender;
+          return;
+        }
         renderLista();
         actualizarBotonInicioSegunSGSS();
       });
@@ -2132,12 +2177,21 @@
     setModalOpenState(false);
   }
 
+  function anclarEnEsquina(panel) {
+    if (!panel) return;
+    panel.style.left = 'auto';
+    panel.style.top = 'auto';
+    panel.style.right = '20px';
+    panel.style.bottom = '20px';
+  }
+
   function toggleMinimize() {
     const panel = document.getElementById('al-panel');
     if (!panel) return;
     const isMin = sessionStorage.getItem(STORAGE.min) === '1';
     sessionStorage.setItem(STORAGE.min, isMin ? '0' : '1');
     panel.classList.toggle('al-minimized', !isMin);
+    anclarEnEsquina(panel);
     closeAutocomplete();
     closeAllModals();
     playSound('pop');
@@ -2146,6 +2200,7 @@
   function actualizarEditor() {
     const ed = document.getElementById('al-editor-container');
     if (ed) ed.style.display = sessionStorage.getItem(STORAGE.editor) === '1' ? 'block' : 'none';
+    anclarEnEsquina(document.getElementById('al-panel'));
   }
 
   // ==========================================
@@ -2164,7 +2219,8 @@
       #al-panel.al-modal-open { min-height: 350px !important; }
       #al-lista input, .al-ind-text, #al-wand-text, #al-tooltip { user-select: text !important; }
 
-      #al-lista { max-height: 215px; overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 6px !important; scrollbar-gutter: stable !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
+      #al-panel button:focus-visible, #al-panel input:focus-visible, #al-panel textarea:focus-visible { outline: 2px solid #2563eb !important; outline-offset: 1px !important; }
+      #al-lista { max-height: 215px; overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 0 !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
       #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
       #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
       #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
@@ -2173,29 +2229,31 @@
       .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; margin-right: 3px; }
 
       #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; }
-      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 3px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease; }
+      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease; }
       .al-tab-btn:active:not(:disabled) { transform: scale(0.95) !important; }
       .al-tab-btn.has-note { border-color: #38bdf8 !important; box-shadow: 0 0 6px rgba(56,189,248,0.35) !important; }
 
       #al-editor-container { padding: 6px !important; margin-bottom: 6px !important; }
-      .al-item { margin-bottom: 4px; padding: 2px 3px; border-left: 3px solid transparent; transition: background-color 0.16s ease; }
+      .al-item { margin-bottom: 4px; padding: 2px 3px !important; border-left: 3px solid transparent; transition: background-color 0.16s ease; }
       .al-item.is-omitted { opacity: 0.42 !important; filter: grayscale(0.85); }
       .al-item.is-omitted input { text-decoration: line-through !important; }
       .al-item.is-error { border-left-color: #ef4444 !important; background: rgba(239,68,68,0.16) !important; border-radius: 5px; }
       .al-item.is-done .al-cod { opacity: 0.86; }
 
-      .al-row { display: grid !important; grid-template-columns: 23px 1fr 48px 23px 23px !important; gap: 5px !important; align-items: center !important; width: 100%; }
-      .al-grid-header { display: grid !important; grid-template-columns: 23px 1fr 48px 23px 23px !important; gap: 5px !important; margin-bottom: 4px; font-size: 11px; font-weight: 700; text-align: center; padding: 0 14px 0 6px !important; align-items: center !important; }
-      .al-row-ico, #al-grid-hdr-ico { cursor: pointer !important; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; transition: transform 0.12s ease; }
-      .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.16); }
+      .al-row { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 48px 26px 26px !important; gap: 5px !important; align-items: center !important; width: 100% !important; }
+      .al-grid-header { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 48px 26px 26px !important; gap: 5px !important; margin-bottom: 4px; font-size: 11px; font-weight: 700; text-align: center; padding: 0 3px 0 6px !important; align-items: center !important; width: 100% !important; }
+      .al-grid-header > span { display: inline-flex; align-items: center; justify-content: center; }
+      .al-grid-header > #al-col-mode-toggle { justify-content: flex-start; }
+      .al-row-ico, #al-grid-hdr-ico { cursor: pointer !important; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 23px; border-radius: 5px; transition: transform 0.12s ease; }
+      .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.12); }
       .al-ico-img { display: inline-block !important; object-fit: contain !important; pointer-events: none !important; flex-shrink: 0 !important; }
 
       .al-mono { font-family: "JetBrains Mono", Consolas, "Courier New", monospace !important; font-weight: 600 !important; font-size: 11.5px !important; }
       .al-name-font { font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif !important; font-weight: 600 !important; font-size: 11px !important; }
-      #al-lista input.al-cod { padding: 3px 6px !important; outline: none !important; text-align: left !important; width: 100% !important; height: 23px !important; text-overflow: ellipsis !important; }
+      #al-lista input.al-cod { padding: 3px 6px !important; outline: none !important; text-align: left !important; width: 100% !important; height: 24px !important; text-overflow: ellipsis !important; }
       #al-lista input.is-duplicate { border-color: #f59e0b !important; background-color: rgba(245,158,11,0.16) !important; }
       #al-lista input.is-invalid { border-color: #ef4444 !important; color: #ef4444 !important; font-weight: 700 !important; }
-      .al-btn-nota, .al-del-row { width: 100% !important; height: 23px !important; padding: 0 !important; }
+      .al-btn-nota, .al-del-row { width: 26px !important; min-width: 26px !important; height: 24px !important; padding: 0 !important; }
 
       .al-ind-panel { display: none; margin: 3px 2px 2px 26px; padding: 4px; border-radius: 5px; border-left: 2px solid #3b5bdb; }
       .al-ind-panel.open { display: block; }
@@ -2346,10 +2404,15 @@
     if (savedW >= 342 && savedW <= 580) panel.style.width = `${savedW}px`;
 
     if (typeof ResizeObserver !== 'undefined') {
+      let lastW = Math.round(panel.offsetWidth);
       const ro = new ResizeObserver(() => {
         if (panel.classList.contains('al-minimized')) return;
         const w = Math.round(panel.offsetWidth);
-        if (w >= 342 && w <= 580) localStorage.setItem(LS.PANEL_WIDTH, String(w));
+        if (w >= 342 && w <= 580 && w !== lastW) {
+          lastW = w;
+          localStorage.setItem(LS.PANEL_WIDTH, String(w));
+          anclarEnEsquina(panel);
+        }
       });
       ro.observe(panel);
     }
@@ -2406,7 +2469,7 @@
         </div>
 
         <div id="al-quick-search-wrap">
-          <input type="text" id="al-quick-search" autocomplete="off" spellcheck="false" placeholder="🔍 Buscar y añadir ${AREA_META.sustantivoSing.toLowerCase()}..." />
+          <input type="text" id="al-quick-search" autocomplete="one-time-code" spellcheck="false" aria-label="Buscar y añadir examen" placeholder="Buscar y añadir ${AREA_META.sustantivoSing.toLowerCase()}..." />
         </div>
 
         <div id="al-tabs-container"></div>
@@ -2432,7 +2495,7 @@
         </div>
 
         <div id="al-status-bar">
-          <span id="al-status-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Listo</span>
+          <span id="al-status-text" aria-live="polite" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Listo</span>
           <span style="opacity:0.75;flex-shrink:0;">v${APP_VERSION}</span>
         </div>
       </div>
@@ -2456,55 +2519,40 @@
         </div>
       </div>
 
-      <!-- Modal Menú Unificado ⚙️ -->
-      <div id="al-menu-modal" class="al-modal-overlay">
+      <!-- Modal Menú ⚙️ -->
+      <div id="al-menu-modal" class="al-modal-overlay" role="dialog" aria-label="Menú de configuración">
         <div class="al-modal-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
             <b style="display:flex;align-items:center;gap:5px;"><span id="al-menu-title-ico">${ICO.menu}</span> Menú (${escapeHtml(AREA_META.etiquetaArea)})</b>
-            <button type="button" id="al-menu-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
+            <button type="button" id="al-menu-close" class="al-tab-btn" aria-label="Cerrar menú" style="padding:1px 6px!important;">×</button>
           </div>
 
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Paquete activo</span><span id="al-menu-pack-name" style="font-weight:800;"></span></div>
             <div class="al-menu-row" style="margin-bottom:4px;">
-              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">${ICO.copiar} Guardar como nuevo</button>
+              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">Guardar como nuevo</button>
             </div>
             <div class="al-menu-row">
-              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">${ICO.escoba} Vaciar lista</button>
-              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn">${ICO.basura} Eliminar paquete</button>
+              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">Vaciar lista</button>
+              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn">Eliminar paquete</button>
             </div>
           </div>
 
           <div class="al-menu-sec">
-            <div class="al-menu-lbl"><span id="al-menu-appear-lbl">${ICO.tema} Apariencia Global y Motor</span></div>
-            <div class="al-menu-seg cols-4">
-              <button type="button" class="al-tab-btn" data-set-skin="studio">Dark</button>
-              <button type="button" class="al-tab-btn" data-set-skin="light">Light</button>
-              <button type="button" class="al-tab-btn" data-set-skin="teal">Teal</button>
-              <button type="button" class="al-tab-btn" data-set-skin="win95">Win95</button>
-            </div>
-            <div class="al-menu-seg cols-2">
-              <button type="button" class="al-tab-btn" data-set-icon="noto">Iconos Noto</button>
-              <button type="button" class="al-tab-btn" data-set-icon="fluent">Iconos 3D</button>
-            </div>
-            <div class="al-menu-seg cols-3">
+            <div class="al-menu-lbl"><span>Velocidad del motor</span></div>
+            <div class="al-menu-seg cols-3" style="margin-bottom:0;">
               <button type="button" class="al-tab-btn" data-set-speed="turbo">Turbo</button>
               <button type="button" class="al-tab-btn" data-set-speed="std">Estándar</button>
               <button type="button" class="al-tab-btn" data-set-speed="audit">Pausado</button>
             </div>
-            <div class="al-menu-seg cols-2" style="margin-bottom:0;">
-              <button type="button" id="al-menu-sound-on" class="al-tab-btn" data-set-mute="0">${ICO.sonido} Sonido On</button>
-              <button type="button" id="al-menu-sound-off" class="al-tab-btn" data-set-mute="1">${ICO.silencio} Silencio</button>
-            </div>
           </div>
 
           <div class="al-menu-row">
-            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">${ICO.manual} Manual y Atajos</button>
-            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn">${ICO.basura} Fábrica</button>
+            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">Manual y atajos</button>
+            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn">Restaurar fábrica</button>
           </div>
-          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.8;">
-            <b>ESSI Tools</b> · v${APP_VERSION}<br>
-            Desarrollado por <b>Stanyyer Isai Garcia Aguilar</b>
+          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
+            Temas, iconos y sonido en el panel de la extensión · v${APP_VERSION}
           </div>
         </div>
       </div>
@@ -2670,49 +2718,7 @@
     });
 
     document.getElementById('al-menu-delete').addEventListener('click', () => {
-      if (bloqueadoPorInyeccion()) return;
-      const nom = getPaqueteActual();
-      if (nom === '⚡ TEMP') return;
-      if (!confirm(`¿Eliminar el paquete "${nom}" de ${AREA_META.etiquetaArea}?`)) return;
-      const custom = getCustomPacksMap();
-      delete custom[nom];
-      localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
-      if (PAQUETES_DEFECTO[nom]) {
-        const del = getDeletedDefaults();
-        if (!del.includes(nom)) {
-          del.push(nom);
-          localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(del));
-        }
-      }
-      setPaqueteActual('⚡ TEMP');
-      const base = clonarItems('⚡ TEMP');
-      setItems(base);
-      pushHistory(base, '⚡ TEMP', `Eliminar ${nom}`);
-      closeAllModals();
-      playSound('pop');
-      renderTabs();
-      renderLista();
-      actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal(`🗑️ Paquete "${nom}" eliminado`);
-    });
-
-    document.querySelectorAll('#al-menu-modal [data-set-skin]').forEach(b => {
-      b.addEventListener('click', () => {
-        setSkinActual(b.dataset.setSkin);
-        sincronizarMenuAcciones();
-        playSound('pop');
-      });
-    });
-
-    document.querySelectorAll('#al-menu-modal [data-set-icon]').forEach(b => {
-      b.addEventListener('click', () => {
-        setIconMode(b.dataset.setIcon);
-        aplicarIconosEnDOM();
-        renderTabs();
-        renderLista();
-        sincronizarMenuAcciones();
-        playSound('pop');
-      });
+      eliminarPaquete(getPaqueteActual());
     });
 
     document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
@@ -2721,14 +2727,6 @@
         sincronizarMenuAcciones();
         playSound(b.dataset.setSpeed);
         notificarEstadoTemporal(`[ ${SPEEDS[b.dataset.setSpeed].badge} ]`);
-      });
-    });
-
-    document.querySelectorAll('#al-menu-modal [data-set-mute]').forEach(b => {
-      b.addEventListener('click', () => {
-        setMuted(b.dataset.setMute);
-        sincronizarMenuAcciones();
-        if (b.dataset.setMute === '0') playSound('pop');
       });
     });
 
