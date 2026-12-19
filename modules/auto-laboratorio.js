@@ -864,21 +864,21 @@
   // ==========================================
   const PAQUETES_DEFECTO_POR_AREA = {
     patologia: {
-      'EMERGENCIA / SEPSIS': [
+      'EMERGENCIA': [
         { codigo: '85025' }, { codigo: '82947' }, { codigo: '84520' }, { codigo: '82565' },
         { codigo: '86140' }, { codigo: '84132' }, { codigo: '84295' }, { codigo: '81000' }
       ],
-      'PERFIL HEPÁTICO': [{ codigo: 'B0042' }, { codigo: '85610' }],
+      'HEPÁTICO': [{ codigo: 'B0042' }, { codigo: '85610' }],
       'PREQUIRÚRGICO': [{ codigo: 'B0001' }, { codigo: '81000' }],
-      'METABÓLICO / DM': [{ codigo: '82947' }, { codigo: '83036' }, { codigo: 'B0008' }, { codigo: '82565' }],
-      'CONTROL GESTANTE': [{ codigo: 'B0011' }, { codigo: '81000' }]
+      'METABÓLICO': [{ codigo: '82947' }, { codigo: '83036' }, { codigo: 'B0008' }, { codigo: '82565' }],
+      'GESTANTE': [{ codigo: 'B0011' }, { codigo: '81000' }]
     },
     imagenologia: {
-      'TÓRAX / RESP.': [{ codigo: '71010' }, { codigo: '71020' }],
-      'ABDOMEN / ECO': [{ codigo: '74000' }, { codigo: '76700' }, { codigo: '76770.01' }],
-      'TRAUMA / ÓSEO': [{ codigo: '70250' }, { codigo: '72170' }, { codigo: '73560' }, { codigo: '73600' }],
-      'NEURO / TAC': [{ codigo: '70450' }, { codigo: '71250' }, { codigo: '74150' }],
-      'GINECO / OBST.': [{ codigo: '76814' }, { codigo: '76856' }]
+      'TÓRAX': [{ codigo: '71010' }, { codigo: '71020' }],
+      'ABDOMEN': [{ codigo: '74000' }, { codigo: '76700' }, { codigo: '76770.01' }],
+      'TRAUMA': [{ codigo: '70250' }, { codigo: '72170' }, { codigo: '73560' }, { codigo: '73600' }],
+      'NEURO': [{ codigo: '70450' }, { codigo: '71250' }, { codigo: '74150' }],
+      'GINECO': [{ codigo: '76814' }, { codigo: '76856' }]
     }
   };
 
@@ -912,18 +912,35 @@
 
   function getTodosLosPaquetes() {
     const custom = getCustomPacksMap();
-    const deleted = getDeletedDefaults();
-    let combinados = {};
-    Object.keys(PAQUETES_DEFECTO).forEach(k => {
-      if (!deleted.includes(k)) combinados[k] = PAQUETES_DEFECTO[k].map(normalizarItem);
-    });
+    const combinados = {};
     Object.keys(custom).forEach(k => {
-      if (Array.isArray(custom[k])) combinados[k] = custom[k].map(normalizarItem);
+      if (k && k !== '⚡ TEMP' && Array.isArray(custom[k])) combinados[k] = custom[k].map(normalizarItem);
     });
-    if (!combinados['⚡ TEMP'] || !combinados['⚡ TEMP'].length) {
+    if (Array.isArray(custom['⚡ TEMP']) && custom['⚡ TEMP'].length) {
+      combinados['⚡ TEMP'] = custom['⚡ TEMP'].map(normalizarItem);
+    } else {
       combinados['⚡ TEMP'] = [EMPTY_ROW()];
     }
     return combinados;
+  }
+
+  function cargarPaquetesSugeridos() {
+    if (bloqueadoPorInyeccion()) return;
+    const custom = getCustomPacksMap();
+    let added = 0;
+    Object.keys(PAQUETES_DEFECTO).forEach(k => {
+      if (!custom[k] && Array.isArray(PAQUETES_DEFECTO[k])) {
+        custom[k] = PAQUETES_DEFECTO[k].map(normalizarItem);
+        added++;
+      }
+    });
+    localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+    localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify([]));
+    playSound(added > 0 ? 'done' : 'pop');
+    renderTabs();
+    renderLista();
+    actualizarBotonInicioSegunSGSS();
+    notificarEstadoTemporal(added > 0 ? `📦 ${added} paquetes sugeridos cargados` : 'ℹ️ Los paquetes sugeridos ya están cargados');
   }
 
   function clonarItems(nombre) {
@@ -938,8 +955,7 @@
     if (g && packs[g]) return g;
     const last = localStorage.getItem(LS.LAST_PACK);
     if (last && packs[last]) return last;
-    const firstDefault = Object.keys(PAQUETES_DEFECTO).find(k => packs[k]);
-    return firstDefault || '⚡ TEMP';
+    return '⚡ TEMP';
   }
   function setPaqueteActual(nombre) {
     sessionStorage.setItem(STORAGE.paquete, nombre);
@@ -1501,7 +1517,11 @@
     renderLista();
     actualizarBotonInicioSegunSGSS();
     const inputs = document.querySelectorAll('#al-lista input.al-cod');
-    if (inputs.length) inputs[inputs.length - 1].focus();
+    if (inputs.length) {
+      const box = document.getElementById('al-lista');
+      if (box) box.scrollTop = box.scrollHeight;
+      inputs[inputs.length - 1].focus();
+    }
   }
 
   function agregarDesdeBuscadorRapido(item) {
@@ -1711,7 +1731,7 @@
     const actual = getPaqueteActual();
     const esTemp = actual === '⚡ TEMP';
     const packLbl = document.getElementById('al-menu-pack-name');
-    if (packLbl) packLbl.textContent = esTemp ? '⚡ Borrador' : actual;
+    if (packLbl) packLbl.textContent = esTemp ? '⚡ BORRADOR' : actual;
     const btnDel = document.getElementById('al-menu-delete');
     if (btnDel) btnDel.style.display = esTemp ? 'none' : 'inline-flex';
 
@@ -1728,14 +1748,16 @@
     setHtml('al-mini-ico', ICO.areaMini);
     setHtml('al-btn-menu', ICO.menu);
     setHtml('al-grid-hdr-ico', renderIconoOficial(AREA_META.emojiBase, 14));
-    setHtml('al-btn-reset-run', ICO.reset);
+    const resetEl = document.getElementById('al-btn-reset-run');
+    if (resetEl) resetEl.textContent = '↺';
     setHtml('al-menu-title-ico', ICO.menu);
-    setHtml('al-menu-clone', 'Guardar como nuevo');
-    setHtml('al-menu-clear', 'Vaciar lista');
-    setHtml('al-menu-delete', 'Eliminar paquete');
-    setHtml('al-menu-help', 'Manual y atajos');
-    setHtml('al-menu-factory', 'Restaurar fábrica');
-    setHtml('al-wand-ok', 'Cargar en Borrador');
+    setHtml('al-menu-clone', '💾 Guardar como nuevo');
+    setHtml('al-menu-load-defaults', '📦 Cargar paquetes sugeridos');
+    setHtml('al-menu-clear', '🧹 Vaciar lista');
+    setHtml('al-menu-delete', '🗑️ Eliminar paquete');
+    setHtml('al-menu-help', '📖 Manual y atajos');
+    setHtml('al-menu-factory', '♻️ Restaurar fábrica');
+    setHtml('al-wand-ok', 'Cargar en BORRADOR');
   }
 
   function eliminarPaquete(nom) {
@@ -1780,11 +1802,10 @@
       btn.type = 'button';
       btn.className = 'al-tab-btn' + (isAct ? ' active' : '');
       if (p === '⚡ TEMP') {
-        btn.innerHTML = `${ICO.rayo} <span>Borrador</span>`;
+        btn.innerHTML = `${ICO.rayo} <span>BORRADOR</span>`;
         btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar · Clic derecho: fusionar aquí';
       } else {
-        const lbl = p.length > 12 ? p.substring(0, 12) + '.' : p;
-        btn.textContent = lbl;
+        btn.textContent = p;
         btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
       }
 
@@ -2140,6 +2161,8 @@
     if (!btn || !txt) return;
     txt.textContent = texto;
     btn.className = `al-tab-btn al-smart-btn state-${tipo}`;
+    const miniBolt = document.getElementById('al-mini-bolt');
+    if (miniBolt) miniBolt.classList.toggle('is-running', tipo === 'proceso');
     if (prog) prog.style.width = `${Math.max(0, Math.min(100, progressPct))}%`;
   }
 
@@ -2226,32 +2249,37 @@
     styleEl.id = 'al-style-v21';
     styleEl.textContent = `
       @keyframes al-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+      @keyframes al-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes al-done-flash { 0% { background-color: rgba(16, 185, 129, 0.34); } 100% { background-color: transparent; } }
+      @keyframes al-err-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+      @keyframes al-busy-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(59, 91, 219, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(59, 91, 219, 0); } }
       #al-panel, #al-panel *, #al-autocomplete, #al-autocomplete *, #al-tooltip, #al-tooltip * { box-sizing: border-box !important; -webkit-font-smoothing: antialiased !important; }
-      #al-panel { position: fixed; z-index: 99998; bottom: 20px; right: 20px; width: 358px; min-width: 342px; max-width: 580px; font-size: 12.5px !important; user-select: none !important; resize: horizontal; overflow: hidden; transition: border-radius 0.2s ease, min-height 0.2s ease; }
+      #al-panel { position: fixed; z-index: 99998; bottom: 20px; right: 20px; width: 358px; min-width: 342px; max-width: 580px; max-height: calc(100vh - 32px); font-size: 12.5px !important; user-select: none !important; resize: horizontal; overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease; }
       #al-quick-search-wrap { margin-bottom: 6px; }
-      #al-quick-search { width: 100% !important; height: 27px !important; padding: 4px 8px !important; font-size: 11.5px !important; font-weight: 600 !important; outline: none !important; }
+      #al-quick-search { width: 100% !important; height: 27px !important; padding: 4px 8px !important; font-size: 11.5px !important; font-weight: 500 !important; outline: none !important; }
       #al-panel.al-modal-open { min-height: 350px !important; }
       #al-lista input, .al-ind-text, #al-wand-text, #al-tooltip { user-select: text !important; }
 
       #al-panel button:focus-visible, #al-panel input:focus-visible, #al-panel textarea:focus-visible { outline: 2px solid #2563eb !important; outline-offset: 1px !important; }
-      #al-lista { max-height: 215px; overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 0 !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
+      #al-lista { max-height: min(196px, 34vh); overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 0 !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
       #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
       #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
       #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
-      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 700 !important; font-size: 13px !important; }
+      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 700 !important; font-size: 13px !important; position: relative; }
       #al-header:active { cursor: grabbing; }
-      .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; margin-right: 3px; }
+      .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; pointer-events: none; }
 
-      #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; }
-      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease; }
-      .al-tab-btn:active:not(:disabled) { transform: scale(0.95) !important; }
+      #al-tabs-container { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; margin-bottom: 7px !important; max-height: 92px; overflow-y: auto; scrollbar-width: thin; }
+      .al-tab-btn { display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important; font-size: 11px !important; font-weight: 600 !important; padding: 4px 8px !important; max-width: 145px; overflow: hidden; text-overflow: ellipsis; outline: none !important; white-space: nowrap !important; cursor: pointer !important; transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background 0.14s ease, border-color 0.14s ease; }
+      .al-tab-btn:active:not(:disabled) { transform: scale(0.97) !important; }
       .al-tab-btn.has-note { border-color: #38bdf8 !important; box-shadow: 0 0 6px rgba(56,189,248,0.35) !important; }
 
-      #al-editor-container { padding: 6px !important; margin-bottom: 6px !important; }
+      #al-editor-container { padding: 6px !important; margin-bottom: 6px !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
       .al-item { margin-bottom: 4px; padding: 2px 3px !important; border-left: 3px solid transparent; transition: background-color 0.16s ease; }
       .al-item.is-omitted { opacity: 0.42 !important; filter: grayscale(0.85); }
       .al-item.is-omitted input { text-decoration: line-through !important; }
-      .al-item.is-error { border-left-color: #ef4444 !important; background: rgba(239,68,68,0.16) !important; border-radius: 5px; }
+      .al-item.is-error { border-left-color: #ef4444 !important; background: rgba(239,68,68,0.16) !important; border-radius: 5px; animation: al-err-shake 0.24s ease-in-out; }
+      .al-item.is-done { animation: al-done-flash 0.35s ease-out; }
       .al-item.is-done .al-cod { opacity: 0.86; }
 
       .al-row { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 48px 26px 26px !important; gap: 5px !important; align-items: center !important; width: 100% !important; }
@@ -2259,11 +2287,11 @@
       .al-grid-header > span { display: inline-flex; align-items: center; justify-content: center; }
       .al-grid-header > #al-col-mode-toggle { justify-content: flex-start; }
       .al-row-ico, #al-grid-hdr-ico { cursor: pointer !important; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 23px; border-radius: 5px; transition: transform 0.12s ease; }
-      .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.12); }
+      .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.06); }
       .al-ico-img { display: inline-block !important; object-fit: contain !important; pointer-events: none !important; flex-shrink: 0 !important; }
 
-      .al-mono { font-family: "JetBrains Mono", Consolas, "Courier New", monospace !important; font-weight: 600 !important; font-size: 11.5px !important; }
-      .al-name-font { font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif !important; font-weight: 600 !important; font-size: 11px !important; }
+      .al-mono { font-family: "JetBrains Mono", Consolas, "Courier New", monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; }
+      .al-name-font { font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; }
       #al-lista input.al-cod { padding: 3px 6px !important; outline: none !important; text-align: left !important; width: 100% !important; height: 24px !important; text-overflow: ellipsis !important; }
       #al-lista input.is-duplicate { border-color: #f59e0b !important; background-color: rgba(245,158,11,0.16) !important; }
       #al-lista input.is-invalid { border-color: #ef4444 !important; color: #ef4444 !important; font-weight: 700 !important; }
@@ -2291,7 +2319,7 @@
       #al-status-bar { padding: 4px 6px !important; font-size: 11px !important; font-weight: 600 !important; min-height: 25px !important; display: flex; justify-content: space-between; align-items: center; border-radius: 6px; gap: 6px; }
 
       .al-modal-overlay { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; background: rgba(6,10,18,0.78) !important; z-index: 9999 !important; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px) !important; padding: 8px !important; }
-      .al-modal-box { width: 96% !important; max-height: 95% !important; overflow-y: auto; padding: 10px 11px !important; font-size: 11.5px; border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.55) !important; }
+      .al-modal-box { width: 96% !important; max-height: 95% !important; overflow-y: auto; padding: 10px 11px !important; font-size: 11.5px; border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.55) !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
       .al-menu-sec { margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid rgba(148,163,184,0.2); }
       .al-menu-lbl { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; opacity: 0.85; margin-bottom: 5px; text-transform: uppercase; }
       .al-menu-row { display: flex; gap: 5px; flex-wrap: wrap; }
@@ -2301,7 +2329,7 @@
       .al-menu-seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
       .al-menu-seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
 
-      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "Segoe UI", Tahoma, sans-serif !important; }
+      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "Segoe UI", Tahoma, sans-serif !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
       .al-ac-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 11.5px; }
       .al-ac-code { font-family: Consolas, monospace; font-size: 11px; font-weight: 700; flex: 0 0 auto; padding-top: 1px; opacity: 0.9; }
       .al-ac-name { flex: 1; min-width: 0; white-space: normal; line-height: 1.3; word-break: break-word; }
@@ -2319,6 +2347,7 @@
 
       #al-mini-bolt { display: flex !important; align-items: center !important; justify-content: center !important; width: 50px !important; height: 50px !important; border-radius: 50% !important; cursor: pointer !important; transition: transform 0.18s ease !important; }
       #al-mini-bolt:hover { transform: scale(1.08) !important; }
+      #al-mini-bolt.is-running { animation: al-busy-pulse 1.6s infinite ease-in-out !important; }
       @media (prefers-reduced-motion: reduce) { #al-panel, #al-panel *, #al-toast-container * { animation: none !important; transition: none !important; } }
 
       /* SKIN 1: STUDIO DARK */
@@ -2332,9 +2361,11 @@
       html[data-ar-skin="studio"] .al-tab-btn:hover:not(:disabled) { background: linear-gradient(180deg, #2e4066 0%, #212f4d 100%) !important; color: #fff !important; border-color: rgba(129,140,248,0.45) !important; }
       html[data-ar-skin="studio"] .al-tab-btn.active { color: #fff !important; border: 1px solid transparent !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) padding-box, linear-gradient(135deg, rgba(255,255,255,0.45), rgba(129,140,248,0.6), rgba(255,255,255,0.12)) border-box !important; box-shadow: 0 2px 10px rgba(59,91,219,0.38) !important; }
       html[data-ar-skin="studio"] .al-row-ico { background: rgba(255,255,255,0.08) !important; border: 1px solid rgba(255,255,255,0.12) !important; }
+      html[data-ar-skin="studio"] .al-ico-img { filter: brightness(1.12) saturate(1.15) drop-shadow(0 1px 2px rgba(0,0,0,0.82)) drop-shadow(0 0 1.5px rgba(255,255,255,0.28)) !important; }
       html[data-ar-skin="studio"] #al-lista input, html[data-ar-skin="studio"] .al-ind-text, html[data-ar-skin="studio"] #al-wand-text { background: #0f1624 !important; color: #f1f5f9 !important; border: 1px solid rgba(129,140,248,0.24) !important; border-radius: 6px !important; }
       html[data-ar-skin="studio"] #al-lista input:focus, html[data-ar-skin="studio"] .al-ind-text:focus, html[data-ar-skin="studio"] #al-wand-text:focus { border-color: rgba(129,140,248,0.85) !important; box-shadow: 0 0 0 2px rgba(99,102,241,0.28) !important; background: #141d30 !important; }
-      html[data-ar-skin="studio"] .al-item.is-selected, html[data-ar-skin="studio"] .al-item.is-current { border-left-color: #818cf8 !important; background-color: rgba(99,102,241,0.16) !important; background-image: linear-gradient(90deg, rgba(129,140,248,0) 0%, rgba(129,140,248,0.28) 50%, rgba(129,140,248,0) 100%) !important; background-size: 200% 100% !important; animation: al-shimmer 2s infinite linear !important; border-radius: 6px; }
+      html[data-ar-skin="studio"] .al-item.is-selected { border-left-color: #818cf8 !important; background-color: rgba(99,102,241,0.18) !important; border-radius: 6px; }
+      html[data-ar-skin="studio"] .al-item.is-current { border-left-color: #818cf8 !important; background-color: rgba(99,102,241,0.16) !important; background-image: linear-gradient(90deg, rgba(129,140,248,0) 0%, rgba(129,140,248,0.28) 50%, rgba(129,140,248,0) 100%) !important; background-size: 200% 100% !important; animation: al-shimmer 2s infinite linear !important; border-radius: 6px; }
       html[data-ar-skin="studio"] .al-tab-btn.state-inicio { color: #fff !important; border-radius: 8px !important; background: linear-gradient(180deg, #3b5bdb 0%, #283f9e 100%) !important; border: 1px solid rgba(129,140,248,0.5) !important; }
       html[data-ar-skin="studio"] .al-tab-btn.state-proceso { background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important; color: #fff !important; border-radius: 8px !important; }
       html[data-ar-skin="studio"] .al-tab-btn.state-exito { background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important; color: #fff !important; border-radius: 8px !important; }
@@ -2353,6 +2384,7 @@
       html[data-ar-skin="light"] .al-tab-btn:hover:not(:disabled) { background: #fff !important; color: #2b44b8 !important; border-color: #3b5bdb !important; }
       html[data-ar-skin="light"] .al-tab-btn.active { color: #fff !important; border: 1px solid #1e3a8a !important; background: linear-gradient(180deg, #3b5bdb 0%, #2b44b8 100%) !important; }
       html[data-ar-skin="light"] .al-row-ico { background: rgba(15,23,42,0.06) !important; border: 1px solid rgba(15,23,42,0.12) !important; }
+      html[data-ar-skin="light"] .al-ico-img { filter: contrast(1.08) saturate(1.1) drop-shadow(0 1px 1.5px rgba(15,23,42,0.42)) !important; }
       html[data-ar-skin="light"] #al-lista input, html[data-ar-skin="light"] #al-quick-search, html[data-ar-skin="light"] .al-ind-text, html[data-ar-skin="light"] #al-wand-text { background: #fff !important; color: #0f172a !important; border: 1px solid #94a3b8 !important; border-radius: 6px !important; }
       html[data-ar-skin="light"] #al-lista input:focus, html[data-ar-skin="light"] #al-quick-search:focus, html[data-ar-skin="light"] .al-ind-text:focus, html[data-ar-skin="light"] #al-wand-text:focus { border-color: #3b5bdb !important; box-shadow: 0 0 0 2px rgba(59,91,219,0.22) !important; }
       html[data-ar-skin="light"] .al-item.is-selected, html[data-ar-skin="light"] .al-item.is-current { border-left-color: #3b5bdb !important; background-color: rgba(59,91,219,0.14) !important; border-radius: 6px; }
@@ -2376,6 +2408,7 @@
       html[data-ar-skin="teal"] .al-tab-btn:hover:not(:disabled) { background: rgba(22,86,110,0.95) !important; color: #fff !important; border-color: rgba(0,229,255,0.55) !important; }
       html[data-ar-skin="teal"] .al-tab-btn.active { background: linear-gradient(180deg, rgba(0,184,212,0.45) 0%, rgba(0,131,143,0.55) 100%) !important; color: #00E5FF !important; border: 1px solid rgba(0,229,255,0.75) !important; }
       html[data-ar-skin="teal"] .al-row-ico { background: rgba(0,229,255,0.1) !important; border: 1px solid rgba(77,208,225,0.22) !important; }
+      html[data-ar-skin="teal"] .al-ico-img { filter: brightness(1.14) saturate(1.15) drop-shadow(0 1px 2px rgba(0,0,0,0.82)) drop-shadow(0 0 1.5px rgba(0,229,255,0.28)) !important; }
       html[data-ar-skin="teal"] #al-lista input, html[data-ar-skin="teal"] #al-quick-search, html[data-ar-skin="teal"] .al-ind-text, html[data-ar-skin="teal"] #al-wand-text { background: rgba(6,22,30,0.85) !important; color: #fff !important; border: 1px solid rgba(0,229,255,0.28) !important; border-radius: 4px !important; }
       html[data-ar-skin="teal"] #al-lista input:focus, html[data-ar-skin="teal"] #al-quick-search:focus, html[data-ar-skin="teal"] .al-ind-text:focus { border-color: #00E5FF !important; box-shadow: 0 0 0 2px rgba(0,229,255,0.3) !important; }
       html[data-ar-skin="teal"] .al-item.is-selected, html[data-ar-skin="teal"] .al-item.is-current { background-color: rgba(77,208,225,0.18) !important; border-left-color: #00E5FF !important; border-radius: 5px; }
@@ -2395,6 +2428,7 @@
       html[data-ar-skin="win95"] .al-tab-btn { background: #c0c0c0 !important; color: #000 !important; border-top: 2px solid #fff !important; border-left: 2px solid #fff !important; border-right: 2px solid #808080 !important; border-bottom: 2px solid #808080 !important; border-radius: 0 !important; }
       html[data-ar-skin="win95"] .al-tab-btn.active { border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #fff !important; border-bottom: 2px solid #fff !important; background: #dfdfdf !important; color: #000080 !important; }
       html[data-ar-skin="win95"] .al-row-ico { background: #dfdfdf !important; border-top: 1px solid #fff !important; border-left: 1px solid #fff !important; border-right: 1px solid #808080 !important; border-bottom: 1px solid #808080 !important; border-radius: 0 !important; }
+      html[data-ar-skin="win95"] .al-ico-img { filter: contrast(1.08) saturate(1.1) drop-shadow(0 1px 1.5px rgba(15,23,42,0.42)) !important; }
       html[data-ar-skin="win95"] #al-editor-container, html[data-ar-skin="win95"] #al-status-bar { border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #fff !important; border-bottom: 2px solid #fff !important; background: #c0c0c0 !important; border-radius: 0 !important; }
       html[data-ar-skin="win95"] #al-lista input, html[data-ar-skin="win95"] #al-quick-search, html[data-ar-skin="win95"] .al-ind-text, html[data-ar-skin="win95"] #al-wand-text { background: #fff !important; color: #000 !important; border-top: 2px solid #808080 !important; border-left: 2px solid #808080 !important; border-right: 2px solid #fff !important; border-bottom: 2px solid #fff !important; border-radius: 0 !important; }
       html[data-ar-skin="win95"] .al-item.is-selected, html[data-ar-skin="win95"] .al-item.is-current { background-color: rgba(0,0,128,0.14) !important; border-left: 3px solid #000080 !important; }
@@ -2472,14 +2506,14 @@
     panel.innerHTML = `
       <div id="al-full-content">
         <div id="al-header" title="Arrastrar panel · Alt+A mostrar/minimizar">
-          <div style="display:flex;align-items:center;gap:5px;min-width:0;">
-            <span class="al-drag-grip">⋮⋮</span>
-            <span id="al-hdr-area-ico">${ICO.area}</span>
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span id="al-hdr-area-ico" style="display:inline-flex;align-items:center;">${ICO.area}</span>
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(AREA_META.titulo)}</span>
           </div>
+          <span class="al-drag-grip" title="Arrastrar ventana">⋮⋮</span>
           <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-            <button type="button" id="al-btn-menu" class="al-tab-btn" style="padding:2px 6px!important;" title="Menú y Ajustes (⚙️)">${ICO.menu}</button>
-            <button type="button" id="al-btn-min" class="al-tab-btn" style="padding:2px 7px!important;font-weight:800;" title="Minimizar (Alt+A)">—</button>
+            <button type="button" id="al-btn-menu" class="al-tab-btn" style="padding:2px 6px!important;height:24px;display:inline-flex;align-items:center;" title="Menú y ajustes">${ICO.menu}</button>
+            <button type="button" id="al-btn-min" class="al-tab-btn" style="padding:2px 7px!important;height:24px;font-size:13px;font-weight:800;" title="Minimizar (Alt+A)">—</button>
           </div>
         </div>
 
@@ -2506,7 +2540,7 @@
             <div id="al-smart-prog"></div>
             <span id="al-smart-text">▶ Cargar</span>
           </button>
-          <button type="button" id="al-btn-reset-run" class="al-tab-btn" style="padding:0 9px!important;" title="Reiniciar marcas para volver a cargar toda la lista">${ICO.reset}</button>
+          <button type="button" id="al-btn-reset-run" class="al-tab-btn" style="padding:4px 12px!important;font-size:15px;font-weight:700;" title="Reiniciar marcas para volver a cargar toda la lista">↺</button>
         </div>
 
         <div id="al-status-bar">
@@ -2529,7 +2563,7 @@
           <textarea id="al-wand-text" style="width:100%;height:110px;resize:none;padding:6px;font-family:Consolas,monospace;font-size:11px;margin-bottom:8px;" placeholder="${escapeHtml(AREA_META.wandPlaceholder)}"></textarea>
           <div style="display:flex;justify-content:flex-end;gap:6px;">
             <button type="button" id="al-wand-cancel" class="al-tab-btn">Cancelar</button>
-            <button type="button" id="al-wand-ok" class="al-tab-btn active">Cargar en ${ICO.rayo} Borrador</button>
+            <button type="button" id="al-wand-ok" class="al-tab-btn active">Cargar en ${ICO.rayo} BORRADOR</button>
           </div>
         </div>
       </div>
@@ -2545,29 +2579,32 @@
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Paquete activo</span><span id="al-menu-pack-name" style="font-weight:800;"></span></div>
             <div class="al-menu-row" style="margin-bottom:4px;">
-              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">Guardar como nuevo</button>
+              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">💾 Guardar como nuevo</button>
+            </div>
+            <div class="al-menu-row" style="margin-bottom:4px;">
+              <button type="button" id="al-menu-load-defaults" class="al-tab-btn al-menu-btn" title="Agregar paquetes de ejemplo opcionales sin borrar los tuyos">📦 Cargar paquetes sugeridos</button>
             </div>
             <div class="al-menu-row">
-              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">Vaciar lista</button>
-              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn">Eliminar paquete</button>
+              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">🧹 Vaciar lista</button>
+              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn">🗑️ Eliminar paquete</button>
             </div>
           </div>
 
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Velocidad de carga</span></div>
             <div class="al-menu-seg cols-3" style="margin-bottom:0;">
-              <button type="button" class="al-tab-btn" data-set-speed="turbo">Turbo</button>
-              <button type="button" class="al-tab-btn" data-set-speed="std">Estándar</button>
-              <button type="button" class="al-tab-btn" data-set-speed="audit">Pausado</button>
+              <button type="button" class="al-tab-btn" data-set-speed="turbo">⚡ Turbo</button>
+              <button type="button" class="al-tab-btn" data-set-speed="std">⚙️ Estándar</button>
+              <button type="button" class="al-tab-btn" data-set-speed="audit">🐢 Pausado</button>
             </div>
           </div>
 
           <div class="al-menu-row">
-            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">Manual y atajos</button>
-            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn">Restaurar fábrica</button>
+            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">📖 Manual y atajos</button>
+            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn">♻️ Restaurar fábrica</button>
           </div>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
-            Temas, iconos y sonido en el panel de la extensión · v${APP_VERSION}
+            🎨 Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
           </div>
         </div>
       </div>
@@ -2580,18 +2617,19 @@
             <button type="button" id="al-help-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
           </div>
           <ul style="margin:0;padding-left:16px;line-height:1.45;font-size:11px;">
-            <li><b>Pestañas y Borrador:</b> <b>1 clic</b> en <code>⚡ Borrador</code> abre la lista directo. En paquetes fijos, <b>doble clic</b> muestra u oculta la lista; <b>clic derecho</b> en otra pestaña la suma al paquete abierto.</li>
-            <li><b>Buscador superior:</b> Escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
-            <li><b>Selección en icono de fila:</b> <code>Clic</code> selecciona, <code>Ctrl+Clic</code> suma/quita, <code>Shift+Clic</code> rango, clic en cabecera selecciona todas.</li>
-            <li><b>Omitir / Reactivar (⊘):</b> <b>Clic derecho</b> sobre el icono de la fila.</li>
-            <li><b>Copiar / Pegar / Borrar filas:</b> Selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code> (o <code>Supr</code> para borrar).</li>
-            <li><b>Deshacer / Rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
-            <li><b>Renombrar etiqueta local:</b> <code>Ctrl + Clic derecho</code> sobre un examen (vacío restaura el nombre oficial).</li>
-            <li><b>Muestra (Lab):</b> <b>Clic derecho</b> sobre la etiqueta de muestra (<code>SANG/ORI/HEC...</code>) para cambiarla.</li>
-            <li><b>Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene la carga · <code>Ctrl+Clic</code> en burbuja carga directo · <code>Ctrl+Enter</code> añade fila.</li>
+            <li><b>⚡ Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>⚡ BORRADOR</code> abre la lista directo. En paquetes fijos, <b>doble clic</b> muestra u oculta la lista; <b>clic derecho</b> en otra pestaña la suma al paquete abierto.</li>
+            <li><b>📦 Paquetes sugeridos:</b> puedes empezar limpio o cargar ejemplos opcionales desde <code>⚙️ → Cargar paquetes sugeridos</code>.</li>
+            <li><b>🔎 Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
+            <li><b>✅ Selección en icono de fila:</b> <code>Clic</code> selecciona, <code>Ctrl+Clic</code> suma/quita, <code>Shift+Clic</code> rango, clic en cabecera selecciona todas.</li>
+            <li><b>⊘ Omitir / Reactivar:</b> <b>clic derecho</b> sobre el icono de la fila.</li>
+            <li><b>📋 Copiar / Pegar / Borrar filas:</b> selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code> (o <code>Supr</code> para borrar).</li>
+            <li><b>↩️ Deshacer / Rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
+            <li><b>✏️ Renombrar etiqueta local:</b> <code>Ctrl + Clic derecho</code> sobre un examen (vacío restaura el nombre oficial).</li>
+            <li><b>🧪 Muestra (Lab):</b> <b>clic derecho</b> sobre la etiqueta de muestra (<code>SANG/ORI/HEC...</code>) para cambiarla.</li>
+            <li><b>⌨️ Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene la carga · <code>Ctrl+Clic</code> en burbuja carga directo · <code>Ctrl+Enter</code> añade fila.</li>
           </ul>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.85;">
-            ESSI Tools — Auto-Laboratorio / Imagenología • v${APP_VERSION} · <b>Stanyyer Isai Garcia Aguilar</b>
+            ESSI Tools — Auto-Lab / Imágenes • v${APP_VERSION} · Por <b>Dr. Stanyyer Garcia</b> (Stanyyer Isai Garcia Aguilar)
           </div>
         </div>
       </div>
@@ -2674,7 +2712,11 @@
     const btnAddRow = document.getElementById('al-btn-add-row');
     if (btnAddRow) btnAddRow.addEventListener('click', agregarFilaVacia);
 
+    let lastSmartClickTs = 0;
     document.getElementById('al-btn-smart').addEventListener('click', () => {
+      const nowTs = Date.now();
+      if (nowTs - lastSmartClickTs < 350) return;
+      lastSmartClickTs = nowTs;
       if (getActivo()) detenerEmergencia(-1, true);
       else iniciarSecuencia();
     });
@@ -2717,6 +2759,11 @@
       renderLista();
       actualizarBotonInicioSegunSGSS();
       notificarEstadoTemporal(`📋 Guardado como "${n}"`);
+    });
+
+    document.getElementById('al-menu-load-defaults').addEventListener('click', () => {
+      closeAllModals();
+      cargarPaquetesSugeridos();
     });
 
     document.getElementById('al-menu-clear').addEventListener('click', () => {
@@ -2936,6 +2983,11 @@
 
   async function init() {
     await cargarRecursosOfflineMV3();
+    if (!sessionStorage.getItem(STORAGE.editor)) {
+      const pInit = getPaqueteActual();
+      const kInit = Object.keys(getTodosLosPaquetes());
+      sessionStorage.setItem(STORAGE.editor, (pInit === '⚡ TEMP' && kInit.length <= 1) ? '1' : '0');
+    }
     inyectarPanelLab();
     if (getActivo()) {
       setTimeout(ejecutar, getPauseMs());

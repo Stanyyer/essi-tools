@@ -7,7 +7,7 @@
   const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'sgss_presets_backup', 'essi_welcome_dismissed'];
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const VALID_ICONS = ['noto', 'fluent'];
-  const VALID_HUD_SERVICES = ['emergencia', 'pediatria', 'neonatologia'];
+  const VALID_HUD_SERVICES = ['emergencia', 'medicina', 'cirugia', 'gineco', 'pediatria', 'neonatologia', 'hospitalizacion'];
 
   const elTopic = document.getElementById('ntfy_topic');
   const elShiftBadge = document.getElementById('shift_badge');
@@ -308,7 +308,7 @@
         const raw = await file.text();
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('JSON inválido.');
+          throw new Error('Archivo de respaldo no válido.');
         }
 
         const cfg = (parsed.config && typeof parsed.config === 'object') ? parsed.config : parsed;

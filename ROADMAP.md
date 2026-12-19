@@ -18,6 +18,13 @@
 - [x] Modo Continuidad / Re-recetar desde SGSS, etiqueta de origen en `⚡ Borrador`, memoria de correcciones + borde ámbar en Varita, resaltado Tall Man LASA en el buscador, re-anclaje en esquina, accesibilidad y limpieza de microcopy.
 
 ## Fase 5 — Accesibilidad Clínica, Nombres Claros y Kit de Tienda (v2.3.0 — Completada)
-- [x] Renombrado amigable: **Editor Clínico** (antes HUD), **Avisos de Tópico** (antes Monitor), **`⚡ Borrador`** (1 clic abre la lista directo), `Cargar` (en vez de inyectar), `Sin datos del paciente` y `Guardar/Restaurar respaldo`.
+- [x] Renombrado amigable: **Editor Clínico** (antes HUD), **Avisos de Tópico** (antes Monitor), **`⚡ BORRADOR`** (1 clic abre la lista directo), `Cargar` (en vez de inyectar), `Sin datos del paciente` y `Guardar/Restaurar respaldo`.
 - [x] Mini-guía inicial de 3 pasos en el Popup (descartable), mensajes accionables de stock/bloqueo y soporte para `prefers-reduced-motion`.
 - [x] Nuevo icono vectorial de marca (`icons/icon16/48/128.png`), política de privacidad (`PRIVACY.md`) y kit de publicación Chrome Web Store / Edge Add-ons (`docs/TIENDA_Y_DIFUSION.md`).
+
+## Fase 6 — Pulido Visual, Paquetes Opcionales y Editor Clínico Multi-Servicio (v2.4.0 — Completada)
+- [x] Uniformidad entre Auto-Receta y Auto-Lab/Imágenes: agarre `⋮⋮` centrado, botones `⚙️`/`—` alineados, sombras en `.al-ico-img`, botón `↺` unificado y `BORRADOR` en mayúsculas sin truncado con `.`.
+- [x] Exactamente **6 filas visibles** (`min(196px, 34vh)`), techo de pestañas (`92px`), `tabular-nums`, animaciones funcionales (`fade-in`, `done-flash`, `err-shake`, `busy-pulse`), `shimmer` solo en fila cargando y debounce `350 ms` en el botón principal.
+- [x] Inicio limpio por defecto (solo `⚡ BORRADOR` abierto) + botón opcional **`📦 Cargar paquetes sugeridos`** en `⚙️`, nombres de paquetes completos y cero `.json` visible.
+- [x] **Editor Clínico** ampliado a **7 especialidades** con selector desplegable compacto e interruptor **`[ V | M ]`** (Varón / Mujer) + detección de sexo de solo lectura y botón `?`.
+- [x] Emojis amigables recuperados en menús, guías, Popup y `README.md` (con sección técnica colapsable).

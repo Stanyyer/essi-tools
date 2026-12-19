@@ -195,14 +195,14 @@
 <body>
   <div class="shell">
     <div class="hdr">
-      <span>ESSI Tools</span>
-      <span class="ver">v2.3</span>
+      <span>🩺 ESSI Tools</span>
+      <span class="ver">v2.4</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
-      <b>Primer uso en 3 pasos:</b>
+      <b>✨ Primer uso en 3 pasos:</b>
       <ul>
-        <li><b>Recetas y Lab:</b> elige un paquete o haz 1 clic en <b>⚡ Borrador</b>.</li>
+        <li><b>Recetas y Lab:</b> empieza en <b>⚡ BORRADOR</b> o carga paquetes sugeridos en <b>⚙️</b>.</li>
         <li><b>Editor Clínico:</b> pulsa <b>Ctrl + Espacio</b> dentro de cualquier nota.</li>
         <li><b>Avisos de Tópico:</b> escanea el <b>QR</b> al empezar tu guardia.</li>
       </ul>
@@ -210,34 +210,34 @@
     </div>
 
     <div class="card">
-      <div class="section-title"><span>Herramientas</span></div>
-      <label class="row"><span>Auto-Receta <span class="sub-tag">Alt+Q</span></span><input type="checkbox" id="mod_receta" checked></label>
-      <label class="row"><span>Auto-Lab / Imágenes <span class="sub-tag">Alt+A</span></span><input type="checkbox" id="mod_lab" checked></label>
-      <label class="row"><span>Editor Clínico <span class="sub-tag">Ctrl+Espacio</span></span><input type="checkbox" id="mod_hud" checked></label>
-      <label class="row"><span>Avisos de Tópico</span><input type="checkbox" id="mod_monitor" checked></label>
+      <div class="section-title"><span>🧩 Herramientas</span></div>
+      <label class="row"><span>💊 Auto-Receta <span class="sub-tag">Alt+Q</span></span><input type="checkbox" id="mod_receta" checked></label>
+      <label class="row"><span>🧪 Auto-Lab / Imágenes <span class="sub-tag">Alt+A</span></span><input type="checkbox" id="mod_lab" checked></label>
+      <label class="row"><span>📝 Editor Clínico <span class="sub-tag">Ctrl+Espacio</span></span><input type="checkbox" id="mod_hud" checked></label>
+      <label class="row"><span>🔔 Avisos de Tópico</span><input type="checkbox" id="mod_monitor" checked></label>
     </div>
 
     <div class="card">
-      <div class="section-title"><span>Apariencia</span></div>
+      <div class="section-title"><span>🎨 Apariencia</span></div>
       <div class="seg-row seg-4">
-        <button type="button" class="btn" data-skin="light">Claro</button>
-        <button type="button" class="btn" data-skin="studio">Oscuro</button>
-        <button type="button" class="btn" data-skin="teal">Teal</button>
-        <button type="button" class="btn" data-skin="win95">Win95</button>
+        <button type="button" class="btn" data-skin="light">☀️ Claro</button>
+        <button type="button" class="btn" data-skin="studio">🌙 Oscuro</button>
+        <button type="button" class="btn" data-skin="teal">💠 Teal</button>
+        <button type="button" class="btn" data-skin="win95">🖥️ Win95</button>
       </div>
       <div class="seg-row seg-2">
-        <button type="button" class="btn" data-icon="noto">Iconos Noto</button>
-        <button type="button" class="btn" data-icon="fluent">Iconos 3D</button>
+        <button type="button" class="btn" data-icon="noto">😊 Noto</button>
+        <button type="button" class="btn" data-icon="fluent">✨ 3D</button>
       </div>
       <div class="seg-row seg-2" style="margin-bottom:0;">
-        <button type="button" class="btn" data-mute="0">Sonido activo</button>
-        <button type="button" class="btn" data-mute="1">Silencio</button>
+        <button type="button" class="btn" data-mute="0">🔊 Sonido</button>
+        <button type="button" class="btn" data-mute="1">🔇 Silencio</button>
       </div>
     </div>
 
     <div class="card">
       <div class="section-title">
-        <span>Alertas al celular (Tópico)</span>
+        <span>📲 Alertas al celular (Tópico)</span>
         <span id="shift_badge" class="shift-pill">Guardia 08:00–20:00</span>
       </div>
       <input
@@ -249,10 +249,10 @@
         title="Se renueva automáticamente a las 08:00 y 20:00"
       >
       <div class="btn-row">
-        <button type="button" id="btn_qr_ntfy" class="btn btn-primary" aria-label="Mostrar código QR de esta guardia">QR</button>
-        <button type="button" id="btn_copy_ntfy" class="btn" aria-label="Copiar enlace de alertas">Copiar</button>
-        <button type="button" id="btn_rotate_ntfy" class="btn" title="Generar canal nuevo si hubo cambio de guardia antes de hora">Nuevo</button>
-        <button type="button" id="btn_test_ntfy" class="btn btn-ok">Probar</button>
+        <button type="button" id="btn_qr_ntfy" class="btn btn-primary" aria-label="Mostrar código QR de esta guardia">📱 QR</button>
+        <button type="button" id="btn_copy_ntfy" class="btn" aria-label="Copiar enlace de alertas">📋 Copiar</button>
+        <button type="button" id="btn_rotate_ntfy" class="btn" title="Generar canal nuevo si hubo cambio de guardia antes de hora">🔄 Nuevo</button>
+        <button type="button" id="btn_test_ntfy" class="btn btn-ok">🔔 Probar</button>
       </div>
       <div id="ntfy_qr_panel" class="qr-panel">
         <div id="ntfy_qr_svg" class="qr-svg-wrap"></div>
@@ -264,15 +264,15 @@
     </div>
 
     <div class="card">
-      <div class="section-title"><span>Respaldo de paquetes y plantillas</span></div>
+      <div class="section-title"><span>💾 Respaldo</span></div>
       <div class="btn-row-2">
-        <button type="button" id="btn_export_json" class="btn">Guardar respaldo</button>
-        <button type="button" id="btn_import_json" class="btn">Restaurar respaldo</button>
+        <button type="button" id="btn_export_json" class="btn">⬇️ Guardar respaldo</button>
+        <button type="button" id="btn_import_json" class="btn">⬆️ Restaurar respaldo</button>
       </div>
       <input type="file" id="file_import_json" accept=".json,application/json" style="display:none">
       <div id="json_status" class="status" aria-live="polite"></div>
     </div>
-    <div class="foot-credits">ESSI Tools · Stanyyer Isai Garcia Aguilar</div>
+    <div class="foot-credits">ESSI Tools · Dr. Stanyyer Garcia</div>
   </div>
   <script src="modules/qr-offline.js"></script>
   <script src="popup.js"></script>

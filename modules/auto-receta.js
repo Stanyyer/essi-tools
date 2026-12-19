@@ -461,11 +461,7 @@
     },
 
     getTodosLosPaquetes() {
-      const deleted = new Set(App.State.getDeletedDefaults());
       const res = {};
-      Object.keys(PAQUETES_DEFECTO).forEach(k => {
-        if (!deleted.has(k)) res[k] = PAQUETES_DEFECTO[k];
-      });
       try {
         const custom = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}');
         if (custom && typeof custom === 'object') {
@@ -3418,11 +3414,32 @@
       });
     },
 
+    cargarPaquetesSugeridos() {
+      if (App.UI.bloqueadoPorInyeccion()) return;
+      let c = {};
+      try { c = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}'); } catch (e) { c = {}; }
+      if (!c || typeof c !== 'object' || Array.isArray(c)) c = {};
+      let added = 0;
+      Object.keys(PAQUETES_DEFECTO).forEach(k => {
+        if (!c[k] && Array.isArray(PAQUETES_DEFECTO[k])) {
+          c[k] = JSON.parse(JSON.stringify(PAQUETES_DEFECTO[k]));
+          added++;
+        }
+      });
+      localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(c));
+      localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify([]));
+      App.UI.playSound(added > 0 ? 'done' : 'pop');
+      App.UI.renderTabs();
+      App.UI.renderLista();
+      App.UI.actualizarBotonInicioSegunSGSS();
+      App.UI.notificarEstadoTemporal(added > 0 ? `📦 ${added} paquetes sugeridos cargados` : 'ℹ️ Los paquetes sugeridos ya están cargados');
+    },
+
     sincronizarMenuAcciones() {
       const actual = App.State.getPaqueteActual();
       const esTemp = actual === '⚡ TEMP';
       const packBadge = document.getElementById('ar-menu-pack-name');
-      if (packBadge) packBadge.textContent = esTemp ? '⚡ Borrador' : actual;
+      if (packBadge) packBadge.textContent = esTemp ? '⚡ BORRADOR' : actual;
       const btnClear = document.getElementById('ar-menu-clear');
       if (btnClear) btnClear.style.setProperty('display', esTemp ? 'none' : 'inline-flex', 'important');
       const btnDel = document.getElementById('ar-menu-delete');
@@ -3447,11 +3464,10 @@
         btn.type = 'button';
         btn.className = 'ar-tab-btn' + (isAct ? ' active' : '');
         if (p === '⚡ TEMP') {
-          btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">Borrador</span>`;
+          btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">BORRADOR</span>`;
           btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar · Clic derecho: fusionar aquí';
         } else {
-          const lbl = p.length > 11 ? p.substring(0, 11) + '.' : p;
-          btn.textContent = lbl;
+          btn.textContent = p;
           btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
         }
 
@@ -4095,6 +4111,8 @@
       if (!btn || !txt) return;
       txt.textContent = texto;
       btn.className = `ar-tab-btn ar-smart-btn state-${tipo}`;
+      const miniBolt = document.getElementById('ar-mini-bolt');
+      if (miniBolt) miniBolt.classList.toggle('is-running', tipo === 'proceso');
       if (prog) {
         if (tipo === 'proceso') {
           const rs = App.State.getRunState();
@@ -4379,34 +4397,34 @@
                <button type="button" id="ar-btn-close-help" class="ar-tab-btn" style="font-weight:bold; margin-top:-8px; padding:2px 7px!important;">×</button>
             </div>
             <div class="ar-help-section">
-              <b>1. Buscador y pestañas (Petitorio v9)</b>
+              <b>🔎 1. Buscador y pestañas (Petitorio v9)</b>
               <ul class="ar-help-list">
-                <li>Ordena por coincidencia y frecuencia de uso (<code>hipersodio</code>, <code>kalium</code>, <code>dextrosa 5% 100cc</code>, <code>clna 1l</code>, <code>vicryl 3/0</code>).</li>
+                <li>Ordena por coincidencia y frecuencia de uso (<code>hipersodio</code>, <code>kalium</code>, <code>dextrosa 5% 100cc</code>, <code>clna 1l</code>, <code>vicryl 3/0</code>) y resalta pares LASA con Tall Man.</li>
                 <li>Las presentaciones de una misma familia se agrupan en <b>chips</b> navegables con clic o <code>↑↓</code> / <code>←→</code> y <code>Enter</code>.</li>
-                <li><b>Doble clic en una pestaña:</b> abre u oculta la lista de medicamentos. <b>Clic derecho en otra pestaña:</b> la suma al paquete abierto.</li>
+                <li><b>1 clic en ⚡ BORRADOR:</b> abre la lista directo. En paquetes fijos, <b>doble clic</b> abre u oculta la lista; <b>clic derecho</b> en otra pestaña la suma al paquete abierto.</li>
                 <li><b>Clic derecho en un fármaco:</b> cambia de calibre o presentación. <b>Ctrl + Clic derecho:</b> edita su etiqueta local (vacío restaura el nombre oficial).</li>
               </ul>
             </div>
             <div class="ar-help-section">
-              <b>2. Selección, omisión y carga diferencial</b>
+              <b>✅ 2. Selección, omisión y carga</b>
               <ul class="ar-help-list">
                 <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl + Clic</code> suma/quita filas, <code>Shift + Clic</code> marca un rango (clic en 💊 arriba selecciona todas).</li>
                 <li><b>Clic derecho en el icono:</b> omite o reactiva (<code>⊘</code>) ese medicamento. El botón <code>↺</code> reinicia las marcas de la corrida.</li>
-                <li><b>Copiar / Pegar filas:</b> marca los iconos, pulsa <code>Ctrl + C</code>, cambia de pestaña y pulsa <code>Ctrl + V</code>.</li>
-                <li><b>Cola diferencial:</b> omite los códigos ya cargados en SGSS e ingresa solo los pendientes.</li>
+                <li><b>Copiar / Pegar / Borrar filas:</b> marca los iconos, pulsa <code>Ctrl + C</code>, cambia de pestaña y pulsa <code>Ctrl + V</code> (o <code>Supr</code> para borrar).</li>
+                <li><b>Carga inteligente:</b> omite los códigos ya registrados en SGSS e ingresa solo los pendientes.</li>
               </ul>
             </div>
             <div class="ar-help-section">
-              <b>3. Atajos y menú</b>
+              <b>⚙️ 3. Atajos y menú</b>
               <ul class="ar-help-list">
-                <li><code>Escape</code>: detiene la carga de inmediato. <code>Alt + Q</code>: oculta o muestra el panel.</li>
+                <li><code>Escape</code>: detiene la carga o cierra la ventana abierta. <code>Alt + Q</code>: oculta o muestra el panel.</li>
                 <li><code>Ctrl + Z</code> / <code>Ctrl + Y</code>: deshace o rehace cambios (con la lista abierta y fuera de campos de texto).</li>
-                <li><b>Menú ⚙️:</b> clona la receta visible del SGSS (Re-recetar), duplica o elimina paquetes, ajusta velocidad y copia/pega respaldo.</li>
+                <li><b>Menú ⚙️:</b> 🔁 Re-recetar desde SGSS, 📦 Cargar paquetes sugeridos, guardar/duplicar paquetes, velocidad de carga y respaldo.</li>
                 <li><b>Apariencia y sonido:</b> se configuran de forma global desde el icono de ESSI Tools en la barra del navegador.</li>
               </ul>
             </div>
             <div class="ar-modal-footer" style="text-align:center;">
-              <span>Auto-Receta SGSS EsSalud • v${APP_VERSION} · Desarrollado por <b>Stanyyer Isai Garcia Aguilar</b></span>
+              <span>ESSI Tools — Auto-Receta • v${APP_VERSION} · Por <b>Dr. Stanyyer Garcia</b> (Stanyyer Isai Garcia Aguilar)</span>
             </div>
           </div>
         </div>
@@ -4421,48 +4439,51 @@
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Paquete actual</span><span id="ar-menu-pack-name" style="opacity:0.95;font-weight:800;"></span></div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Guardar como nuevo</button>
+                <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">💾 Guardar como nuevo</button>
               </div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Clonar medicamentos visibles en SGSS hacia TEMP">Re-recetar desde SGSS</button>
+                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Clonar medicamentos visibles en SGSS hacia BORRADOR">🔁 Re-recetar desde SGSS</button>
+              </div>
+              <div class="ar-menu-row" style="margin-bottom:4px;">
+                <button type="button" id="ar-menu-load-defaults" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Agregar paquetes de ejemplo opcionales sin borrar los tuyos">📦 Cargar paquetes sugeridos</button>
               </div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-clear" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Dejar una sola fila vacía">Vaciar lista</button>
-                <button type="button" id="ar-menu-delete" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;" title="Eliminar este paquete">Eliminar paquete</button>
+                <button type="button" id="ar-menu-clear" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;" title="Dejar una sola fila vacía">🧹 Vaciar lista</button>
+                <button type="button" id="ar-menu-delete" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;" title="Eliminar este paquete">🗑️ Eliminar paquete</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Respaldo rápido</span></div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Copiar paquetes</button>
-                <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Pegar paquetes</button>
+                <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">📋 Copiar paquetes</button>
+                <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">📥 Pegar paquetes</button>
               </div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Descargar .json</button>
+                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">⬇️ Guardar respaldo</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
-              <div class="ar-menu-lbl"><span>Velocidad del motor</span></div>
+              <div class="ar-menu-lbl"><span>Velocidad de carga</span></div>
               <div class="ar-menu-seg cols-3" style="margin-bottom:0;">
-                <button type="button" class="ar-tab-btn" data-set-speed="turbo">Turbo</button>
-                <button type="button" class="ar-tab-btn" data-set-speed="std">Estándar</button>
-                <button type="button" class="ar-tab-btn" data-set-speed="audit">Pausado</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="turbo">⚡ Turbo</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="std">⚙️ Estándar</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="audit">🐢 Pausado</button>
               </div>
             </div>
 
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Soporte</span></div>
               <div class="ar-menu-row">
-                <button type="button" id="ar-menu-help" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Manual</button>
-                <button type="button" id="ar-menu-telemetry" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">Diagnóstico</button>
-                <button type="button" id="ar-menu-factory-reset" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;">Fábrica</button>
+                <button type="button" id="ar-menu-help" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">📖 Manual</button>
+                <button type="button" id="ar-menu-telemetry" class="ar-tab-btn ar-menu-btn" style="display:inline-flex;align-items:center;gap:4px;">🩺 Diagnóstico</button>
+                <button type="button" id="ar-menu-factory-reset" class="ar-tab-btn ar-menu-btn is-danger" style="display:inline-flex;align-items:center;gap:4px;">♻️ Fábrica</button>
               </div>
             </div>
 
             <div class="ar-menu-credits">
-              Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
+              🎨 Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
             </div>
           </div>
         </div>
@@ -4686,7 +4707,12 @@
         App.UI.renderLista();
         App.UI.actualizarBotonInicioSegunSGSS(clonados);
         App.UI.playSound('done');
-        App.UI.notificarEstadoTemporal(`${clonados.length} ítem(s) clonados a TEMP`);
+        App.UI.notificarEstadoTemporal(`${clonados.length} ítem(s) clonados a BORRADOR`);
+      });
+
+      document.getElementById('ar-menu-load-defaults').addEventListener('click', () => {
+        cerrarMenu();
+        App.UI.cargarPaquetesSugeridos();
       });
 
       document.getElementById('ar-menu-delete').addEventListener('click', () => {
@@ -4953,7 +4979,11 @@
         App.Engine.ejecutar();
       }
 
+      let lastSmartClickTs = 0;
       document.getElementById('ar-btn-smart').addEventListener('click', () => {
+        const nowTs = Date.now();
+        if (nowTs - lastSmartClickTs < 350) return;
+        lastSmartClickTs = nowTs;
         if (App.State.getActivo()) {
           App.Engine.detencionEmergencia();
         } else {
@@ -5026,7 +5056,11 @@
     if (!skipPatientReset) App.Engine.reiniciarRecetaSiCambioPaciente();
     if (!sessionStorage.getItem(STORAGE.paquete)) App.State.setPaqueteActual(App.State.getPaqueteActual());
     if (!sessionStorage.getItem(STORAGE.min)) sessionStorage.setItem(STORAGE.min, '1');
-    if (!sessionStorage.getItem(STORAGE.editor)) sessionStorage.setItem(STORAGE.editor, '0');
+    const packInit = App.State.getPaqueteActual();
+    const packKeysInit = Object.keys(App.State.getTodosLosPaquetes());
+    if (!sessionStorage.getItem(STORAGE.editor)) {
+      sessionStorage.setItem(STORAGE.editor, (packInit === '⚡ TEMP' && packKeysInit.length <= 1) ? '1' : '0');
+    }
     const itemsIniciales = App.State.getItems();
     App.State.ensureInitialHistory(itemsIniciales, App.State.getPaqueteActual());
     uiHydrated = true;

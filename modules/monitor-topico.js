@@ -485,15 +485,16 @@
         #${UI.PANEL_ID} .top-row{display:flex;align-items:center;gap:10px}
         #${UI.PANEL_ID} .icon-wrap{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:10px}
         #${UI.PANEL_ID} .meta{display:flex;flex-direction:column;gap:3px;min-width:0}
-        #${UI.PANEL_ID} .count{font-size:24px;font-weight:700;line-height:1;letter-spacing:-.6px}
+        #${UI.PANEL_ID} .count{font-size:24px;font-weight:700;line-height:1;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
         #${UI.PANEL_ID} .status{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
         #${UI.PANEL_ID} .badge{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;color:#fff;font-weight:700;width:fit-content}
         #${UI.PANEL_ID} .bar-wrap{margin-top:8px;height:5px;border-radius:999px;overflow:hidden}
         #${UI.PANEL_ID} .bar{width:0%;height:100%;transition:width 1s linear}
-        #${UI.PANEL_ID} .subline{margin-top:7px;font-size:11px;display:flex;justify-content:space-between;font-weight:600}
+        #${UI.PANEL_ID} .subline{margin-top:7px;font-size:11px;display:flex;justify-content:space-between;font-weight:600;font-variant-numeric:tabular-nums}
         #${UI.PANEL_ID} .ntfy-row{margin-top:6px;display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;font-weight:600}
         #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-family:Consolas,monospace;font-size:10.5px}
-        #${UI.PANEL_ID} .sgss-qr-box{display:none;margin-top:7px;padding:7px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;text-align:center;color:#0f172a}
+        #${UI.PANEL_ID} .sgss-qr-box{display:none;margin-top:7px;padding:7px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;text-align:center;color:#0f172a;animation:sgssFadeIn .14s ease-out}
+        @keyframes sgssFadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
         #${UI.PANEL_ID} .sgss-qr-svg{display:inline-flex}
         #${UI.PANEL_ID} .sgss-qr-txt{margin-top:4px;font-size:10.5px;color:#334155;font-weight:600}
         #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:Consolas,"Courier New",monospace;font-size:10.5px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
@@ -564,7 +565,7 @@
         if (!getHudVisible()) panel.classList.add('hidden');
         panel.innerHTML = `
           <div class="hdr-row">
-            <span>Avisos de Tópico</span>
+            <span>🔔 Avisos de Tópico</span>
             <button type="button" class="btn-close-x btn-hide" aria-label="Minimizar Avisos de Tópico" title="Minimizar">×</button>
           </div>
           <div class="top-row">
@@ -576,7 +577,7 @@
           <div class="ntfy-row" title="Clic para activar o pausar alertas al celular"><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
           <div class="sgss-qr-box"></div>
           <div class="sgss-log"></div>
-          <div class="actions"><button type="button" class="btn-toggle">Pausar</button><button type="button" class="btn-audio">Sonido</button><button type="button" class="btn-now">Ahora</button><button type="button" class="btn-qr">QR</button><button type="button" class="btn-test">Probar</button><button type="button" class="btn-reset">Reset</button></div>
+          <div class="actions"><button type="button" class="btn-toggle">⏸ Pausar</button><button type="button" class="btn-audio">🔊 Sonido</button><button type="button" class="btn-now">🔄 Ahora</button><button type="button" class="btn-qr">📱 QR</button><button type="button" class="btn-test">🧪 Probar</button><button type="button" class="btn-reset">↺ Reset</button></div>
         `;
         document.body.appendChild(panel);
       }
@@ -671,8 +672,8 @@
       const st = status !== undefined ? status : (enabled ? (lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando') : 'Pausado');
       p.querySelector('.count').textContent = `${countdown}s`;
       p.querySelector('.status').textContent = st;
-      p.querySelector('.btn-toggle').textContent = enabled ? 'Pausar' : 'Reanudar';
-      p.querySelector('.btn-audio').textContent = getAudioEnabled() ? 'Sonido ON' : 'Sonido OFF';
+      p.querySelector('.btn-toggle').textContent = enabled ? '⏸ Pausar' : '▶ Reanudar';
+      p.querySelector('.btn-audio').textContent = getAudioEnabled() ? '🔊 Sonido' : '🔇 Silencio';
       p.querySelector('.start-hhmm').textContent = getStartTs() ? fmtTs(getStartTs()) : '--:--';
       p.querySelector('.seen-count').textContent = String(seenMap.size);
       const topicEl = p.querySelector('.ntfy-topic-label');

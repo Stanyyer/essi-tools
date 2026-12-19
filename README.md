@@ -1,91 +1,106 @@
-# ESSI Tools
+# 🩺 ESSI Tools
 
-Extensión Chrome/Edge (Manifest V3) para el sistema **SGSS / ESSI** de EsSalud. Funciona completamente offline, sin dependencias externas ni compilación.
+**Menos clics en SGSS, más tiempo con el paciente.**
 
-**Autor:** Stanyyer Isai Garcia Aguilar  
-**Versión:** `2.3.0`
+Extensión gratuita para **Google Chrome** y **Microsoft Edge** que agiliza el trabajo diario en el sistema **SGSS / ESSI de EsSalud**. Funciona **100 % en tu computadora**, sin servidores externos y sin enviar datos de pacientes.
 
-## Herramientas
+**Por:** Dr. Stanyyer Garcia (*Stanyyer Isai Garcia Aguilar*) · **Versión:** `2.4.0`
 
-| Herramienta | Pantalla SGSS | Atajo | Función principal |
-| :--- | :--- | :--- | :--- |
-| **Auto-Receta** (`modules/auto-receta.js`) | `hregrecetaemer*` (excluye `hbusmatselreccas*`) | `Alt + Q` | Carga paquetes de medicamentos e insumos, buscador con petitorio local (2,584 ítems) y resaltado Tall Man en pares LASA, borrador en 1 clic (`⚡ Borrador`), opción Re-recetar desde SGSS y avisos claros de stock/bloqueo en almacén. |
-| **Auto-Lab / Imágenes** (`modules/auto-laboratorio.js`) | `hsolexaauxformhosemev2*` | `Alt + A` | Solicita análisis de Patología Clínica (1,443 ítems) y estudios de Imagenología (1,062 ítems), compatible con Estado 1 y Estado 2 (Web Component dinámico). Omite Anatomía Patológica. |
-| **Editor Clínico** (`modules/hud-clinico.js`) | `hatencmedhospv2*`, `hatencemetopicov2*` | `Ctrl + Espacio` | Permanece oculto hasta invocarlo en un cuadro de texto. Formatea listas, rotación de mayúsculas, contador de caracteres, visor de saltos y plantillas SOAP / Examen Físico por servicio (Emergencia, Pediatría, Neonatología) con recuerdo automático por estación. |
-| **Avisos de Tópico** (`modules/monitor-topico.js`) | `hbusatentopico*` | Botón inf. izq. | Detecta nuevos ingresos en la tabla de tópico usando Acto Médico como clave única, con soporte para recarga POST de GeneXus, aviso local y alertas al celular por guardia (08:00 y 20:00) con código QR offline. |
+---
 
-## Privacidad y operación hospitalaria
+## ✨ Qué incluye
 
-- **Sin datos de pacientes en alertas externas:** el service worker (`background.js`) filtra cualquier número de documento o dato identificable antes de enviar a `ntfy.sh`. Solo se envía aviso operativo genérico.
-- **Rotación automática de canal por guardia (08:00 y 20:00):** al cambiar de turno el canal de `ntfy.sh` rota automáticamente a uno aleatorio, evitando que el médico saliente siga recibiendo alertas de la guardia siguiente. El médico entrante escanea el QR offline en el Monitor o en el Popup de la extensión.
-- **Sin lectura de `onclick` sensibles:** `monitor-topico.js` lee inputs ocultos estructurados y celdas visibles, sin tocar enlaces como `FUGAPACIENTE`.
-- **Respaldo local:** si la intranet bloquea `ntfy.sh`, se mantienen las alertas del sistema operativo y el aviso sonoro local.
-
-## Instalación
-
-1. Descarga o clona el repositorio.
-2. Abre `chrome://extensions` o `edge://extensions` y activa el **Modo de desarrollador**.
-3. Pulsa **Cargar descomprimida** y selecciona la carpeta raíz del proyecto (donde está `manifest.json`).
-4. Para usar el simulador local por archivo (`file://`), habilita **Permitir acceso a URL de archivos** en los detalles de la extensión.
-
-## Apariencia y respaldo
-
-- Los temas (**Claro**, **Oscuro**, **Teal**, **Win95**), el estilo de iconos (**Noto** / **3D**) y el sonido se controlan desde un solo lugar: el panel de la extensión.
-- Desde ahí mismo puedes **Guardar respaldo / Restaurar respaldo** con tus paquetes personalizados y plantillas del Editor Clínico (el canal de alertas de guardia no se exporta para mantener el aislamiento entre turnos).
-
-## Atajos
-
-| Módulo | Atajo | Acción |
+| Herramienta | Atajo | Para qué te sirve |
 | :--- | :--- | :--- |
-| Auto-Receta | `Alt + Q` | Mostrar / minimizar |
-| Auto-Lab / Imágenes | `Alt + A` | Mostrar / minimizar |
-| Auto-Receta y Auto-Lab | `Escape` | Detener carga / cerrar ventana modal |
-| Auto-Receta y Auto-Lab | `Ctrl + Z` / `Ctrl + Y` | Deshacer / rehacer |
-| Auto-Receta y Auto-Lab | `Ctrl + C` / `Ctrl + V` / `Supr` | Copiar, pegar o eliminar filas seleccionadas |
-| Auto-Receta y Auto-Lab | Clic derecho en otra pestaña | Fusionar paquete sin duplicados |
-| Auto-Receta y Auto-Lab | `Ctrl + Clic derecho` en ítem | Renombrar etiqueta local |
-| Editor Clínico | `Ctrl + Espacio` | Abrir / cerrar |
-| Editor Clínico | `Alt + 1` / `Alt + -` | Numerar / viñetas guion |
-| Editor Clínico | `Alt + U` / `Alt + L` | Rotar mayúsculas / limpiar saltos |
-| Editor Clínico | `Alt + S` / `Alt + X` / `Alt + P` | SOAP / Examen Físico / Mostrar caracteres ocultos |
+| 💊 **Auto-Receta** | `Alt + Q` | Carga tus paquetes de medicamentos e insumos en segundos, avisa si farmacia no tiene stock o está bloqueada, permite **Re-recetar desde SGSS** y resalta pares LASA con Tall Man. |
+| 🧪 **Auto-Lab / Imágenes** | `Alt + A` | Solicita análisis de Patología Clínica (1,443 ítems) y estudios de Imagenología (1,062 ítems) desde tus paquetes o el buscador rápido. Omite Anatomía Patológica. |
+| 📝 **Editor Clínico** | `Ctrl + Espacio` | Permanece oculto hasta que lo llamas dentro de una nota. Trae plantillas editables de SOAP y Examen Físico para **7 especialidades** (*Emergencia, Medicina, Cirugía, Gineco, Pediatría, Neonatología y Hospitalización*), con interruptor **V / M** y formato de texto rápido. |
+| 🔔 **Avisos de Tópico** | Botón inf. izq. | Detecta nuevos ingresos en la lista de espera de tópico y te avisa en pantalla o en tu celular mediante código QR. |
 
-## Simulador local
+> 💡 **Empiezas limpio:** Auto-Receta y Auto-Lab arrancan solo con **`⚡ BORRADOR`** (se abre con 1 clic) para que armes tus propios paquetes. Si quieres una base rápida, puedes cargar ejemplos opcionales desde **`⚙️ → Cargar paquetes sugeridos`**.
 
-Abre `simulador/simulador-sgss-v4.html` para probar las 6 pantallas sin acceso al hospital: Receta (`W0077MIGRILLA` y bloqueo de almacén), Patología Clínica e Imagenología (Estado 1 y Estado 2 `W0184`), Anatomía Patológica (con nodos ocultos), Atención Médica (`#_ATENHOS*`) y Lista de Tópico (`#W0062MIGRID`).
+---
 
-## Estructura
+## 🔒 Privacidad pensada para hospital
+
+- **Sin datos del paciente:** las alertas opcionales al celular (`ntfy`) filtran automáticamente cualquier DNI, CE, nombre o historia clínica. Solo envían un aviso genérico (*"Nuevo paciente en Tópico · Hora: 14:22"*).
+- **Cambio automático por guardia (08:00 y 20:00):** el canal de alertas rota solo al terminar cada turno, para que quien sale de guardia no siga recibiendo avisos del turno siguiente.
+- **Respaldo bajo tu control:** puedes guardar y restaurar tus paquetes y plantillas en un archivo desde el icono de ESSI Tools (el canal de alertas no se exporta).
+- **Funciona aunque no haya internet:** si la red del hospital bloquea `ntfy.sh`, se mantienen los avisos y el sonido local en tu PC.
+
+---
+
+## 🚀 Cómo instalarla
+
+1. Descarga el proyecto (o descomprime el archivo `.zip` de la extensión).
+2. Abre `chrome://extensions` o `edge://extensions` y activa el **Modo de desarrollador**.
+3. Pulsa **Cargar descomprimida** y selecciona la carpeta donde está `manifest.json`.
+4. *(Opcional, para pruebas sin hospital)* Habilita **Permitir acceso a URL de archivos** y abre `simulador/simulador-sgss-v4.html`.
+
+---
+
+## ⌨️ Atajos principales
+
+| Herramienta | Atajo | Acción |
+| :--- | :--- | :--- |
+| Auto-Receta | `Alt + Q` | Mostrar / minimizar panel |
+| Auto-Lab / Imágenes | `Alt + A` | Mostrar / minimizar panel |
+| Receta y Lab | `1 clic` en `⚡ BORRADOR` | Abre la lista directo |
+| Receta y Lab | `Doble clic` en paquete | Muestra u oculta la lista |
+| Receta y Lab | `Clic derecho` en otra pestaña | Suma ese paquete al que tienes abierto |
+| Receta y Lab | `Escape` | Detiene la carga / cierra la ventana abierta |
+| Receta y Lab | `Ctrl + Z` / `Ctrl + Y` | Deshace / rehace |
+| Receta y Lab | `Ctrl + C` / `Ctrl + V` / `Supr` | Copia, pega o elimina filas marcadas |
+| Editor Clínico | `Ctrl + Espacio` | Abre o cierra el panel |
+| Editor Clínico | `Alt + S` / `Alt + X` | Inserta SOAP / Examen Físico |
+| Editor Clínico | `Alt + 1` / `Alt + -` | Numerar / viñetas con guion |
+| Editor Clínico | `Alt + U` / `Alt + L` / `Alt + P` | Rotar mayúsculas / limpiar saltos / ver saltos ocultos |
+
+---
+
+## 🎨 Personalización
+
+Desde el icono de **ESSI Tools** en la barra del navegador puedes cambiar **tema** (Claro, Oscuro para guardia nocturna, Teal, Win95), **estilo de iconos** (Noto / 3D), **sonido**, ver el **QR de guardia** y **guardar o restaurar tu respaldo**.
+
+---
+
+<details>
+<summary>🛠️ Estructura técnica (para desarrolladores)</summary>
+
+Extensión Chrome/Edge basada en **Manifest V3**, JavaScript puro (sin build step ni dependencias externas) y recursos 100 % locales.
 
 ```text
 .
-├── manifest.json                         # Manifest V3 (v2.3.0)
-├── background.js                         # Service Worker (rotación 08:00/20:00, sin datos de pacientes, alertas locales)
-├── popup.html / popup.js                 # Panel de control global, guía inicial, QR de guardia y respaldo
+├── manifest.json                         # Configuración MV3 (v2.4.0)
+├── background.js                         # Service Worker (rotación 08:00/20:00, filtro cero PII, alertas locales)
+├── popup.html / popup.js                 # Panel global, guía inicial, QR de guardia y respaldo
 ├── modules/
 │   ├── presets-bridge.js                 # Sincronización de apariencia y respaldo de paquetes
 │   ├── auto-receta.js                    # Prescripción automatizada (v42.1)
 │   ├── auto-laboratorio.js               # Patología Clínica e Imagenología (v2.3)
-│   ├── hud-clinico.js                    # Editor Clínico y plantillas por servicio (v9.1)
+│   ├── hud-clinico.js                    # Editor Clínico: 7 especialidades + V/M (v9.2)
 │   ├── monitor-topico.js                 # Avisos de Tópico con Acto Médico y QR (v2.2)
 │   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 offline
 ├── data/
 │   ├── diccionario_maestro_essalud.json  # Petitorio (2,584 ítems)
-│   ├── presets_receta.json               # Paquetes base de Auto-Receta
+│   ├── presets_receta.json               # Paquetes sugeridos opcionales de Auto-Receta
 │   ├── laboratorio.json                  # Catálogo Patología Clínica (1,443 ítems)
 │   ├── imagenes.json                     # Catálogo Imagenología (1,062 ítems)
 │   ├── iconos_essalud.json               # Iconos Noto y Fluent 3D offline
-│   └── skins_essalud.css                 # Temas visuales
-├── icons/                                # Iconos de marca ESSI Tools (16, 48, 128 px)
+│   └── skins_essalud.css                 # Hojas de estilo y animaciones
+├── icons/                                # Iconos de marca (16, 48, 128 px)
 ├── docs/
 │   ├── sgss_mapa_genexus.json            # Contrato DOM de SGSS/GeneXus (sin PII)
-│   ├── ARQUITECTURA.md                   # Notas técnicas y convenciones de mantenimiento
-│   └── TIENDA_Y_DIFUSION.md              # Ficha para Chrome Web Store, Edge Add-ons y difusión
+│   ├── ARQUITECTURA.md                   # Reglas técnicas de mantenimiento
+│   └── TIENDA_Y_DIFUSION.md              # Textos listos para tiendas y colegas
 ├── simulador/
-│   ├── simulador-sgss-v4.html            # Simulador local multi-pantalla
-│   └── simulador-essi-v3.user.js         # Simulador histórico v3
+│   └── simulador-sgss-v4.html            # Simulador local multi-pantalla
 ├── PRIVACY.md                            # Política de privacidad (cero recolección / sin PII)
-└── ROADMAP.md                            # Historial de versiones y mejoras
+└── ROADMAP.md                            # Historial de versiones
 ```
+
+</details>
 
 ---
 
-Uso bajo responsabilidad profesional del médico prescriptor. Revise siempre toda indicación antes de confirmar o imprimir en SGSS.
+*Uso bajo responsabilidad profesional del médico prescriptor. Revisa siempre cada indicación antes de confirmar o imprimir en SGSS.*
