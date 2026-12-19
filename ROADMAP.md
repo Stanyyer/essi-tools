@@ -31,5 +31,11 @@
 
 ## Fase 7 — Fix Layout, Fuentes Offline y Renombrado Final (v2.5.0 — Completada)
 - [x] Corregido recorte de botones (`max-width: 145px` limitado únicamente a `#ar-tabs-container .ar-tab-btn` y `#al-tabs-container .al-tab-btn`).
-- [x] Fuentes offline integradas en `data/fonts/`: **Inter** (UI) + **IBM Plex Mono** (códigos, registros y manuales) y tema Claro más luminoso (`#ffffff`) con cabecera degradada y onda ECG en el Popup.
-- [x] Renombrado final: **Auto-Imágenes**, **EDITOR DE TEXTO** (SOAP simple `(S)(O)(A)(P)` + switcher de las 7 plantillas sin salir del editor) y **MONITOR DE TÓPICO** (sin emojis, `Mutear`/`Quitar mute`, `Actualizar`, `Generar QR`, `Probar`, `Reset`).
+- [x] Fuentes offline integradas en `data/fonts/` y tema Claro luminoso (`#ffffff`).
+- [x] Renombrado final: **Auto-Imágenes**, **EDITOR DE TEXTO** y **MONITOR DE TÓPICO** (sin emojis, `Mutear`/`Quitar mute`, `Actualizar`, `Generar QR`, `Probar`, `Reset`).
+
+## Fase 8 — Tipografía Clínica, Popup Sobrio y 9 Perfiles Emerg./Hosp. (v2.6.0 — Completada)
+- [x] Fuentes offline actualizadas a **IBM Plex Sans** (UI, listas, menús y guías rápidas compactas) + **JetBrains Mono** (códigos SAP/CPS, contadores, atajos y registro del monitor).
+- [x] Popup rediseñado con estética sobria y profesional (sin emojis ni cabecera ECG), con interruptores independientes para **Auto-Laboratorio** (`mod_lab`) y **Auto-Imágenes** (`mod_img`).
+- [x] **Editor de Texto (`v9.4`):** SOAP simplificado y fijo `(S)(O)(A)(P)` (no editable), y **9 perfiles reales de Examen Físico** (*Emergencia Adulto, Medicina Interna, Cirugía General, Posoperado, Ginecología, Obstetricia, Pediatría, Neonatología y Adulto Hospitalizado*) organizados con modo **Emerg.** (resumido) vs **Hosp.** (completo).
+- [x] Limpieza de paréntesis innecesarios y exceso de emojis en menús, etiquetas y manuales; títulos en mayúsculas negrita (`AUTO-RECETA`, `AUTO-LABORATORIO`, `AUTO-IMÁGENES`, `EDITOR DE TEXTO`, `MONITOR DE TÓPICO`) y paleta índigo unificada.

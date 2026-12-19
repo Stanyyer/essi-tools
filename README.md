@@ -4,7 +4,7 @@
 
 Extensión gratuita para **Google Chrome** y **Microsoft Edge** que agiliza el trabajo diario en el sistema **SGSS / ESSI de EsSalud**. Funciona **100 % en tu computadora**, sin servidores externos y sin enviar datos de pacientes.
 
-**Por:** Dr. Stanyyer Garcia (*Stanyyer Isai Garcia Aguilar*) · **Versión:** `2.5.0`
+**Por:** Dr. Stanyyer Garcia (*Stanyyer Isai Garcia Aguilar*) · **Versión:** `2.6.0`
 
 ---
 
@@ -13,8 +13,9 @@ Extensión gratuita para **Google Chrome** y **Microsoft Edge** que agiliza el t
 | Herramienta | Atajo | Para qué te sirve |
 | :--- | :--- | :--- |
 | 💊 **Auto-Receta** | `Alt + Q` | Carga tus paquetes de medicamentos e insumos en segundos, avisa si farmacia no tiene stock o está bloqueada, permite **Re-recetar desde SGSS** y resalta pares LASA con Tall Man. |
-| 🧪 **Auto-Lab / Auto-Imágenes** | `Alt + A` | Solicita análisis de Patología Clínica (1,443 ítems) y estudios de Imagenología (1,062 ítems) desde tus paquetes o el buscador rápido. Omite Anatomía Patológica. |
-| 📝 **Editor de Texto** | `Ctrl + Espacio` | Permanece oculto hasta que lo llamas dentro de una nota. Trae plantillas editables de SOAP simple `(S)(O)(A)(P)` y Examen Físico para **7 especialidades** (*Emergencia, Medicina, Cirugía, Gineco, Pediatría, Neonatología y Hospitalización*), con interruptor **V / M** y cambio rápido entre plantillas sin salir del editor. |
+| 🧪 **Auto-Laboratorio** | `Alt + A` | Solicita análisis de Patología Clínica (1,443 ítems) desde tus paquetes o el buscador rápido, con etiquetas por muestra y activación independiente. Omite Anatomía Patológica. |
+| 🩻 **Auto-Imágenes** | `Alt + A` | Solicita estudios de Imagenología (1,062 ítems) con etiquetas por modalidad (RX, ECO, TAC, RMN) y activación independiente desde el menú de ESSI Tools. |
+| 📝 **Editor de Texto** | `Ctrl + Espacio` | Permanece oculto hasta que lo llamas dentro de una nota. Inserta SOAP fijo `(S)(O)(A)(P)` y Examen Físico editable para **9 perfiles** (*Emergencia Adulto, Medicina Interna, Cirugía General, Posoperado, Ginecología, Obstetricia, Pediatría, Neonatología y Adulto Hospitalizado*) con modo **Emerg. / Hosp.** |
 | 🔔 **Monitor de Tópico** | Botón inf. izq. | Detecta nuevos ingresos en la lista de espera de tópico y te avisa en pantalla o en tu celular mediante código QR. |
 
 > 💡 **Empiezas limpio:** Auto-Receta y Auto-Lab arrancan solo con **`⚡ BORRADOR`** (se abre con 1 clic) para que armes tus propios paquetes. Si quieres una base rápida, puedes cargar ejemplos opcionales desde **`⚙️ → Cargar paquetes sugeridos`**.
@@ -71,18 +72,18 @@ Extensión Chrome/Edge basada en **Manifest V3**, JavaScript puro (sin build ste
 
 ```text
 .
-├── manifest.json                         # Configuración MV3 (v2.5.0)
+├── manifest.json                         # Configuración MV3 (v2.6.0)
 ├── background.js                         # Service Worker (rotación 08:00/20:00, filtro cero PII, alertas locales)
-├── popup.html / popup.js                 # Panel global, guía inicial, QR de guardia y respaldo
+├── popup.html / popup.js                 # Panel global sobrio, interruptores separados, QR de guardia y respaldo
 ├── modules/
-│   ├── presets-bridge.js                 # Sincronización de apariencia y respaldo de paquetes
+│   ├── presets-bridge.js                 # Sincronización de apariencia, fuentes offline y respaldo de paquetes
 │   ├── auto-receta.js                    # Prescripción automatizada (v42.1)
-│   ├── auto-laboratorio.js               # Patología Clínica e Imagenología (v2.3)
-│   ├── hud-clinico.js                    # Editor de Texto: 7 especialidades + V/M + switcher (v9.3)
-│   ├── monitor-topico.js                 # Monitor de Tópico con Acto Médico y QR (v2.3)
+│   ├── auto-laboratorio.js               # Auto-Laboratorio y Auto-Imágenes independientes (v2.6)
+│   ├── hud-clinico.js                    # Editor de Texto: SOAP fijo + 9 perfiles Emerg./Hosp. (v9.4)
+│   ├── monitor-topico.js                 # Monitor de Tópico con Acto Médico y QR (v2.6)
 │   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 offline
 ├── data/
-│   ├── fonts/                            # Fuentes offline Inter + IBM Plex Mono (.woff2)
+│   ├── fonts/                            # Fuentes offline IBM Plex Sans + JetBrains Mono (.woff2)
 │   ├── diccionario_maestro_essalud.json  # Petitorio (2,584 ítems)
 │   ├── presets_receta.json               # Paquetes sugeridos opcionales de Auto-Receta
 │   ├── laboratorio.json                  # Catálogo Patología Clínica (1,443 ítems)

@@ -1,13 +1,13 @@
 (function () {
   'use strict';
 
-  const MODULE_KEYS = ['mod_receta', 'mod_lab', 'mod_hud', 'mod_monitor'];
+  const MODULE_KEYS = ['mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor'];
   const APPEAR_KEYS = ['suite_skin', 'suite_icon_mode', 'suite_muted'];
-  const HUD_KEYS = ['hud_service', 'hud_custom_templates'];
+  const HUD_KEYS = ['hud_service', 'hud_exam_mode', 'hud_custom_templates'];
   const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'sgss_presets_backup', 'essi_welcome_dismissed'];
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const VALID_ICONS = ['noto', 'fluent'];
-  const VALID_HUD_SERVICES = ['emergencia', 'medicina', 'cirugia', 'gineco', 'pediatria', 'neonatologia', 'hospitalizacion'];
+  const VALID_HUD_SERVICES = ['emergencia', 'medicina', 'cirugia', 'posoperado', 'ginecologia', 'obstetricia', 'pediatria', 'neonatologia', 'hospitalizacion'];
 
   const elTopic = document.getElementById('ntfy_topic');
   const elShiftBadge = document.getElementById('shift_badge');
@@ -268,12 +268,14 @@
           config: {
             mod_receta: data.mod_receta !== false,
             mod_lab: data.mod_lab !== false,
+            mod_img: data.mod_img !== false,
             mod_hud: data.mod_hud !== false,
             mod_monitor: data.mod_monitor !== false,
             suite_skin: VALID_SKINS.includes(data.suite_skin) ? data.suite_skin : 'light',
             suite_icon_mode: VALID_ICONS.includes(data.suite_icon_mode) ? data.suite_icon_mode : 'noto',
             suite_muted: data.suite_muted === '1' ? '1' : '0',
-            hud_service: VALID_HUD_SERVICES.includes(data.hud_service) ? data.hud_service : 'emergencia'
+            hud_service: VALID_HUD_SERVICES.includes(data.hud_service) ? data.hud_service : 'emergencia',
+            hud_exam_mode: data.hud_exam_mode === 'completo' ? 'completo' : 'resumido'
           },
           hud_templates: (data.hud_custom_templates && typeof data.hud_custom_templates === 'object') ? data.hud_custom_templates : {},
           paquetes
@@ -321,6 +323,7 @@
         if (typeof cfg.suite_icon_mode === 'string' && VALID_ICONS.includes(cfg.suite_icon_mode)) toSave.suite_icon_mode = cfg.suite_icon_mode;
         if (cfg.suite_muted !== undefined) toSave.suite_muted = (cfg.suite_muted === '1' || cfg.suite_muted === true) ? '1' : '0';
         if (typeof cfg.hud_service === 'string' && VALID_HUD_SERVICES.includes(cfg.hud_service)) toSave.hud_service = cfg.hud_service;
+        if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;
         if (parsed.hud_templates && typeof parsed.hud_templates === 'object' && !Array.isArray(parsed.hud_templates)) {
           toSave.hud_custom_templates = parsed.hud_templates;
         }

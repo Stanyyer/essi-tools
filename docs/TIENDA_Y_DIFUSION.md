@@ -35,7 +35,7 @@ ESSI Tools es una extensión gratuita y 100 % offline diseñada por médicos de 
 
 3. Editor de Texto (Ctrl + Espacio)
 • Permanece oculto para no estorbar hasta que pulsas Ctrl + Espacio dentro de cualquier nota clínica.
-• Plantillas editables de SOAP y Examen Físico para Emergencia, Pediatría y Neonatología, con recuerdo automático por estación.
+• Plantilla SOAP fija (S)(O)(A)(P) y Examen Físico editable en modo Emergencia (resumido) o Hospitalización (completo) para 9 perfiles clínicos (Emergencia Adulto, Medicina Interna, Cirugía General, Posoperado, Ginecología, Obstetricia, Pediatría, Neonatología y Adulto Hospitalizado).
 • Listas numeradas, viñetas, rotación de mayúsculas/minúsculas (Alt + U), limpieza de saltos y contador de caracteres.
 
 4. Monitor de Tópico
@@ -72,9 +72,9 @@ Tomar siempre sobre `simulador/simulador-sgss-v4.html` (cero datos reales de pac
    - *Titular sugerido:* **"Recetas en SGSS en segundos"**
 2. **Lámina 2 — Laboratorio e Imágenes:** Auto-Lab e Imagenología mostrando paquetes, buscador y etiquetas `SANG / ORI / RX / TAC`.
    - *Titular sugerido:* **"Exámenes auxiliares sin buscar código por código"**
-3. **Lámina 3 — Editor Clínico (`Ctrl + Espacio`):** Vista de Atención Médica con el panel de Editor Clínico abierto sobre Anamnesis + selector `Emerg. / Pediat. / Neonat.`.
+3. **Lámina 3 — Editor de Texto (`Ctrl + Espacio`):** Vista de Atención Médica con el panel de Editor de Texto abierto sobre Anamnesis + selector de 9 perfiles y modo `Emerg. / Hosp.`.
    - *Titular sugerido:* **"Plantillas SOAP y Examen Físico con Ctrl + Espacio"**
-4. **Lámina 4 — Avisos de Tópico por guardia:** Lista de Tópico + Popup con código QR visible y badge `Guardia 08:00–20:00 · Sin datos del paciente`.
+4. **Lámina 4 — Monitor de Tópico por guardia:** Lista de Tópico + Popup con código QR visible y badge `Guardia 08:00–20:00 · Sin datos del paciente`.
    - *Titular sugerido:* **"Avisos al celular por guardia · 100 % sin datos del paciente"**
 
 ---
@@ -86,7 +86,7 @@ Colegas, les comparto *ESSI Tools*, una extensión gratuita que hice para ahorra
 
 • *Auto-Receta (Alt+Q):* carga paquetes de medicamentos en segundos y avisa si farmacia no tiene stock.
 • *Auto-Lab / Auto-Imágenes (Alt+A):* solicita análisis y estudios por paquetes o buscador rápido.
-• *Editor de Texto (Ctrl+Espacio):* plantillas de SOAP y Examen Físico (Emergencia, Medicina, Cirugía, Gineco, Pediatría, Neo y Hospitalización) + formato rápido.
+• *Editor de Texto (Ctrl+Espacio):* SOAP rápido y Examen Físico en versión Emergencia o Hospitalización para 9 perfiles clínicos + formato rápido.
 • *Monitor de Tópico:* te avisa al celular con QR cuando entra un paciente nuevo (el canal cambia solo a las 8 am y 8 pm, y nunca envía datos del paciente).
 
 Funciona 100 % local en Chrome/Edge, sin servidores externos y sin tocar historias clínicas.

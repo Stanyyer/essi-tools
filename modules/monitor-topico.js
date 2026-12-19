@@ -438,7 +438,7 @@
       setStartDay(today);
       setStartSavedAt(now());
       persistSeen((rows || []).map(r => r.key));
-      addLog(`Cambio de día aplicado (${today})`, 'info');
+      addLog(`Cambio de día aplicado · ${today}`, 'info');
     }
 
     function ensureAudio() {
@@ -477,29 +477,29 @@
       const s = document.createElement('style');
       s.id = UI.STYLE_ID;
       s.textContent = `
-        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:292px;border-radius:12px;padding:10px 11px;font-family:"Inter","Segoe UI",system-ui,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
-        #${UI.PANEL_ID} button:focus-visible,#${UI.OPEN_ID}:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:292px;border-radius:12px;padding:10px 11px;font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
+        #${UI.PANEL_ID} button:focus-visible,#${UI.OPEN_ID}:focus-visible{outline:2px solid #3b5bdb;outline-offset:2px}
         #${UI.PANEL_ID}.hidden{display:none}
-        #${UI.PANEL_ID} .hdr-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid rgba(148,163,184,.28);font-size:12px;font-weight:800;letter-spacing:.35px;text-transform:uppercase}
+        #${UI.PANEL_ID} .hdr-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid rgba(148,163,184,.28);font-size:12px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
         #${UI.PANEL_ID} .btn-close-x{width:24px;height:22px;padding:0;border-radius:6px;font-size:14px;line-height:1;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
         #${UI.PANEL_ID} .top-row{display:flex;align-items:center;gap:10px}
         #${UI.PANEL_ID} .icon-wrap{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:10px}
         #${UI.PANEL_ID} .meta{display:flex;flex-direction:column;gap:3px;min-width:0}
-        #${UI.PANEL_ID} .count{font-size:24px;font-weight:700;line-height:1;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+        #${UI.PANEL_ID} .count{font-family:"JetBrains Mono",Consolas,monospace;font-size:23px;font-weight:600;line-height:1;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
         #${UI.PANEL_ID} .status{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
         #${UI.PANEL_ID} .badge{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;color:#fff;font-weight:700;width:fit-content}
         #${UI.PANEL_ID} .bar-wrap{margin-top:8px;height:5px;border-radius:999px;overflow:hidden}
         #${UI.PANEL_ID} .bar{width:0%;height:100%;transition:width 1s linear}
         #${UI.PANEL_ID} .subline{margin-top:7px;font-size:11px;display:flex;justify-content:space-between;font-weight:600;font-variant-numeric:tabular-nums}
         #${UI.PANEL_ID} .ntfy-row{margin-top:6px;display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;font-weight:600}
-        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-family:"IBM Plex Mono",Consolas,monospace;font-size:10.5px}
+        #${UI.PANEL_ID} .ntfy-topic-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-family:"JetBrains Mono",Consolas,monospace;font-size:10.5px}
         #${UI.PANEL_ID} .sgss-qr-box{display:none;margin-top:7px;padding:7px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;text-align:center;color:#0f172a;animation:sgssFadeIn .14s ease-out}
         @keyframes sgssFadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
         #${UI.PANEL_ID} .sgss-qr-svg{display:inline-flex}
         #${UI.PANEL_ID} .sgss-qr-txt{margin-top:4px;font-size:10.5px;color:#334155;font-weight:600}
-        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:"IBM Plex Mono",Consolas,monospace;font-size:10.5px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
+        #${UI.PANEL_ID} .sgss-log{margin-top:7px;font-family:"JetBrains Mono",Consolas,monospace;font-size:10.5px;line-height:1.45;max-height:84px;overflow:hidden;padding-top:5px}
         #${UI.PANEL_ID} .actions{margin-top:8px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
-        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+        #${UI.PANEL_ID} .actions button{border-radius:7px;padding:5px 3px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:inherit}
         #${UI.OPEN_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483646;width:44px;height:44px;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0;margin:0;line-height:1;border-radius:50%;cursor:pointer;font-size:19px;transition:transform .16s ease}
         #${UI.OPEN_ID}:hover{transform:scale(1.07)}
         #${UI.OPEN_ID}.hide{display:none}
@@ -526,7 +526,7 @@
         html[data-ar-skin="studio"] #${UI.PANEL_ID} .bar{background:linear-gradient(90deg,#6366f1,#34d399)}
         html[data-ar-skin="studio"] #${UI.PANEL_ID} .sgss-log{border-top:1px solid rgba(255,255,255,.08)}
         html[data-ar-skin="studio"] #${UI.PANEL_ID} .actions button, html[data-ar-skin="studio"] #${UI.PANEL_ID} .btn-close-x{background:linear-gradient(180deg,#253352,#1a253d);color:#e2e8f0;border:1px solid rgba(255,255,255,.14)}
-        html[data-ar-skin="studio"] #${UI.OPEN_ID}{background:#121824;color:#fff;border:1px solid rgba(129,140,248,.5);box-shadow:0 10px 26px rgba(0,0,0,.6)}
+        html[data-ar-skin="studio"] #${UI.OPEN_ID}{background:#121824;color:#818cf8;border:1px solid rgba(129,140,248,.5);box-shadow:0 10px 26px rgba(0,0,0,.6)}
 
         /* SKIN 3: TEAL SGSS */
         html[data-ar-skin="teal"] #${UI.PANEL_ID}{background:linear-gradient(180deg,rgba(8,30,40,.95),rgba(4,15,20,.98));color:#e0f7fa;border:1px solid rgba(77,208,225,.45);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.72)}
@@ -587,7 +587,8 @@
         open.type = 'button';
         open.id = UI.OPEN_ID;
         open.title = 'Abrir Monitor de Tópico';
-        open.textContent = '🔔';
+        open.setAttribute('aria-label', 'Abrir Monitor de Tópico');
+        open.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
         if (getHudVisible()) open.classList.add('hide');
         document.body.appendChild(open);
       }
@@ -638,8 +639,8 @@
         lastNew = 0;
         addLog(
           rows.length > 0
-            ? `Base reseteada ${fmtTs(anchorTs)} (${rows.length} pac.)`
-            : 'Base reseteada (tabla vacía, calibrará luego)',
+            ? `Base reseteada ${fmtTs(anchorTs)} · ${rows.length} pac.`
+            : 'Base reseteada · tabla vacía, calibrará luego',
           'warn'
         );
         refreshHUD('Base reseteada');
@@ -720,7 +721,7 @@
 
     function sendNtfy(title, body, cb) {
       if (!getNtfyEnabled()) {
-        addLog('ntfy desactivado (solo alerta local)', 'info');
+        addLog('ntfy desactivado · solo alerta local', 'info');
         if (cb) cb(false);
         return;
       }
@@ -728,7 +729,7 @@
         try {
           const topic = String(activeNtfyTopic || '').trim();
           if (!topic) {
-            addLog('Sin tópico ntfy (configurar en Popup)', 'warn');
+            addLog('Sin canal ntfy · abrir ESSI Tools', 'warn');
             if (cb) cb(false);
             resolve();
             return;
@@ -766,8 +767,8 @@
         : `SGSS: ${count} nuevos pacientes en Topico`;
       const body = [
         count === 1
-          ? `Nuevo paciente en Topico (En espera: ${enEspera})`
-          : `${count} nuevos pacientes en Topico (En espera: ${enEspera})`,
+          ? `Nuevo paciente en Topico · En espera: ${enEspera}`
+          : `${count} nuevos pacientes en Topico · En espera: ${enEspera}`,
         `Total en lista: ${allRows ? allRows.length : count}`,
         `Hora alerta: ${hhmmss()}`
       ].join('\n');
@@ -781,7 +782,7 @@
     function sendTestNtfy() {
       const title = 'SGSS Prueba Monitor de Tópico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
-      addLog('Enviando prueba (local + celular)...', 'info');
+      addLog('Enviando prueba local y celular...', 'info');
       sendLocalNotification(title, body);
       sendNtfy(title, body, ok => refreshHUD(ok ? 'Prueba enviada' : (activeNtfyTopic ? 'Sin respuesta ntfy' : 'Solo alerta local')));
     }
@@ -846,7 +847,7 @@
         persistSeen(visibleKeys);
         lastNew = 0;
         refreshHUD('Sin nuevos');
-        addLog(`Sin nuevos (${candidates.length} en rango)`, 'ok');
+        addLog(`Sin nuevos · ${candidates.length} en rango`, 'ok');
         rolloverDailyIfNeeded(rows);
         return 0;
       }
@@ -856,7 +857,7 @@
 
       for (const row of nuevos) {
         highlightRow(row);
-        addLog(`NUEVO (${row.ingreso}) · P:${row.prioridad || '-'} · ${row.estado || '-'}`, 'warn');
+        addLog(`NUEVO ${row.ingreso} · P:${row.prioridad || '-'} · ${row.estado || '-'}`, 'warn');
       }
       beep();
       notifyNewPatients(nuevos, rows);
@@ -1019,7 +1020,7 @@
       loadSeen();
       buildHUD();
       ensureAudio();
-      addLog('Monitor v2.2 listo', 'info');
+      addLog('Monitor v2.6 listo', 'info');
 
       const wasPendingReload = consumePendingScan();
       const expired = isBaseExpired();
@@ -1035,11 +1036,11 @@
         setStartSavedAt(now());
         setCalibrated(initialRows.length > 0);
 
-        addLog(`Base diaria: ${fmtTs(anchorTs)} (tol. -20m)`, 'ok');
+        addLog(`Base diaria: ${fmtTs(anchorTs)} · tol. -20m`, 'ok');
         addLog(
           initialRows.length > 0
             ? `Pacientes iniciales: ${initialRows.length}`
-            : 'Tabla vacía al inicio (calibrará al primer ingreso)',
+            : 'Tabla vacía al inicio · calibrará al primer ingreso',
           initialRows.length > 0 ? 'ok' : 'warn'
         );
       } else {

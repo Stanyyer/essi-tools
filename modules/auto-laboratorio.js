@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.3';
+  const APP_VERSION = '2.6';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -171,24 +171,24 @@
 
   const AREA_META = IS_IMG
     ? {
-        titulo: 'Auto-Imágenes',
+        titulo: 'AUTO-IMÁGENES',
         emojiBase: '🩻',
         etiquetaArea: 'IMÁGENES',
         sustantivo: 'Estudios',
         sustantivoSing: 'Estudio',
-        placeholder: 'BUSCAR ESTUDIO O CÓDIGO CPS (EJ: RX TORAX, ANGIO TAC)...',
+        placeholder: 'BUSCAR ESTUDIO O CÓDIGO CPS · EJ: RX TORAX, ANGIO TAC...',
         wandPlaceholder: 'Ejemplo: Rx torax, Eco abdominal, Angio TAC torax, TAC cerebro',
         catalogFile: 'data/imagenes.json',
         lsCustomPacks: 'al_img_custom_packs',
         lsDeletedDefaults: 'al_img_deleted_defaults'
       }
     : {
-        titulo: 'Auto-Laboratorio',
+        titulo: 'AUTO-LABORATORIO',
         emojiBase: '🧪',
         etiquetaArea: 'PATOLOGÍA CLÍNICA',
         sustantivo: 'Análisis',
         sustantivoSing: 'Análisis',
-        placeholder: 'BUSCAR ANÁLISIS O CÓDIGO CPS (EJ: HEMOGRAMA, PCR, ORINA)...',
+        placeholder: 'BUSCAR ANÁLISIS O CÓDIGO CPS · EJ: HEMOGRAMA, PCR, ORINA...',
         wandPlaceholder: 'Ejemplo: Hemograma, Examen de orina, Glucosa, Creatinina, PCR',
         catalogFile: 'data/laboratorio.json',
         lsCustomPacks: 'al_custom_packs',
@@ -940,7 +940,7 @@
     renderTabs();
     renderLista();
     actualizarBotonInicioSegunSGSS();
-    notificarEstadoTemporal(added > 0 ? `📦 ${added} paquetes sugeridos cargados` : 'ℹ️ Los paquetes sugeridos ya están cargados');
+    notificarEstadoTemporal(added > 0 ? `${added} paquetes sugeridos cargados` : 'Los paquetes sugeridos ya están cargados');
   }
 
   function clonarItems(nombre) {
@@ -1127,9 +1127,9 @@
     const grabados = obtenerCodigosGrabadosSGSS();
     const yaEnSGSS = items.filter(x => !x.omitido && x.codigo && grabados.has(x.codigo)).length;
     if (yaEnSGSS > 0) {
-      return `${AREA_META.etiquetaArea} • ${activos} act. (${yaEnSGSS} ya en SGSS)`;
+      return `Listo · ${activos} activos · ${yaEnSGSS} ya en SGSS`;
     }
-    return `${AREA_META.etiquetaArea} • ${activos} activos (${SEARCH_INDEX.length} cat.)`;
+    return `Listo · ${activos} activo${activos === 1 ? '' : 's'} · ${SEARCH_INDEX.length} en catálogo`;
   }
 
   function parsearTextoLaboratorio(texto) {
@@ -1202,7 +1202,7 @@
   function bloqueadoPorInyeccion() {
     if (getActivo()) {
       playSound('error');
-      notificarEstadoTemporal('🔒 Inyección en curso (pulsa ESC o Detener primero)');
+      notificarEstadoTemporal('Carga en curso · pulsa Esc o Detener');
       return true;
     }
     return false;
@@ -1292,7 +1292,7 @@
 
     lastErrorIdx = -1;
     const pct = queue.length > 0 ? Math.round(((stepIdx + 0.4) / queue.length) * 100) : 0;
-    actualizarSmartButton(`⏹️ Detener (${stepIdx + 1}/${queue.length}) · ESC`, 'proceso', pct);
+    actualizarSmartButton(`⏹ Detener · ${stepIdx + 1}/${queue.length} · Esc`, 'proceso', pct);
     actualizarVisual(stepIdx);
 
     const inputCodigo = await waitForCondition(() => queryFirst(SELECTORS.codigoInput, true), 4000);
@@ -1301,7 +1301,7 @@
 
     if (!inputCodigo || (!btnFlecha && !esEstadoWC)) {
       playSound('error');
-      showToast('No se encontró el campo de código CPS (_CPSCOD / *_SOLEXDCPSCOD) o validar (BUSDESCODIGO)', 'error');
+      showToast('No se encontró el campo de código CPS ni el botón de validar en SGSS', 'error');
       detenerEmergencia(realIdx);
       return;
     }
@@ -1358,7 +1358,7 @@
     sessionStorage.setItem(STORAGE.fase, siguienteStep >= queue.length ? 'DONE' : 'CODIGO');
 
     const pct = queue.length > 0 ? Math.round((siguienteStep / queue.length) * 100) : 100;
-    actualizarSmartButton(`⏹️ Detener (${Math.min(siguienteStep, queue.length)}/${queue.length}) · ESC`, 'proceso', pct);
+    actualizarSmartButton(`⏹ Detener · ${Math.min(siguienteStep, queue.length)}/${queue.length} · Esc`, 'proceso', pct);
     playSound('click');
     registrarUsoCodigo(item.codigo);
 
@@ -1368,7 +1368,7 @@
       hacerClicRobusto(btnGrabar);
     } else {
       playSound('error');
-      showToast('No se encontró ni [Agregar Examen] (*INGRESAR) ni [Grabar] (BTN_GRABAR)', 'error');
+      showToast('No se encontró el botón Agregar Examen ni Grabar en SGSS', 'error');
       detenerEmergencia(realIdx);
       return;
     }
@@ -1399,7 +1399,7 @@
       sessionStorage.removeItem(STORAGE.queue);
       ignorarGrillaSGSS = false;
       lastErrorIdx = -1;
-      actualizarSmartButton(`Solicitud lista (${queue.length} ${AREA_META.sustantivo})`, 'exito', 0);
+      actualizarSmartButton(`✓ Solicitud lista · ${queue.length} ${AREA_META.sustantivo.toLowerCase()}`, 'exito', 0);
       renderLista();
       playSound('done');
       showToast(`${queue.length} ${AREA_META.sustantivo.toLowerCase()} agregados`, 'success');
@@ -1416,7 +1416,7 @@
       const activos = contarActivos();
       if (activos > 0) {
         playSound('pop');
-        showToast(`Todos los ${AREA_META.sustantivo.toLowerCase()} activos ya están grabados en SGSS (usa ↺ para forzar)`, 'info');
+        showToast(`Todos los ${AREA_META.sustantivo.toLowerCase()} activos ya están grabados en SGSS · usa ↺ para forzar`, 'info');
       } else {
         playSound('error');
         showToast(`No hay ${AREA_META.sustantivo.toLowerCase()} activos`, 'error');
@@ -1440,7 +1440,7 @@
     actualizarBotonInicioSegunSGSS();
     if (userCancelled) {
       playSound('error');
-      notificarEstadoTemporal('🛑 Inyección detenida (ESC)');
+      notificarEstadoTemporal('Carga detenida · Esc');
     }
   }
 
@@ -1661,7 +1661,7 @@
     if (!copiados.length) return false;
     localStorage.setItem(LS.ROW_CLIPBOARD, JSON.stringify(copiados));
     playSound('pop');
-    notificarEstadoTemporal(`📋 ${copiados.length} ${AREA_META.sustantivo.toLowerCase()} copiados (Ctrl+V en otro paquete)`);
+    notificarEstadoTemporal(`${copiados.length} ${AREA_META.sustantivo.toLowerCase()} copiados · Ctrl+V en otro paquete`);
     return true;
   }
 
@@ -1670,7 +1670,7 @@
     let clip = [];
     try { clip = JSON.parse(localStorage.getItem(LS.ROW_CLIPBOARD) || '[]'); } catch {}
     if (!Array.isArray(clip) || !clip.length) {
-      notificarEstadoTemporal('📋 Portapapeles de filas vacío');
+      notificarEstadoTemporal('Portapapeles de filas vacío');
       return false;
     }
     const items = getItems().filter(x => x.codigo && x.codigo.length >= 3);
@@ -1690,7 +1690,7 @@
     playSound('pop');
     renderLista();
     actualizarBotonInicioSegunSGSS();
-    notificarEstadoTemporal(pegados > 0 ? `📥 +${pegados} pegados (Ctrl+Z deshacer)` : 'Sin nuevos (códigos ya presentes)');
+    notificarEstadoTemporal(pegados > 0 ? `+${pegados} pegados · Ctrl+Z deshacer` : 'Sin nuevos · códigos ya presentes');
     return true;
   }
 
@@ -1705,7 +1705,7 @@
     playSound('pop');
     renderLista();
     actualizarBotonInicioSegunSGSS();
-    notificarEstadoTemporal(`🗑️ ${count} fila(s) eliminada(s) (Ctrl+Z deshacer)`);
+    notificarEstadoTemporal(`${count} eliminadas · Ctrl+Z deshacer`);
   }
 
   function actualizarBotonInicioSegunSGSS() {
@@ -1713,11 +1713,12 @@
     const queue = buildExecutionQueue();
     const totalActivos = contarActivos();
     if (totalActivos > 0 && queue.length === 0) {
-      actualizarSmartButton(`Ya en SGSS (${totalActivos}) · Usa ↺`, 'exito', 0);
+      actualizarSmartButton(`✓ Ya en SGSS · ${totalActivos} · Usa ↺`, 'exito', 0);
     } else if (queue.length < totalActivos && queue.length > 0) {
       actualizarSmartButton(`▶ Cargar ${queue.length} pendiente${queue.length > 1 ? 's' : ''}`, 'inicio', 0);
     } else {
-      actualizarSmartButton(`▶ Cargar (${queue.length} ${AREA_META.sustantivo.toLowerCase()})`, 'inicio', 0);
+      const noun = (queue.length === 1 ? AREA_META.sustantivoSing : AREA_META.sustantivo).toLowerCase();
+      actualizarSmartButton(`▶ Cargar ${queue.length} ${noun}`, 'inicio', 0);
     }
   }
 
@@ -1751,13 +1752,13 @@
     const resetEl = document.getElementById('al-btn-reset-run');
     if (resetEl) resetEl.textContent = '↺';
     setHtml('al-menu-title-ico', ICO.menu);
-    setHtml('al-menu-clone', '💾 Guardar como nuevo');
-    setHtml('al-menu-load-defaults', '📦 Cargar paquetes sugeridos');
-    setHtml('al-menu-clear', '🧹 Vaciar lista');
-    setHtml('al-menu-delete', '🗑️ Eliminar paquete');
-    setHtml('al-menu-help', '📖 Manual y atajos');
-    setHtml('al-menu-factory', '♻️ Restaurar fábrica');
-    setHtml('al-wand-ok', 'Cargar en BORRADOR');
+    setHtml('al-menu-clone', 'Guardar como nuevo');
+    setHtml('al-menu-load-defaults', 'Cargar paquetes sugeridos');
+    setHtml('al-menu-clear', 'Vaciar lista');
+    setHtml('al-menu-delete', 'Eliminar paquete');
+    setHtml('al-menu-help', 'Manual y atajos');
+    setHtml('al-menu-factory', 'Restaurar');
+    setHtml('al-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
   }
 
   function eliminarPaquete(nom) {
@@ -1869,10 +1870,10 @@
     btnAdd.type = 'button';
     btnAdd.className = 'al-tab-btn';
     btnAdd.innerHTML = ICO.mas;
-    btnAdd.title = `Crear nuevo paquete (${AREA_META.etiquetaArea})`;
+    btnAdd.title = 'Crear nuevo paquete';
     btnAdd.onclick = () => {
       if (bloqueadoPorInyeccion()) return;
-      const nom = prompt(`Nombre del nuevo paquete (${AREA_META.etiquetaArea}):`);
+      const nom = prompt('Nombre del nuevo paquete:');
       if (nom && nom.trim()) {
         const n = nom.trim().toUpperCase();
         const inicial = [EMPTY_ROW()];
@@ -1949,14 +1950,14 @@
       return `
         <div class="al-item ${it.omitido ? 'is-omitted' : ''}" data-i="${i}">
           <div class="al-row">
-            <span id="al-ico-${i}" class="al-row-ico" data-i="${i}" title="Clic: Seleccionar | Ctrl+Clic: Múltiple | Shift+Clic: Rango | Clic Der: Omitir/Reactivar (⊘)">${icoHtml}</span>
+            <span id="al-ico-${i}" class="al-row-ico" data-i="${i}" title="Clic: seleccionar · Ctrl+Clic: múltiple · Shift+Clic: rango · Clic der.: omitir ⊘">${icoHtml}</span>
             <input type="text" class="al-cod ${fontClass} ${isDup ? 'is-duplicate' : ''} ${isInvalid ? 'is-invalid' : ''}" data-i="${i}" autocomplete="one-time-code" spellcheck="false" value="${escapeHtml(formatearValorCelda(it.codigo))}" placeholder="${escapeHtml(AREA_META.placeholder)}" />
             <div style="display:flex;justify-content:center;">${badgeTipo}</div>
-            <button type="button" class="al-tab-btn al-btn-nota ${noteOpen ? 'active' : ''} ${hasNote ? 'has-note' : ''}" data-i="${i}" title="Clic: Indicación clínica (_INDICACIONES) | Shift+Clic: Abrir/Cerrar todas">${ICO.ind}</button>
-            <button type="button" class="al-tab-btn al-del-row" data-i="${i}" title="Eliminar fila (Ctrl+Z deshacer)">${ICO.borrar}</button>
+            <button type="button" class="al-tab-btn al-btn-nota ${noteOpen ? 'active' : ''} ${hasNote ? 'has-note' : ''}" data-i="${i}" title="Clic: indicación clínica · Shift+Clic: abrir o cerrar todas">${ICO.ind}</button>
+            <button type="button" class="al-tab-btn al-del-row" data-i="${i}" title="Eliminar fila · Ctrl+Z deshacer">${ICO.borrar}</button>
           </div>
           <div class="al-ind-panel ${noteOpen ? 'open' : ''}" id="al-ind-panel-${i}">
-            <textarea class="al-ind-text" data-i="${i}" placeholder="INDICACIÓN CLÍNICA OPCIONAL (EJ: RODILLA DERECHA - D/C FRACTURA)">${escapeHtml(it.indicacion || '')}</textarea>
+            <textarea class="al-ind-text" data-i="${i}" placeholder="INDICACIÓN CLÍNICA OPCIONAL · EJ: RODILLA DERECHA, D/C FRACTURA">${escapeHtml(it.indicacion || '')}</textarea>
           </div>
         </div>
       `;
@@ -2081,14 +2082,14 @@
           const official = CATALOGO_AREA[cod] || '';
           const actual = getNombreCatalogo(cod);
           const nuevo = prompt(
-            `${AREA_META.etiquetaArea} — Renombrar etiqueta local para [${cod}]:\n(Deja vacío para restaurar el nombre oficial)`,
+            `Personalizar etiqueta local para ${cod}:\nDéjalo vacío para restaurar el nombre oficial.`,
             actual
           );
           if (nuevo === null) return;
           guardarEnDiccionario(cod, nuevo.trim());
           playSound('pop');
           renderLista();
-          notificarEstadoTemporal(nuevo.trim() ? `✏️ Etiqueta guardada para ${cod}` : `↺ Restaurado nombre oficial (${official ? cod : 'base'})`);
+          notificarEstadoTemporal(nuevo.trim() ? `Etiqueta guardada para ${cod}` : `Nombre oficial restaurado · ${official ? cod : 'base'}`);
         }
       });
     });
@@ -2260,12 +2261,12 @@
       #al-panel.al-modal-open { min-height: 350px !important; }
       #al-lista input, .al-ind-text, #al-wand-text, #al-tooltip { user-select: text !important; }
 
-      #al-panel button:focus-visible, #al-panel input:focus-visible, #al-panel textarea:focus-visible { outline: 2px solid #2563eb !important; outline-offset: 1px !important; }
+      #al-panel button:focus-visible, #al-panel input:focus-visible, #al-panel textarea:focus-visible { outline: 2px solid #3b5bdb !important; outline-offset: 1px !important; }
       #al-lista { max-height: min(196px, 34vh); overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 0 !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
       #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
       #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
       #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
-      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 800 !important; font-size: 13px !important; position: relative; }
+      #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 800 !important; font-size: 13px !important; text-transform: uppercase !important; letter-spacing: 0.4px !important; position: relative; }
       #al-header:active { cursor: grabbing; }
       .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; pointer-events: none; }
 
@@ -2291,8 +2292,8 @@
       .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.06); }
       .al-ico-img { display: inline-block !important; object-fit: contain !important; pointer-events: none !important; flex-shrink: 0 !important; }
 
-      .al-mono { font-family: "IBM Plex Mono", Consolas, monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; }
-      .al-name-font { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; }
+      .al-mono { font-family: "JetBrains Mono", Consolas, monospace !important; font-variant-numeric: tabular-nums !important; font-weight: 600 !important; font-size: 11.5px !important; }
+      .al-name-font { font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; font-weight: 500 !important; font-size: 11px !important; }
       #al-lista input.al-cod { padding: 3px 6px !important; outline: none !important; text-align: left !important; width: 100% !important; height: 24px !important; text-overflow: ellipsis !important; }
       #al-lista input.is-duplicate { border-color: #f59e0b !important; background-color: rgba(245,158,11,0.16) !important; }
       #al-lista input.is-invalid { border-color: #ef4444 !important; color: #ef4444 !important; font-weight: 700 !important; }
@@ -2300,7 +2301,7 @@
 
       .al-ind-panel { display: none; margin: 3px 2px 2px 26px; padding: 4px; border-radius: 5px; border-left: 2px solid #3b5bdb; }
       .al-ind-panel.open { display: block; }
-      .al-ind-text { width: 100% !important; height: 28px !important; min-height: 28px !important; resize: none !important; font-family: "Segoe UI", Tahoma, sans-serif !important; font-size: 11px !important; padding: 3px 6px !important; outline: none !important; }
+      .al-ind-text { width: 100% !important; height: 28px !important; min-height: 28px !important; resize: none !important; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; font-size: 11px !important; padding: 3px 6px !important; outline: none !important; }
 
       .al-badge-perfil { background: #0284c7; color: #fff; font-size: 9px; font-weight: 700; padding: 2px 4px; border-radius: 4px; flex-shrink: 0; }
       .al-badge-exa { background: #334155; color: #cbd5e1; font-size: 9px; font-weight: 700; padding: 2px 4px; border-radius: 4px; flex-shrink: 0; }
@@ -2330,20 +2331,21 @@
       .al-menu-seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
       .al-menu-seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
 
-      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
+      #al-autocomplete { position: fixed; z-index: 2147483647; display: none; max-height: 290px; overflow-y: auto; border-radius: 8px; padding: 3px; box-shadow: 0 14px 32px rgba(0,0,0,0.6) !important; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
       .al-ac-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 11.5px; }
-      .al-ac-code { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11px; font-weight: 600; flex: 0 0 auto; padding-top: 1px; opacity: 0.9; }
+      .al-ac-code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; font-weight: 600; flex: 0 0 auto; padding-top: 1px; opacity: 0.9; }
       .al-ac-name { flex: 1; min-width: 0; white-space: normal; line-height: 1.3; word-break: break-word; }
 
-      #al-tooltip { position: fixed !important; z-index: 2147483647 !important; display: none; pointer-events: none !important; border-radius: 7px; padding: 7px 10px !important; box-shadow: 0 10px 26px rgba(0,0,0,0.55); font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; }
-      #al-help-modal .al-modal-box { font-family: "IBM Plex Mono", Consolas, monospace !important; font-size: 11px !important; line-height: 1.5 !important; }
-      #al-wand-text { font-family: "IBM Plex Mono", Consolas, monospace !important; }
+      #al-tooltip { position: fixed !important; z-index: 2147483647 !important; display: none; pointer-events: none !important; border-radius: 7px; padding: 7px 10px !important; box-shadow: 0 10px 26px rgba(0,0,0,0.55); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; }
+      #al-help-modal .al-modal-box { font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; font-size: 11.5px !important; line-height: 1.42 !important; }
+      #al-help-modal .al-modal-box code { font-family: "JetBrains Mono", Consolas, monospace !important; font-size: 10.5px !important; padding: 1px 4px; border-radius: 4px; background: rgba(148,163,184,0.18); }
+      #al-wand-text { font-family: "JetBrains Mono", Consolas, monospace !important; }
       .al-tip-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
       .al-tip-body { font-size: 11.5px; line-height: 1.35; white-space: normal; word-break: break-word; }
       .al-tip-ind { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(148,163,184,0.25); font-size: 10.5px; opacity: 0.92; }
 
-      #al-toast-container { position: fixed; top: 20px; left: 20px; z-index: 2147483647; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
-      .al-toast { background: #0f172a; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; border-left: 3px solid #3b82f6; box-shadow: 0 8px 20px rgba(0,0,0,0.4); opacity: 0; transform: translateY(-10px); transition: 0.2s; }
+      #al-toast-container { position: fixed; top: 20px; left: 20px; z-index: 2147483647; display: flex; flex-direction: column; gap: 6px; max-width: 360px; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; }
+      .al-toast { background: #0f172a; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; border-left: 3px solid #3b5bdb; box-shadow: 0 8px 20px rgba(0,0,0,0.4); opacity: 0; transform: translateY(-10px); transition: 0.2s; }
       .al-toast-error { border-left-color: #ef4444; background: #2a1215; }
       .al-toast-success { border-left-color: #10b981; background: #0f2922; }
       .al-toast.show { opacity: 1; transform: translateY(0); }
@@ -2354,7 +2356,7 @@
       @media (prefers-reduced-motion: reduce) { #al-panel, #al-panel *, #al-toast-container * { animation: none !important; transition: none !important; } }
 
       /* SKIN 1: STUDIO DARK */
-      html[data-ar-skin="studio"] #al-panel { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
+      html[data-ar-skin="studio"] #al-panel { font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }
       html[data-ar-skin="studio"] #al-quick-search { background: #0f1624 !important; color: #f1f5f9 !important; border: 1px solid rgba(129,140,248,0.38) !important; border-radius: 7px !important; }
       html[data-ar-skin="studio"] #al-quick-search:focus { border-color: #818cf8 !important; box-shadow: 0 0 0 2px rgba(99,102,241,0.28) !important; }
       html[data-ar-skin="studio"] #al-header { color: #f8fafc !important; border-bottom: 1px solid rgba(255,255,255,0.08) !important; padding-bottom: 7px !important; }
@@ -2379,7 +2381,7 @@
       html[data-ar-skin="studio"] #al-mini-bolt { background: #121824 !important; color: #818cf8 !important; border: 1px solid rgba(129,140,248,0.5) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.6) !important; }
 
       /* SKIN 2: STUDIO LIGHT */
-      html[data-ar-skin="light"] #al-panel { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; background: #ffffff !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 18px 40px -8px rgba(15,23,42,0.22) !important; }
+      html[data-ar-skin="light"] #al-panel { font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; background: #ffffff !important; color: #0f172a !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 18px 40px -8px rgba(15,23,42,0.22) !important; }
       html[data-ar-skin="light"] #al-header { color: #0f172a !important; border-bottom: 1px solid #e2e8f0 !important; padding-bottom: 7px !important; }
       html[data-ar-skin="light"] .al-area-pill { background: #e0e7ff; color: #1e3a8a; border: 1px solid #6366f1; }
       html[data-ar-skin="light"] #al-editor-container { background: #f1f5f9 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px !important; }
@@ -2516,7 +2518,7 @@
           <span class="al-drag-grip" title="Arrastrar ventana">⋮⋮</span>
           <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
             <button type="button" id="al-btn-menu" class="al-tab-btn" style="padding:2px 6px!important;height:24px;display:inline-flex;align-items:center;" title="Menú y ajustes">${ICO.menu}</button>
-            <button type="button" id="al-btn-min" class="al-tab-btn" style="padding:2px 7px!important;height:24px;font-size:13px;font-weight:800;" title="Minimizar (Alt+A)">—</button>
+            <button type="button" id="al-btn-min" class="al-tab-btn" style="padding:2px 7px!important;height:24px;font-size:13px;font-weight:800;" title="Minimizar · Alt+A">—</button>
           </div>
         </div>
 
@@ -2528,14 +2530,14 @@
 
         <div id="al-editor-container">
           <div class="al-grid-header">
-            <span id="al-grid-hdr-ico" title="Clic: Seleccionar / Deseleccionar todas las filas">${renderIconoOficial(AREA_META.emojiBase, 14)}</span>
+            <span id="al-grid-hdr-ico" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial(AREA_META.emojiBase, 14)}</span>
             <span id="al-col-mode-toggle" style="cursor:pointer;text-align:left;padding-left:4px;" title="Alternar Nombre / Código CPS">Abc ${AREA_META.sustantivo} ⇄</span>
             <span>${IS_IMG ? 'Mod.' : 'Muestra'}</span>
-            <span title="Indicaciones">📝</span>
+            <span title="Indicaciones">${ICO.ind}</span>
             <span></span>
           </div>
           <div id="al-lista"></div>
-          <button type="button" id="al-btn-add-row" class="al-tab-btn" style="width:100%;">+ Añadir ${AREA_META.sustantivoSing}</button>
+          <button type="button" id="al-btn-add-row" class="al-tab-btn" style="width:100%;">+ Añadir ${AREA_META.sustantivoSing.toLowerCase()}</button>
         </div>
 
         <div class="al-action-row">
@@ -2552,18 +2554,18 @@
         </div>
       </div>
 
-      <div id="al-mini" style="display:none;" title="Clic: Abrir panel\nCtrl+Clic: Iniciar directo\nAlt+A: Mostrar/Ocultar">
+      <div id="al-mini" style="display:none;" title="Clic: abrir panel\nCtrl+Clic: cargar directo\nAlt+A: mostrar u ocultar">
         <div id="al-mini-bolt"><span id="al-mini-ico">${ICO.areaMini}</span></div>
       </div>
 
-      <!-- Modal Varita Mágica -->
+      <!-- Modal Texto Libre -->
       <div id="al-wand-modal" class="al-modal-overlay">
         <div class="al-modal-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <b style="font-size:12px;">✨ Texto libre a ${escapeHtml(AREA_META.etiquetaArea)}</b>
+            <b style="font-size:12px;display:flex;align-items:center;gap:6px;"><span>${SVG_WAND}</span> PEGAR TEXTO LIBRE</b>
             <button type="button" id="al-wand-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
           </div>
-          <textarea id="al-wand-text" style="width:100%;height:110px;resize:none;padding:6px;font-family:Consolas,monospace;font-size:11px;margin-bottom:8px;" placeholder="${escapeHtml(AREA_META.wandPlaceholder)}"></textarea>
+          <textarea id="al-wand-text" style="width:100%;height:110px;resize:none;padding:6px;font-size:11px;margin-bottom:8px;" placeholder="${escapeHtml(AREA_META.wandPlaceholder)}"></textarea>
           <div style="display:flex;justify-content:flex-end;gap:6px;">
             <button type="button" id="al-wand-cancel" class="al-tab-btn">Cancelar</button>
             <button type="button" id="al-wand-ok" class="al-tab-btn active">Cargar en ${ICO.rayo} BORRADOR</button>
@@ -2571,68 +2573,68 @@
         </div>
       </div>
 
-      <!-- Modal Menú ⚙️ -->
-      <div id="al-menu-modal" class="al-modal-overlay" role="dialog" aria-label="Menú de configuración">
+      <!-- Modal Menú -->
+      <div id="al-menu-modal" class="al-modal-overlay" role="dialog" aria-label="Menú">
         <div class="al-modal-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
-            <b style="display:flex;align-items:center;gap:5px;"><span id="al-menu-title-ico">${ICO.menu}</span> Menú (${escapeHtml(AREA_META.etiquetaArea)})</b>
+            <b style="display:flex;align-items:center;gap:5px;"><span id="al-menu-title-ico">${ICO.menu}</span> MENÚ</b>
             <button type="button" id="al-menu-close" class="al-tab-btn" aria-label="Cerrar menú" style="padding:1px 6px!important;">×</button>
           </div>
 
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Paquete activo</span><span id="al-menu-pack-name" style="font-weight:800;"></span></div>
             <div class="al-menu-row" style="margin-bottom:4px;">
-              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">💾 Guardar como nuevo</button>
+              <button type="button" id="al-menu-clone" class="al-tab-btn al-menu-btn">Guardar como nuevo</button>
             </div>
             <div class="al-menu-row" style="margin-bottom:4px;">
-              <button type="button" id="al-menu-load-defaults" class="al-tab-btn al-menu-btn" title="Agregar paquetes de ejemplo opcionales sin borrar los tuyos">📦 Cargar paquetes sugeridos</button>
+              <button type="button" id="al-menu-load-defaults" class="al-tab-btn al-menu-btn" title="Agregar paquetes sugeridos sin borrar los tuyos">Cargar paquetes sugeridos</button>
             </div>
             <div class="al-menu-row">
-              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">🧹 Vaciar lista</button>
-              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn">🗑️ Eliminar paquete</button>
+              <button type="button" id="al-menu-clear" class="al-tab-btn al-menu-btn">Vaciar lista</button>
+              <button type="button" id="al-menu-delete" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">Eliminar paquete</button>
             </div>
           </div>
 
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Velocidad de carga</span></div>
             <div class="al-menu-seg cols-3" style="margin-bottom:0;">
-              <button type="button" class="al-tab-btn" data-set-speed="turbo">⚡ Turbo</button>
-              <button type="button" class="al-tab-btn" data-set-speed="std">⚙️ Estándar</button>
-              <button type="button" class="al-tab-btn" data-set-speed="audit">🐢 Pausado</button>
+              <button type="button" class="al-tab-btn" data-set-speed="turbo">Turbo</button>
+              <button type="button" class="al-tab-btn" data-set-speed="std">Estándar</button>
+              <button type="button" class="al-tab-btn" data-set-speed="audit">Pausado</button>
             </div>
           </div>
 
           <div class="al-menu-row">
-            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">📖 Manual y atajos</button>
-            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn">♻️ Restaurar fábrica</button>
+            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">Manual y atajos</button>
+            <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">Restaurar</button>
           </div>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
-            🎨 Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
+            Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
           </div>
         </div>
       </div>
 
-      <!-- Modal Manual y Atajos 📖 -->
+      <!-- Modal Manual y Atajos -->
       <div id="al-help-modal" class="al-modal-overlay">
         <div class="al-modal-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <b>📖 Manual Rápido y Atajos (v${APP_VERSION})</b>
+            <b>GUÍA RÁPIDA Y ATAJOS</b>
             <button type="button" id="al-help-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
           </div>
-          <ul style="margin:0;padding-left:16px;line-height:1.45;font-size:11px;">
-            <li><b>⚡ Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>⚡ BORRADOR</code> abre la lista directo. En paquetes fijos, <b>doble clic</b> muestra u oculta la lista; <b>clic derecho</b> en otra pestaña la suma al paquete abierto.</li>
-            <li><b>📦 Paquetes sugeridos:</b> puedes empezar limpio o cargar ejemplos opcionales desde <code>⚙️ → Cargar paquetes sugeridos</code>.</li>
-            <li><b>🔎 Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
-            <li><b>✅ Selección en icono de fila:</b> <code>Clic</code> selecciona, <code>Ctrl+Clic</code> suma/quita, <code>Shift+Clic</code> rango, clic en cabecera selecciona todas.</li>
-            <li><b>⊘ Omitir / Reactivar:</b> <b>clic derecho</b> sobre el icono de la fila.</li>
-            <li><b>📋 Copiar / Pegar / Borrar filas:</b> selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code> (o <code>Supr</code> para borrar).</li>
-            <li><b>↩️ Deshacer / Rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
-            <li><b>✏️ Renombrar etiqueta local:</b> <code>Ctrl + Clic derecho</code> sobre un examen (vacío restaura el nombre oficial).</li>
-            <li><b>🧪 Muestra (Lab):</b> <b>clic derecho</b> sobre la etiqueta de muestra (<code>SANG/ORI/HEC...</code>) para cambiarla.</li>
-            <li><b>⌨️ Atajos globales:</b> <code>Alt+A</code> mostrar/minimizar · <code>Escape</code> detiene la carga · <code>Ctrl+Clic</code> en burbuja carga directo · <code>Ctrl+Enter</code> añade fila.</li>
+          <ul style="margin:0;padding-left:16px;line-height:1.42;font-size:11.5px;">
+            <li><b>Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>BORRADOR</code> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> en otra pestaña la fusiona aquí.</li>
+            <li><b>Paquetes sugeridos:</b> empieza limpio o agrega ejemplos desde el menú en <b>Cargar paquetes sugeridos</b>.</li>
+            <li><b>Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
+            <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl+Clic</code> suma o quita, <code>Shift+Clic</code> marca un rango y clic en la cabecera selecciona todas.</li>
+            <li><b>Omitir o reactivar:</b> haz <b>clic derecho</b> sobre el icono de la fila para alternar <code>⊘</code>.</li>
+            <li><b>Copiar y mover filas:</b> selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code>, o <code>Supr</code> para borrar.</li>
+            <li><b>Deshacer y rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
+            <li><b>Etiqueta local:</b> <code>Ctrl+Clic derecho</code> sobre un examen personaliza su nombre; déjalo vacío para restaurar el nombre oficial.</li>
+            <li><b>Muestra en laboratorio:</b> haz <b>clic derecho</b> sobre la etiqueta de muestra como <code>SANG</code> u <code>ORI</code> para cambiarla.</li>
+            <li><b>Atajos globales:</b> <code>Alt+A</code> minimiza o despliega · <code>Esc</code> detiene la carga · <code>Ctrl+Clic</code> en la burbuja inicia directo · <code>Ctrl+Enter</code> añade fila.</li>
           </ul>
-          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10px;opacity:0.85;">
-            ESSI Tools — Auto-Laboratorio / Auto-Imágenes • v${APP_VERSION} · Por <b>Dr. Stanyyer Garcia</b> (Stanyyer Isai Garcia Aguilar)
+          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.85;">
+            ESSI Tools · ${escapeHtml(AREA_META.titulo)} v${APP_VERSION} · <b>Dr. Stanyyer Garcia</b>
           </div>
         </div>
       </div>
@@ -2732,7 +2734,7 @@
       playSound('pop');
       renderLista();
       actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal('↺ Estado reiniciado (se ignorarán marcas SGSS en la próxima pasada)');
+      notificarEstadoTemporal('↺ Estado reiniciado · se ignorarán marcas SGSS en la próxima pasada');
     });
 
     // Menú ⚙️ y Modales
@@ -2750,7 +2752,7 @@
 
     document.getElementById('al-menu-clone').addEventListener('click', () => {
       if (bloqueadoPorInyeccion()) return;
-      const nom = prompt(`Guardar paquete actual como nuevo (${AREA_META.etiquetaArea}):`);
+      const nom = prompt('Nombre para guardar el paquete actual como nuevo:');
       if (!nom || !nom.trim()) return;
       const n = nom.trim().toUpperCase();
       const items = getItems();
@@ -2761,7 +2763,7 @@
       renderTabs();
       renderLista();
       actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal(`📋 Guardado como "${n}"`);
+      notificarEstadoTemporal(`Guardado como "${n}"`);
     });
 
     document.getElementById('al-menu-load-defaults').addEventListener('click', () => {
@@ -2779,7 +2781,7 @@
       playSound('pop');
       renderLista();
       actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal(`🧹 Lista "${nom}" vaciada (Ctrl+Z deshacer)`);
+      notificarEstadoTemporal(`Lista "${nom}" vaciada · Ctrl+Z deshacer`);
     });
 
     document.getElementById('al-menu-delete').addEventListener('click', () => {
@@ -2804,7 +2806,7 @@
 
     document.getElementById('al-menu-factory').addEventListener('click', () => {
       if (bloqueadoPorInyeccion()) return;
-      if (!confirm(`¿Borrar todos los paquetes guardados de ${AREA_META.etiquetaArea} y volver a empezar en limpio (solo BORRADOR)?`)) return;
+      if (!confirm(`¿Borrar todos los paquetes guardados de ${AREA_META.titulo} y volver a empezar solo con BORRADOR?`)) return;
       localStorage.removeItem(LS.CUSTOM_PACKS);
       localStorage.removeItem(LS.DELETED_DEFAULTS);
       setPaqueteActual('⚡ TEMP');
@@ -2815,7 +2817,7 @@
       renderTabs();
       renderLista();
       actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal('↺ Reiniciado en limpio (solo BORRADOR)');
+      notificarEstadoTemporal('↺ Reiniciado · solo BORRADOR');
     });
 
     document.getElementById('al-wand-ok').addEventListener('click', () => {
@@ -3001,9 +3003,13 @@
   } // fin __bootAutoLaboratorio
 
   function startLabMV3() {
+    const flags = { mod_lab: true, mod_img: true };
     const launch = async () => {
       const ok = await esperarFormularioLab(3500);
       if (!ok) return;
+      const area = detectarContextoArea();
+      if (area === 'imagenologia' && flags.mod_img === false) return;
+      if (area === 'patologia' && flags.mod_lab === false) return;
       __bootAutoLaboratorio();
     };
     const go = () => {
@@ -3011,8 +3017,12 @@
       else setTimeout(launch, 120);
     };
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(['mod_lab'], (res) => {
-        if (res && res.mod_lab === false) return;
+      chrome.storage.local.get(['mod_lab', 'mod_img'], (res) => {
+        if (res) {
+          flags.mod_lab = res.mod_lab !== false;
+          flags.mod_img = res.mod_img !== false;
+        }
+        if (!flags.mod_lab && !flags.mod_img) return;
         go();
       });
     } else {

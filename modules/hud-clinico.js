@@ -1,8 +1,7 @@
-// ESSI Tools — HUD de Formato Clínico (v9.1)
-// - Listas numeradas/guion, rotación de mayúsculas (Alt+U), escape doble Enter, limpieza al pegar, contador VARCHAR y visor ¶
-// - Plantillas SOAP y Examen Físico editables por servicio (Emergencia, Pediatría, Neonatología) con memoria por estación
-// - Persistencia en chrome.storage.local (respaldo JSON en Popup) y temas compartidos (Claro, Oscuro, Teal, Win95)
-// - Montaje bajo demanda: no agrega nodos en pantallas sin campos de texto clínicos (ej. hbusatentopico)
+// ESSI Tools — Editor de Texto (v9.4)
+// - Listas numeradas y con guion, rotación de mayúsculas (Alt+U), escape doble Enter, limpieza al pegar, contador de caracteres y visor ¶
+// - SOAP fijo + Examen Físico en versión Resumida (Emergencia) y Completa (Hospitalización) para 9 áreas clínicas con memoria por estación
+// - Persistencia en chrome.storage.local y temas compartidos (Claro, Oscuro, Teal, Win95) sin morado genérico
 
 (function () {
   'use strict';
@@ -12,122 +11,244 @@
     window.__essiHudInstalled = true;
 
     const DEFAULT_MAX_CHARS = 2500;
+    const FIXED_SOAP = '(S) \n(O) \n(A) \n(P) ';
     const LS_SERVICE = 'ess_hud_service_v9';
-    const LS_SEX = 'ess_hud_sex_v9';
+    const LS_EXAM_MODE = 'ess_hud_exam_mode_v9';
     const LS_STATION_MAP = 'ess_hud_station_map_v9';
     const LS_TEMPLATES = 'ess_hud_custom_templates_v9';
-    const SERVICE_IDS = ['emergencia', 'medicina', 'cirugia', 'gineco', 'pediatria', 'neonatologia', 'hospitalizacion'];
+    const SERVICE_IDS = [
+      'emergencia',
+      'medicina',
+      'cirugia',
+      'posoperado',
+      'ginecologia',
+      'obstetricia',
+      'pediatria',
+      'neonatologia',
+      'hospitalizacion'
+    ];
 
     const DEFAULT_TEMPLATES = {
       emergencia: {
         label: 'Emergencia Adulto',
-        shortLabel: 'Emerg.',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- AREG, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
-          '- PIEL: NORMOCRÓMICA, NORMOTÉRMICA, HIDRATADA, LLC < 2 SEG, NO CIANOSIS.',
-          '- CUELLO: NO ADENOPATÍAS.',
-          '- OROFARINGE: NORMAL.',
-          '- AP. CARDIOVASCULAR: RCRR DE BUENA INTENSIDAD, NO SOPLOS.',
-          '- AP. RESPIRATORIO: NO TIRAJES, MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
-          '- ABD: RHA +, B/D, NO MASAS, NO SIGNOS PERITONEALES.',
-          '- G-U: NORMAL.',
-          '- SNC: DESPIERTO, ORIENTADO, NO SIGNOS DE FOCALIZACIÓN.'
+        resumido: [
+          'AREG, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S.',
+          '- RESP: MV PASA BIEN EN ACP, NO RALES.',
+          '- CV: RCR, NO SOPLOS, BUENA PERFUSIÓN.',
+          '- ABD: B/D, NO DOLOROSO, RHA (+), NO SIGNOS PERITONEALES.',
+          '- G-U: PPL (-), PRU (-).',
+          '- SNC: LOTEP, GLASGOW 15, NO FOCALIZACIÓN.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%, EN REPOSO.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, TIBIAS, HIDRATADAS, LLC < 2 S, NO EDEMAS, NO PALIDEZ NI ICTERICIA.',
+          '- CABEZA Y CUELLO: NORMOCÉFALO, MÓVIL, NO INGURGITACIÓN YUGULAR, NO ADENOPATÍAS, NO MASAS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, MV PASA BIEN EN ACP, NO RALES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, NO FROTES, PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS.',
+          '- ABDOMEN: BLANDO, DEPRESIBLE, NO DOLOROSO, RHA (+), NO VMG, NO SIGNOS PERITONEALES.',
+          '- G-U: PPL (-), PRU (-), GENITALES SIN ALTERACIONES.',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, SIN DÉFICIT MOTOR NI SENSITIVO, NO SIGNOS MENÍNGEOS.'
         ].join('\n')
       },
       medicina: {
         label: 'Medicina Interna',
-        shortLabel: 'Med.',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
-          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, HIDRATADAS, LLC < 2 SEG, NO EDEMAS.',
-          '- CUELLO: MÓVIL, NO INGURGITACIÓN YUGULAR, NO ADENOPATÍAS.',
-          '- AP. CARDIOVASCULAR: RCRR, NO SOPLOS, NO FROTIS, PULSOS PERIFÉRICOS PRESENTES.',
-          '- AP. RESPIRATORIO: MV PASA BIEN EN ACP, NO ESTERTORES NI SIBILANTES.',
-          '- ABD: RHA +, BLANDO, DEPRESIBLE, NO DOLOROSO, NO VISCEROMEGALIAS.',
-          '- G-U: NORMAL.',
-          '- SNC: LOTEP, GLASGOW 15, SIN DÉFICIT MOTOR NI SENSITIVO.'
+        resumido: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S, NO EDEMAS.',
+          '- CUELLO: NO INGURGITACIÓN YUGULAR, NO ADENOPATÍAS.',
+          '- RESP: MV PASA BIEN EN ACP, NO ESTERTORES NI SIBILANTES.',
+          '- CV: RCR, NO SOPLOS, PULSOS PRESENTES.',
+          '- ABD: B/D, NO DOLOROSO, RHA (+), NO VMG.',
+          '- G-U: PPL (-), PRU (-).',
+          '- SNC: LOTEP, GLASGOW 15, NO FOCALIZACIÓN.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%, EN DECÚBITO DORSAL.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, HIDRATADAS, LLC < 2 S, NO ICTERICIA, NO CIANOSIS, NO LESIONES.',
+          '- CABEZA Y CUELLO: NORMOCÉFALO, MUCOSA ORAL HÚMEDA, CUELLO CILÍNDRICO, MÓVIL, NO INGURGITACIÓN YUGULAR, NO ADENOPATÍAS, TIROIDES NO PALPABLE.',
+          '- AP. RESPIRATORIO: TÓRAX SIMÉTRICO, AMPLEXACIÓN CONSERVADA, VIBRACIONES VOCALES CONSERVADAS, MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, NO FROTES, PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS, NO EDEMAS.',
+          '- ABDOMEN: PLANO/SIMÉTRICO, BLANDO, DEPRESIBLE, NO DOLOROSO, RHA (+), NO VMG, NO MASAS, NO ASCITIS.',
+          '- G-U: PPL (-), PRU (-).',
+          '- EXTREMIDADES: SIMÉTRICAS, TONO Y FUERZA CONSERVADOS, NO EDEMAS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, PARES CRANEALES CONSERVADOS, SIN DÉFICIT MOTOR NI SENSITIVO, NO SIGNOS MENÍNGEOS.'
         ].join('\n')
       },
       cirugia: {
         label: 'Cirugía General',
-        shortLabel: 'Cirug.',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- AREG, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
-          '- PIEL: TIBIA, HIDRATADA, LLC < 2 SEG, NO PALIDEZ MARCADA.',
-          '- AP. CARDIOVASCULAR: RCRR, NO SOPLOS, BUENA PERFUSIÓN DISTAL.',
-          '- AP. RESPIRATORIO: MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
-          '- ABD: RHA +, B/D, HERIDA OPERATORIA LIMPIA SIN SIGNOS DE FLOGOSIS, NO SIGNOS PERITONEALES.',
-          '- G-U: NORMAL.',
+        resumido: [
+          'AREG, AFEBRIL, VENTILANDO A FIO2 21%. PIEL TIBIA, HIDRATADA, LLC < 2 S.',
+          '- RESP: MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
+          '- CV: RCR, NO SOPLOS, BUENA PERFUSIÓN DISTAL.',
+          '- ABD: B/D, NO DOLOROSO, RHA (+), NO SIGNOS PERITONEALES.',
+          '- G-U: PPL (-), PRU (-).',
           '- SNC: DESPIERTO, ORIENTADO, NO FOCALIZACIÓN.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%.',
+          '- PIEL Y MUCOSAS: TIBIAS, NORMOCRÓMICAS, HIDRATADAS, LLC < 2 S, NO PALIDEZ MARCADA NI ICTERICIA.',
+          '- CUELLO: MÓVIL, NO ADENOPATÍAS, NO MASAS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, MV PASA BIEN EN ACP, NO RALES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, BUENA PERFUSIÓN DISTAL.',
+          '- ABDOMEN: SIMÉTRICO, BLANDO, DEPRESIBLE, NO DOLOROSO A LA PALPACIÓN SUPERFICIAL NI PROFUNDA, RHA (+), NO VMG, NO MASAS, NO SIGNOS PERITONEALES, BLUMBERG (-), MURPHY (-), MCBURNEY (-).',
+          '- G-U: PPL (-), PRU (-), ORIFICIOS HERNIARIOS LIBRES.',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, SIN DÉFICIT MOTOR NI SENSITIVO.'
         ].join('\n')
       },
-      gineco: {
-        label: 'Gineco-Obstetricia',
-        shortLabel: 'Gineco',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- AREG, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
-          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, HIDRATADAS, LLC < 2 SEG.',
-          '- MAMAS: SIMÉTRICAS, BLANDAS, NO MASAS NI SECRECIÓN.',
-          '- AP. CARDIOVASCULAR: RCRR, NO SOPLOS. AP. RESPIRATORIO: MV PASA BIEN EN ACP.',
-          '- ABD: BLANDO, DEPRESIBLE, NO DOLOROSO, NO SIGNOS PERITONEALES.',
-          '- G-U / GINECO: PPL (-), PRU (-), GENITALES EXTERNOS NORMALES, NO SANGRADO VAGINAL.',
-          '- SNC: DESPIERTA, ORIENTADA, NO FOCALIZACIÓN.'
+      posoperado: {
+        label: 'Posoperado',
+        resumido: [
+          'AREG, AFEBRIL, VENTILANDO A FIO2 21%. PIEL TIBIA, HIDRATADA, LLC < 2 S.',
+          '- RESP: MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
+          '- CV: RCR, NO SOPLOS, BUENA PERFUSIÓN DISTAL.',
+          '- ABD: B/D, RHA (+), HERIDA OPERATORIA LIMPIA Y SECA, SIN SIGNOS DE FLOGOSIS, NO SIGNOS PERITONEALES.',
+          '- G-U: DIURESIS CONSERVADA.',
+          '- SNC: LOTEP, NO FOCALIZACIÓN.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%.',
+          '- PIEL Y MUCOSAS: TIBIAS, NORMOCRÓMICAS, HIDRATADAS, LLC < 2 S, NO PALIDEZ MARCADA.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, MV PASA BIEN EN ACP, NO RALES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, BUENA PERFUSIÓN DISTAL.',
+          '- ABDOMEN: BLANDO, DEPRESIBLE, RHA (+), NO DISTENSIÓN, HERIDA OPERATORIA CON APÓSITO LIMPIO Y SECO, BORDES AFRONTADOS SIN SIGNOS DE FLOGOSIS NI SANGRADO ACTIVO, NO SIGNOS PERITONEALES.',
+          '- G-U: DIURESIS CONSERVADA.',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, SIN DÉFICIT MOTOR NI SENSITIVO.'
+        ].join('\n')
+      },
+      ginecologia: {
+        label: 'Ginecología',
+        resumido: [
+          'AREG, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S, NO EDEMAS.',
+          '- MAMAS: SIMÉTRICAS, NO NODULACIONES.',
+          '- RESP: MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
+          '- CV: RCR, NO SOPLOS.',
+          '- ABD: B/D, NO DOLOROSO, RHA (+), NO MASAS.',
+          '- G-U: PPL (-), PRU (-), NO SANGRADO VAGINAL NI LEUCORREA.',
+          '- EXT: MÓVILES, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, NO FOCALIZACIÓN.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, HIDRATADAS, LLC < 2 S, NO PALIDEZ MARCADA, NO EDEMAS.',
+          '- CUELLO: MÓVIL, NO INGURGITACIÓN YUGULAR, NO ADENOPATÍAS.',
+          '- MAMAS: SIMÉTRICAS, BLANDAS, NO NODULACIONES, NO SECRECIÓN, NO SIGNOS DE FLOGOSIS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, MV PASA BIEN EN ACP, NO ESTERTORES NI SIBILANTES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, NO FROTES, PULSOS PERIFÉRICOS PRESENTES.',
+          '- ABDOMEN: BLANDO, DEPRESIBLE, NO DOLOROSO, RHA (+), NO VMG, NO MASAS, NO SIGNOS PERITONEALES.',
+          '- G-U: PPL (-), PRU (-). GENITALES EXTERNOS SIN LESIONES, NO SANGRADO VAGINAL, NO LEUCORREA.',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, SIN DÉFICIT MOTOR NI SENSITIVO.'
+        ].join('\n')
+      },
+      obstetricia: {
+        label: 'Obstetricia',
+        resumido: [
+          'AREG, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S, NO EDEMAS.',
+          '- MAMAS: SIMÉTRICAS, BLANDAS, NO FLOGOSIS.',
+          '- RESP: MV PASA BIEN EN ACP. CV: RCR, NO SOPLOS.',
+          '- ABD: GRÁVIDO, AU: __ CM, LCF: __ LPM, MF (+), DU (-), TONO UTERINO NORMAL.',
+          '- G-U: NO SANGRADO VAGINAL, NO PÉRDIDA DE LÍQUIDO.',
+          '- EXT: NO EDEMAS, ROT CONSERVADOS. SNC: LOTEP, SIN SIGNOS DE VASOESPASMO.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, HIDRATADAS, LLC < 2 S, NO EDEMAS.',
+          '- MAMAS: SIMÉTRICAS, TURGENTES, NO NODULACIONES, NO SIGNOS DE FLOGOSIS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, MV PASA BIEN EN ACP, NO RALES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, PULSOS PERIFÉRICOS PRESENTES.',
+          '- ABDOMEN: GRÁVIDO, AU: __ CM, SPP: __, LCF: __ LPM, MOVIMIENTOS FETALES (+), DINÁMICA UTERINA (-), TONO UTERINO CONSERVADO.',
+          '- G-U: GENITALES EXTERNOS SIN LESIONES, NO SANGRADO VAGINAL, NO PÉRDIDA DE LÍQUIDO AMNIÓTICO, PPL (-).',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS, ROT CONSERVADOS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, NO CEFALEA, NO ESCOTOMAS NI TINNITUS.'
         ].join('\n')
       },
       pediatria: {
         label: 'Pediatría',
-        shortLabel: 'Pediat.',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- AREG, AREN, AREH, ACTIVO Y REACTIVO AL EXAMEN, AFEBRIL.',
-          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, MUCOSA ORAL HÚMEDA, LLC < 2 SEG, NO EXANTEMAS.',
-          '- CABEZA Y ORL: FONTANELA NORMOTENSA (SI APLICA), OROFARINGE NO CONGESTIVA, OTOSCOPIA BILATERAL SIN ALTERACIONES.',
-          '- AP. RESPIRATORIO: NO TIRAJES, NO ALETEO NASAL, MV PASA BIEN EN ACP, NO SIBILANTES NI CREPITANTES.',
-          '- AP. CARDIOVASCULAR: RCRR, BUEN TONO, NO SOPLOS, PULSOS PERIFÉRICOS SIMÉTRICOS.',
-          '- ABD: BLANDO, DEPRESIBLE, NO DOLOROSO, RHA +, NO VISCEROMEGALIAS.',
-          '- G-U: GENITALES ACORDE A SEXO Y EDAD, SIN ALTERACIONES.',
-          '- SNC: DESPIERTO, CONECTADO CON EL ENTORNO, SIN SIGNOS MENÍNGEOS.'
+        resumido: [
+          'AREG, ACTIVO, REACTIVO, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S, NO EXANTEMAS.',
+          '- ORL: OROFARINGE NO CONGESTIVA, OTOSCOPIA SIN ALTERACIONES.',
+          '- RESP: SIN TIRAJES, MV PASA BIEN EN ACP, NO SIBILANTES NI CREPITANTES.',
+          '- CV: RCR, NO SOPLOS, PULSOS SIMÉTRICOS.',
+          '- ABD: B/D, NO DOLOROSO, RHA (+), NO VMG.',
+          '- G-U: SIN ALTERACIONES.',
+          '- SNC: DESPIERTO, CONECTADO, NO SIGNOS MENÍNGEOS.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, DESPIERTO, ACTIVO Y REACTIVO AL EXAMEN, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, TIBIAS, HIDRATADAS, LLC < 2 S, NO EXANTEMAS, NO PETEQUIAS, NO ICTERICIA.',
+          '- CABEZA Y ORL: NORMOCÉFALO, FONTANELA ANTERIOR NORMOTENSA, MUCOSA ORAL HÚMEDA, OROFARINGE NO CONGESTIVA, OTOSCOPIA BILATERAL SIN ALTERACIONES.',
+          '- CUELLO: MÓVIL, NO ADENOPATÍAS, NO MASAS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, NO ALETEO NASAL, MV PASA BIEN EN ACP, NO SIBILANTES NI CREPITANTES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS.',
+          '- ABDOMEN: BLANDO, DEPRESIBLE, NO DOLOROSO, RHA (+), NO VMG, NO MASAS.',
+          '- G-U: GENITALES ACORDES A SEXO Y EDAD, SIN ALTERACIONES. PPL (-).',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS.',
+          '- SNC: DESPIERTO, CONECTADO CON EL ENTORNO, TONO Y FUERZA CONSERVADOS, NO SIGNOS MENÍNGEOS.'
         ].join('\n')
       },
       neonatologia: {
         label: 'Neonatología',
-        shortLabel: 'Neonat.',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- RN ACTIVO, REACTIVO, BUEN TONO Y LLANTO VIGOROSO, AFEBRIL.',
-          '- PIEL: ROSADA, TIBIA, HIDRATADA, LLC < 2 SEG, ICTERICIA: NO (KRAMER 0).',
-          '- CABEZA: FONTANELA ANTERIOR NORMOTENSA, SUTURAS AFRONTADAS, NO CEFALOHEMATOMA.',
-          '- AP. RESPIRATORIO: SILVERMAN-ANDERSON 0, MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
-          '- AP. CARDIOVASCULAR: RCRR, NO SOPLOS, PULSOS FEMORALES PRESENTES Y SIMÉTRICOS.',
-          '- ABD: BLANDO, DEPRESIBLE, RHA +, MUÑÓN UMBILICAL LIMPIO SIN SIGNOS DE ONFALITIS.',
-          '- CADERAS: BARLOW Y ORTOLANI NEGATIVOS. GENITALES: ACORDE A SEXO Y EDAD.',
-          '- SNC: REFLEJOS PRIMITIVOS PRESENTES (MORO, SUCCIÓN, PRENSIÓN).'
+        resumido: [
+          'DESPIERTO, ACTIVO, AFEBRIL, VENTILANDO A FIO2 21%.',
+          '- PIEL: ROSADA, LLC < 2 S, SIN ICTERICIA NI CIANOSIS.',
+          '- CABEZA: FONTANELAS NORMOTENSAS, SUCCIÓN PRESENTE.',
+          '- RESP: SIN TIRAJES, MV PASA BIEN EN ACP, SIN RALES.',
+          '- CV: RCR, SIN SOPLOS, PULSOS PRESENTES.',
+          '- ABD: B/D, RHA (+), NO VMG, MUÑÓN LIMPIO.',
+          '- SNC: TONO Y REFLEJOS PRIMITIVOS CONSERVADOS.'
+        ].join('\n'),
+        completo: [
+          'DESPIERTO, ACTIVO, REACTIVO, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%, AFEBRIL.',
+          '- PIEL: ROSADA, HIDRATADA, LLC < 2 S, SIN ICTERICIA NI CIANOSIS.',
+          '- CABEZA: NORMOCÉFALO, FONTANELAS NORMOTENSAS, SUTURAS DIASTÁSICAS, SIN CEFALOHEMATOMA NI CAPUT.',
+          '- OÍDOS: CAE PERMEABLES, IMPLANTACIÓN ADECUADA.',
+          '- CUELLO: CORTO, MÓVIL, NO MASAS, CLAVÍCULAS ÍNTEGRAS.',
+          '- BOCA: MUCOSAS HÚMEDAS, PALADAR ÍNTEGRO, REFLEJO DE SUCCIÓN PRESENTE.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, MV PASA BIEN EN ACP, SIN RALES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, SIN SOPLOS, PULSOS PRESENTES Y SIMÉTRICOS.',
+          '- ABDOMEN: BLANDO, DEPRESIBLE, RHA (+), NO VMG. MUÑÓN UMBILICAL LIMPIO Y SECO.',
+          '- EXTREMIDADES: SIMÉTRICAS, ORTOLANI (-), BARLOW (-).',
+          '- G-U: GENITALES ACORDES A SEXO Y EDAD, SIN ALTERACIONES. ANO PERMEABLE.',
+          '- SNC: TONO ADECUADO, REFLEJOS PRIMITIVOS CONSERVADOS.'
         ].join('\n')
       },
       hospitalizacion: {
-        label: 'Hospitalización',
-        shortLabel: 'Hosp.',
-        soap: '(S) \n(O) \n(A) \n(P) ',
-        exfis: [
-          '- AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
-          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, HIDRATADAS, LLC < 2 SEG, NO EDEMAS.',
-          '- AP. CARDIOVASCULAR: RCRR, NO SOPLOS.',
-          '- AP. RESPIRATORIO: MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
-          '- ABD: RHA +, B/D, NO DOLOROSO, NO MASAS.',
-          '- G-U: NORMAL.',
-          '- EXTREMIDADES: MÓVILES, NO SIGNOS DE TVP.',
-          '- SNC: LOTEP, SIN FOCALIZACIÓN.'
+        label: 'Adulto Hospitalizado',
+        resumido: [
+          'AREG, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S, NO EDEMAS.',
+          '- RESP: MV PASA BIEN EN ACP, NO RALES.',
+          '- CV: RCR, NO SOPLOS, BUENA PERFUSIÓN.',
+          '- ABD: B/D, NO DOLOROSO, RHA (+), NO VMG.',
+          '- G-U: PPL (-), PRU (-).',
+          '- SNC: LOTEP, GLASGOW 15, NO FOCALIZACIÓN.'
+        ].join('\n'),
+        completo: [
+          'AREG, AREN, AREH, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%, EN REPOSO.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, TIBIAS, HIDRATADAS, LLC < 2 S, NO EDEMAS, NO LESIONES POR PRESIÓN.',
+          '- CABEZA Y CUELLO: NORMOCÉFALO, MUCOSA ORAL HÚMEDA, MÓVIL, NO INGURGITACIÓN YUGULAR, NO ADENOPATÍAS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, MV PASA BIEN EN ACP, NO RALES.',
+          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, PULSOS PERIFÉRICOS PRESENTES.',
+          '- ABDOMEN: BLANDO, DEPRESIBLE, NO DOLOROSO, RHA (+), NO VMG, NO SIGNOS PERITONEALES.',
+          '- G-U: PPL (-), PRU (-), DIURESIS CONSERVADA.',
+          '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS, NO SIGNOS DE TVP.',
+          '- SNC: LOTEP, GLASGOW 15, SIN DÉFICIT MOTOR NI SENSITIVO.'
         ].join('\n')
       }
     };
 
+    function inferDefaultExamMode() {
+      const p = (location.pathname || '').toLowerCase();
+      if (p.includes('hatencmedhosp')) return 'completo';
+      return 'resumido';
+    }
+
     let currentService = 'emergencia';
+    let currentExamMode = localStorage.getItem(LS_EXAM_MODE) || inferDefaultExamMode();
+    if (currentExamMode !== 'completo' && currentExamMode !== 'resumido') currentExamMode = 'resumido';
     let editingService = 'emergencia';
-    let currentSex = (localStorage.getItem(LS_SEX) === 'F') ? 'F' : 'M';
+    let editingMode = currentExamMode;
     let detectedStationKey = '';
     let customTemplates = {};
     let activeTextarea = null;
@@ -139,31 +260,7 @@
     let editorOverlay = null;
     let helpOverlay = null;
 
-    function detectSexFromDOM() {
-      const scopes = [
-        document.getElementById('MPW0009TABLE3'),
-        document.getElementById('TABLE3_MPAGE'),
-        document.querySelector('.sim-pac-bar')
-      ].filter(Boolean);
-      const raw = scopes.map(el => (el.innerText || el.textContent || '')).join(' ')
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-      if (/\bFEMENIN[OA]\b|\bSEXO\s*[:\-]?\s*F\b/.test(raw)) return 'F';
-      if (/\bMASCULIN[OA]\b|\bSEXO\s*[:\-]?\s*M\b/.test(raw)) return 'M';
-      return '';
-    }
-
-    function adaptExFisBySex(txt, serviceId, sex) {
-      if (!txt || serviceId === 'gineco' || serviceId === 'pediatria' || serviceId === 'neonatologia') return txt;
-      if (sex === 'F') {
-        const replacement = '- MAMAS: SIMÉTRICAS, NO NODULACIONES.\n- G-U: PPL (-), PRU (-), NO SANGRADO VAGINAL.';
-        return /- G-U:.*$/m.test(txt) ? txt.replace(/^- G-U:.*$/m, replacement) : `${txt}\n${replacement}`;
-      }
-      const replacement = '- G-U: PPL (-), PRU (-), GENITALES EXTERNOS SIN ALTERACIONES.';
-      return /- G-U:.*$/m.test(txt) ? txt.replace(/^- G-U:.*$/m, replacement) : `${txt}\n${replacement}`;
-    }
-
     function detectStationFromDOM() {
-      // Detectar estación/servicio visible en cabecera SGSS (MPW0009TABLE3, TABLE3_MPAGE o simulador)
       const tamNeo = document.getElementById('TBLTAMNEO');
       if (tamNeo && tamNeo.offsetParent !== null) {
         return { stationKey: 'NEONATOLOGIA', defaultService: 'neonatologia' };
@@ -178,7 +275,8 @@
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
       if (/\bNEONAT/.test(raw)) return { stationKey: 'NEONATOLOGIA', defaultService: 'neonatologia' };
       if (/\bPEDIAT/.test(raw)) return { stationKey: 'PEDIATRIA', defaultService: 'pediatria' };
-      if (/\b(GINEC|OBSTET)/.test(raw)) return { stationKey: 'GINECO', defaultService: 'gineco' };
+      if (/\bOBSTET/.test(raw)) return { stationKey: 'OBSTETRICIA', defaultService: 'obstetricia' };
+      if (/\bGINEC/.test(raw)) return { stationKey: 'GINECOLOGIA', defaultService: 'ginecologia' };
       if (/\bCIRUG/.test(raw)) return { stationKey: 'CIRUGIA', defaultService: 'cirugia' };
       if (/\bHOSPIT/.test(raw)) return { stationKey: 'HOSPITALIZACION', defaultService: 'hospitalizacion' };
       if (/\bMEDICINA/.test(raw)) return { stationKey: 'MEDICINA', defaultService: 'medicina' };
@@ -251,6 +349,7 @@
     function saveStateToStorage() {
       try {
         localStorage.setItem(LS_SERVICE, currentService);
+        localStorage.setItem(LS_EXAM_MODE, currentExamMode);
         if (detectedStationKey) {
           const map = getStationMap();
           map[detectedStationKey] = currentService;
@@ -262,6 +361,7 @@
         try {
           chrome.storage.local.set({
             hud_service: currentService,
+            hud_exam_mode: currentExamMode,
             hud_custom_templates: customTemplates
           });
         } catch {}
@@ -270,12 +370,14 @@
 
     function syncFromChromeStorage() {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['hud_service', 'hud_custom_templates'], (res) => {
+        chrome.storage.local.get(['hud_service', 'hud_exam_mode', 'hud_custom_templates'], (res) => {
           const data = res || {};
-          // Solo usar hud_service global si no se detectó una estación específica en pantalla
           if (!detectedStationKey && data.hud_service && SERVICE_IDS.includes(data.hud_service)) {
             currentService = data.hud_service;
             try { localStorage.setItem(LS_SERVICE, currentService); } catch {}
+          }
+          if (!localStorage.getItem(LS_EXAM_MODE) && (data.hud_exam_mode === 'completo' || data.hud_exam_mode === 'resumido')) {
+            currentExamMode = data.hud_exam_mode;
           }
           if (data.hud_custom_templates && typeof data.hud_custom_templates === 'object' && !Array.isArray(data.hud_custom_templates)) {
             customTemplates = data.hud_custom_templates;
@@ -293,6 +395,11 @@
               try { localStorage.setItem(LS_SERVICE, currentService); } catch {}
               dirty = true;
             }
+            if (changes.hud_exam_mode && (changes.hud_exam_mode.newValue === 'completo' || changes.hud_exam_mode.newValue === 'resumido')) {
+              currentExamMode = changes.hud_exam_mode.newValue;
+              try { localStorage.setItem(LS_EXAM_MODE, currentExamMode); } catch {}
+              dirty = true;
+            }
             if (changes.hud_custom_templates && changes.hud_custom_templates.newValue && typeof changes.hud_custom_templates.newValue === 'object') {
               customTemplates = changes.hud_custom_templates.newValue;
               try { localStorage.setItem(LS_TEMPLATES, JSON.stringify(customTemplates)); } catch {}
@@ -304,29 +411,22 @@
       }
     }
 
-    function getActiveTemplates(serviceId = currentService) {
+    function getActiveExamText(serviceId = currentService, mode = currentExamMode) {
       const def = DEFAULT_TEMPLATES[serviceId] || DEFAULT_TEMPLATES.emergencia;
       const ov = (customTemplates && customTemplates[serviceId]) || {};
-      return {
-        label: def.label,
-        shortLabel: def.shortLabel,
-        soap: (typeof ov.soap === 'string' && ov.soap.trim()) ? ov.soap : def.soap,
-        exfis: (typeof ov.exfis === 'string' && ov.exfis.trim()) ? ov.exfis : def.exfis
-      };
+      const safeMode = mode === 'completo' ? 'completo' : 'resumido';
+      if (typeof ov[safeMode] === 'string' && ov[safeMode].trim()) return ov[safeMode];
+      if (safeMode === 'resumido' && typeof ov.exfis === 'string' && ov.exfis.trim()) return ov.exfis;
+      return def[safeMode] || def.resumido;
     }
 
     function refreshServiceUI() {
       if (!hud) return;
-      const tpl = getActiveTemplates();
       const sel = hud.querySelector('#ess-svc-select');
       if (sel && sel.value !== currentService) sel.value = currentService;
-      hud.querySelectorAll('.ess-sex-btn').forEach(b => {
-        b.classList.toggle('is-active', b.dataset.sex === currentSex);
+      hud.querySelectorAll('.ess-mode-btn').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.mode === currentExamMode);
       });
-      const exfisLbl = hud.querySelector('#ess-lbl-exfis');
-      if (exfisLbl) exfisLbl.textContent = `Ex. Físico (${tpl.shortLabel})`;
-      const soapLbl = hud.querySelector('#ess-lbl-soap');
-      if (soapLbl) soapLbl.textContent = `Plantilla SOAP (${tpl.shortLabel})`;
     }
 
     function injectStyles() {
@@ -338,7 +438,7 @@
       style.id = 'ess-hud-style-v9';
       style.textContent = `
         #ess-glass-hud button:focus-visible, #ess-tpl-modal button:focus-visible, #ess-tpl-modal textarea:focus-visible {
-          outline: 2px solid #2563eb;
+          outline: 2px solid #3b5bdb;
           outline-offset: 2px;
         }
         #ess-glass-hud {
@@ -349,14 +449,14 @@
           background: #ffffff;
           color: #0f172a;
           border: 1px solid #cbd5e1;
-          border-radius: 12px;
+          border-radius: 10px;
           box-shadow: 0 18px 40px -8px rgba(15, 23, 42, 0.22);
           padding: 8px;
-          width: 304px;
+          width: 308px;
           display: none;
           flex-direction: column;
           gap: 3px;
-          font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
           font-size: 11.5px;
           user-select: none;
           animation: essFadeIn 0.12s ease-out;
@@ -365,9 +465,9 @@
         @keyframes essFadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
         .ess-hud-header {
           font-size: 11.5px;
-          font-weight: 800;
+          font-weight: 700;
           color: #0f172a;
-          letter-spacing: 0.35px;
+          letter-spacing: 0.45px;
           text-transform: uppercase;
           padding: 3px 4px 5px 6px;
           border-bottom: 1px solid rgba(148, 163, 184, 0.28);
@@ -394,7 +494,7 @@
           align-items: center;
           justify-content: center;
         }
-        .ess-hud-close:hover { border-color: #3b5bdb; color: #1d4ed8; }
+        .ess-hud-close:hover { border-color: #3b5bdb; color: #2b44b8; }
         .ess-svc-bar {
           display: flex;
           gap: 5px;
@@ -410,36 +510,37 @@
           border: 1px solid #cbd5e1;
           background: #ffffff;
           color: #0f172a;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
           font-size: 11px;
           font-weight: 600;
           cursor: pointer;
           outline: none;
         }
-        .ess-sex-seg {
+        .ess-mode-seg {
           display: inline-flex;
           border-radius: 6px;
           overflow: hidden;
           border: 1px solid #cbd5e1;
           flex-shrink: 0;
         }
-        .ess-sex-btn {
-          width: 26px;
+        .ess-mode-btn, .ess-tpl-mode-btn {
           height: 24px;
           border: none;
           background: #ffffff;
           color: #334155;
-          font-size: 11px;
-          font-weight: 700;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+          font-size: 10.5px;
+          font-weight: 600;
           cursor: pointer;
-          padding: 0;
+          padding: 0 7px;
         }
-        .ess-sex-btn + .ess-sex-btn { border-left: 1px solid #cbd5e1; }
-        .ess-sex-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; }
+        .ess-mode-btn + .ess-mode-btn, .ess-tpl-mode-btn + .ess-tpl-mode-btn { border-left: 1px solid #cbd5e1; }
+        .ess-mode-btn.is-active, .ess-tpl-mode-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; }
         .ess-svc-btn {
           border-radius: 6px;
-          padding: 3px 4px;
-          font-size: 10.5px;
-          font-weight: 700;
+          padding: 4px 10px;
+          font-size: 11px;
+          font-weight: 600;
           cursor: pointer;
           border: 1px solid #cbd5e1;
           background: #ffffff;
@@ -449,7 +550,7 @@
         .ess-svc-btn:hover { border-color: #3b5bdb; color: #2b44b8; }
         .ess-svc-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; border-color: #1e3a8a; }
         .ess-counter-badge {
-          font-family: "IBM Plex Mono", Consolas, monospace;
+          font-family: "JetBrains Mono", Consolas, monospace;
           font-variant-numeric: tabular-nums;
           font-size: 10px;
           font-weight: 600;
@@ -469,24 +570,25 @@
           color: #1e293b;
           border: 1px solid transparent;
           padding: 5px 8px;
-          border-radius: 8px;
+          border-radius: 7px;
           cursor: pointer;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
           font-size: 11.5px;
           font-weight: 500;
           text-align: left;
           transition: all 0.12s ease;
         }
-        .ess-hud-item:hover { background: #ffffff; border-color: #3b5bdb; color: #2b44b8; }
-        .ess-hud-item.is-active { background: rgba(224, 242, 254, 0.72); border-color: rgba(56, 189, 248, 0.55); color: #0369a1; }
+        .ess-hud-item:hover { background: #eef2ff; border-color: #3b5bdb; color: #2b44b8; }
+        .ess-hud-item.is-active { background: rgba(224, 231, 255, 0.72); border-color: rgba(99, 102, 241, 0.55); color: #2b44b8; }
         .ess-hud-label { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .ess-hud-icon { display: inline-flex; align-items: center; justify-content: center; width: 18px; font-weight: 700; color: #475569; font-size: 11px; flex-shrink: 0; }
-        .ess-hud-item:hover .ess-hud-icon { color: #2b44b8; }
+        .ess-hud-item:hover .ess-hud-icon { color: #3b5bdb; }
         .ess-hud-badge {
           background: #f8fafc;
           color: #475569;
           border: 1px solid #cbd5e1;
           font-size: 10px;
-          font-family: "IBM Plex Mono", Consolas, monospace;
+          font-family: "JetBrains Mono", Consolas, monospace;
           padding: 1px 6px;
           border-radius: 5px;
           font-weight: 600;
@@ -503,7 +605,8 @@
         }
         .ess-hud-mini-btn {
           border-radius: 6px;
-          padding: 3px 7px;
+          padding: 3px 8px;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
           font-size: 10.5px;
           font-weight: 600;
           cursor: pointer;
@@ -524,14 +627,14 @@
           align-items: center;
           justify-content: center;
           padding: 12px;
-          font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
         }
         #ess-tpl-box {
-          width: 480px;
+          width: 490px;
           max-width: 96vw;
           max-height: 90vh;
           overflow-y: auto;
-          border-radius: 12px;
+          border-radius: 10px;
           padding: 14px;
           background: #ffffff;
           color: #0f172a;
@@ -539,66 +642,72 @@
           box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
           font-size: 12px;
         }
+        .ess-tpl-toolbar {
+          display: flex;
+          gap: 6px;
+          align-items: center;
+          margin: 6px 0 8px 0;
+        }
         #ess-tpl-svc-switch {
-          width: 100%;
+          flex: 1;
           height: 28px;
           padding: 2px 8px;
           border-radius: 6px;
           border: 1px solid #cbd5e1;
           background: #f8fafc;
           color: #0f172a;
-          font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
           font-size: 11.5px;
           font-weight: 600;
-          margin-bottom: 4px;
           cursor: pointer;
         }
-        #ess-tpl-box label { display: block; font-weight: 700; font-size: 11px; margin: 8px 0 4px 0; text-transform: uppercase; opacity: 0.85; }
+        #ess-tpl-box label { display: block; font-weight: 700; font-size: 10.5px; margin: 6px 0 4px 0; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.85; }
         #ess-tpl-box textarea {
           width: 100%;
-          min-height: 115px;
-          padding: 7px 8px;
+          min-height: 190px;
+          padding: 8px 9px;
           border-radius: 7px;
           border: 1px solid #cbd5e1;
           background: #f8fafc;
           color: #0f172a;
-          font-family: "IBM Plex Mono", Consolas, monospace;
-          font-size: 11.5px;
+          font-family: "JetBrains Mono", Consolas, monospace;
+          font-size: 11px;
+          line-height: 1.45;
           resize: vertical;
           box-sizing: border-box;
         }
         .ess-tpl-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 10px; }
 
-        .ess-textarea-live-mode { font-family: Consolas, "Courier New", monospace !important; outline: 1.5px dashed rgba(2, 132, 199, 0.55) !important; }
+        .ess-textarea-live-mode { font-family: "JetBrains Mono", Consolas, monospace !important; outline: 1.5px dashed rgba(59, 91, 219, 0.55) !important; }
         #ess-ghost-overlay {
           position: absolute; pointer-events: none; z-index: 2147483640;
           background: transparent !important; color: transparent !important;
-          font-family: Consolas, "Courier New", monospace !important;
+          font-family: "JetBrains Mono", Consolas, monospace !important;
           box-sizing: border-box; white-space: pre-wrap; word-wrap: break-word; overflow: hidden;
         }
-        #ess-ghost-overlay .ess-sym-space { color: rgba(2, 132, 199, 0.65); font-weight: bold; }
-        #ess-ghost-overlay .ess-sym-pilcrow { display: inline-block; width: 0; overflow: visible; color: rgba(2, 132, 199, 0.75); font-weight: normal; user-select: none; }
+        #ess-ghost-overlay .ess-sym-space { color: rgba(59, 91, 219, 0.65); font-weight: bold; }
+        #ess-ghost-overlay .ess-sym-pilcrow { display: inline-block; width: 0; overflow: visible; color: rgba(59, 91, 219, 0.75); font-weight: normal; user-select: none; }
 
-        /* Skins unificados ESSI Tools (Light predeterminado, Studio Dark, Teal, Win95) */
-        html[data-ar-skin="studio"] #ess-glass-hud, html[data-ar-skin="studio"] #ess-tpl-box, html[data-ar-skin="studio"] #ess-help-box { background: #121824; border: 1px solid rgba(129, 140, 248, 0.45); color: #f1f5f9; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72); }
-        html[data-ar-skin="studio"] #ess-svc-select, html[data-ar-skin="studio"] .ess-sex-btn { background: #182234; color: #e2e8f0; border-color: rgba(255, 255, 255, 0.16); }
-        html[data-ar-skin="studio"] .ess-sex-seg { border-color: rgba(255, 255, 255, 0.16); }
-        html[data-ar-skin="studio"] .ess-sex-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; }
-        html[data-ar-skin="studio"] .ess-hud-header { color: #cbd5e1; border-bottom-color: rgba(255, 255, 255, 0.1); }
-        html[data-ar-skin="studio"] .ess-counter-badge { background: #182234; border-color: rgba(255, 255, 255, 0.15); color: #cbd5e1; }
-        html[data-ar-skin="studio"] .ess-svc-btn, html[data-ar-skin="studio"] .ess-hud-mini-btn, html[data-ar-skin="studio"] .ess-hud-close { background: #182234; border-color: rgba(255, 255, 255, 0.16); color: #e2e8f0; }
+        /* Skins unificados ESSI Tools */
+        html[data-ar-skin="studio"] #ess-glass-hud, html[data-ar-skin="studio"] #ess-tpl-box, html[data-ar-skin="studio"] #ess-help-box { background: #101827; border: 1px solid rgba(129, 140, 248, 0.38); color: #f1f5f9; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72); }
+        html[data-ar-skin="studio"] #ess-svc-select, html[data-ar-skin="studio"] .ess-mode-btn, html[data-ar-skin="studio"] .ess-tpl-mode-btn { background: #182336; color: #e2e8f0; border-color: rgba(148, 163, 184, 0.22); }
+        html[data-ar-skin="studio"] .ess-mode-seg { border-color: rgba(148, 163, 184, 0.22); }
+        html[data-ar-skin="studio"] .ess-mode-btn.is-active, html[data-ar-skin="studio"] .ess-tpl-mode-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; }
+        html[data-ar-skin="studio"] .ess-hud-header { color: #e2e8f0; border-bottom-color: rgba(255, 255, 255, 0.1); }
+        html[data-ar-skin="studio"] .ess-counter-badge { background: #182336; border-color: rgba(255, 255, 255, 0.15); color: #cbd5e1; }
+        html[data-ar-skin="studio"] .ess-svc-btn, html[data-ar-skin="studio"] .ess-hud-mini-btn, html[data-ar-skin="studio"] .ess-hud-close { background: #182336; border-color: rgba(148, 163, 184, 0.22); color: #e2e8f0; }
         html[data-ar-skin="studio"] .ess-svc-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; border-color: #818cf8; }
         html[data-ar-skin="studio"] .ess-hud-item { color: #e2e8f0; }
         html[data-ar-skin="studio"] .ess-hud-icon { color: #94a3b8; }
-        html[data-ar-skin="studio"] .ess-hud-item:hover { background: #1e2942; border-color: rgba(129, 140, 248, 0.55); color: #fff; }
+        html[data-ar-skin="studio"] .ess-hud-item:hover { background: #1e2a45; border-color: rgba(129, 140, 248, 0.55); color: #fff; }
         html[data-ar-skin="studio"] .ess-hud-item:hover .ess-hud-icon { color: #818cf8; }
-        html[data-ar-skin="studio"] .ess-hud-badge { background: #182234; color: #a5b4fc; border-color: rgba(129, 140, 248, 0.35); }
-        html[data-ar-skin="studio"] #ess-tpl-box textarea { background: #0f1624; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.35); }
+        html[data-ar-skin="studio"] .ess-hud-badge { background: #182336; color: #c7d2fe; border-color: rgba(129, 140, 248, 0.34); }
+        html[data-ar-skin="studio"] #ess-tpl-box textarea { background: #0c1320; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.32); }
 
         html[data-ar-skin="teal"] #ess-glass-hud, html[data-ar-skin="teal"] #ess-tpl-box, html[data-ar-skin="teal"] #ess-help-box { background: linear-gradient(180deg, rgba(8, 30, 40, 0.96), rgba(4, 15, 20, 0.98)); border: 1px solid rgba(77, 208, 225, 0.48); color: #e0f7fa; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72); }
-        html[data-ar-skin="teal"] #ess-svc-select, html[data-ar-skin="teal"] .ess-sex-btn { background: #092a38; color: #e0f7fa; border-color: rgba(77, 208, 225, 0.35); }
-        html[data-ar-skin="teal"] .ess-sex-seg { border-color: rgba(77, 208, 225, 0.35); }
-        html[data-ar-skin="teal"] .ess-sex-btn.is-active { background: linear-gradient(180deg, #00acc1, #00838f); color: #fff; }
+        html[data-ar-skin="teal"] #ess-svc-select, html[data-ar-skin="teal"] .ess-mode-btn, html[data-ar-skin="teal"] .ess-tpl-mode-btn { background: #092a38; color: #e0f7fa; border-color: rgba(77, 208, 225, 0.35); }
+        html[data-ar-skin="teal"] .ess-mode-seg { border-color: rgba(77, 208, 225, 0.35); }
+        html[data-ar-skin="teal"] .ess-mode-btn.is-active, html[data-ar-skin="teal"] .ess-tpl-mode-btn.is-active { background: linear-gradient(180deg, #00acc1, #00838f); color: #fff; }
         html[data-ar-skin="teal"] .ess-hud-header { color: #00e5ff; border-bottom-color: rgba(77, 208, 225, 0.25); }
         html[data-ar-skin="teal"] .ess-counter-badge { background: rgba(13, 59, 76, 0.75); border-color: rgba(77, 208, 225, 0.35); color: #b2ebf2; }
         html[data-ar-skin="teal"] .ess-svc-btn, html[data-ar-skin="teal"] .ess-hud-mini-btn, html[data-ar-skin="teal"] .ess-hud-close { background: #092a38; border-color: rgba(77, 208, 225, 0.35); color: #e0f7fa; }
@@ -610,12 +719,13 @@
         html[data-ar-skin="teal"] #ess-tpl-box textarea { background: #051720; color: #e0f7fa; border-color: rgba(0, 229, 255, 0.35); }
 
         html[data-ar-skin="win95"] #ess-glass-hud, html[data-ar-skin="win95"] #ess-tpl-box, html[data-ar-skin="win95"] #ess-help-box { background: #c0c0c0; color: #000; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; box-shadow: 1px 1px 0 1px #000; font-family: Tahoma, "MS Sans Serif", sans-serif; }
-        html[data-ar-skin="win95"] #ess-svc-select, html[data-ar-skin="win95"] .ess-sex-btn { background: #fff; color: #000; border-radius: 0; border-color: #808080; }
-        html[data-ar-skin="win95"] .ess-sex-seg { border-radius: 0; border-color: #808080; }
-        html[data-ar-skin="win95"] .ess-sex-btn.is-active { background: #000080; color: #fff; }
-        #ess-help-modal { position: fixed; inset: 0; z-index: 2147483647; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 12px; font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
-        #ess-help-box { width: 410px; max-width: 96vw; border-radius: 12px; padding: 13px; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28); font-family: "IBM Plex Mono", Consolas, monospace; font-size: 11px; line-height: 1.5; animation: essFadeIn 0.14s ease-out; }
-        html[data-ar-skin="studio"] #ess-tpl-svc-switch { background: #0f1624; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.35); }
+        html[data-ar-skin="win95"] #ess-svc-select, html[data-ar-skin="win95"] .ess-mode-btn, html[data-ar-skin="win95"] .ess-tpl-mode-btn { background: #fff; color: #000; border-radius: 0; border-color: #808080; }
+        html[data-ar-skin="win95"] .ess-mode-seg { border-radius: 0; border-color: #808080; }
+        html[data-ar-skin="win95"] .ess-mode-btn.is-active, html[data-ar-skin="win95"] .ess-tpl-mode-btn.is-active { background: #000080; color: #fff; }
+        #ess-help-modal { position: fixed; inset: 0; z-index: 2147483647; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 12px; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; }
+        #ess-help-box { width: 396px; max-width: 96vw; border-radius: 10px; padding: 14px; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28); font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; font-size: 11.5px; line-height: 1.45; animation: essFadeIn 0.14s ease-out; }
+        #ess-help-box code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; }
+        html[data-ar-skin="studio"] #ess-tpl-svc-switch { background: #0c1320; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.32); }
         html[data-ar-skin="teal"] #ess-tpl-svc-switch { background: #051720; color: #e0f7fa; border-color: rgba(0, 229, 255, 0.35); }
         html[data-ar-skin="win95"] #ess-tpl-svc-switch { background: #fff; color: #000; border-radius: 0; border-color: #808080; }
         html[data-ar-skin="win95"] .ess-hud-header { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; padding: 3px 6px; border-bottom: none; }
@@ -646,28 +756,28 @@
           <span>EDITOR DE TEXTO</span>
           <span class="ess-hud-hdr-right">
             <span id="ess-char-counter" class="ess-counter-badge">0 / 2500</span>
-            <button type="button" class="ess-hud-close" id="ess-btn-close-hud" aria-label="Cerrar Editor de Texto" title="Cerrar (Esc)">×</button>
+            <button type="button" class="ess-hud-close" id="ess-btn-close-hud" aria-label="Cerrar Editor de Texto" title="Cerrar">×</button>
           </span>
         </div>
-        <div class="ess-svc-bar" title="Especialidad y sexo del paciente para adaptar el Examen Físico">
-          <select id="ess-svc-select" aria-label="Especialidad clínica">
+        <div class="ess-svc-bar">
+          <select id="ess-svc-select" aria-label="Especialidad">
             ${SERVICE_IDS.map(id => `<option value="${id}">${DEFAULT_TEMPLATES[id].label}</option>`).join('')}
           </select>
-          <div class="ess-sex-seg" role="group" aria-label="Sexo del paciente">
-            <button type="button" class="ess-sex-btn" data-sex="M" title="Adaptar Examen Físico a Varón">V</button>
-            <button type="button" class="ess-sex-btn" data-sex="F" title="Adaptar Examen Físico a Mujer">M</button>
+          <div class="ess-mode-seg" role="group" aria-label="Extensión del examen físico">
+            <button type="button" class="ess-mode-btn" data-mode="resumido" title="Examen físico resumido para Emergencia">Emerg.</button>
+            <button type="button" class="ess-mode-btn" data-mode="completo" title="Examen físico completo para Hospitalización">Hosp.</button>
           </div>
         </div>
         <button type="button" class="ess-hud-item" data-action="num">
-          <span class="ess-hud-label"><span class="ess-hud-icon">1.</span> (Des)Numerar lista</span>
+          <span class="ess-hud-label"><span class="ess-hud-icon">1.</span> Numerar lista</span>
           <span class="ess-hud-badge">Alt+1</span>
         </button>
         <button type="button" class="ess-hud-item" data-action="dash">
-          <span class="ess-hud-label"><span class="ess-hud-icon">—</span> (Des)Viñetas guion</span>
+          <span class="ess-hud-label"><span class="ess-hud-icon">—</span> Viñetas con guion</span>
           <span class="ess-hud-badge">Alt+-</span>
         </button>
         <button type="button" class="ess-hud-item" data-action="cycle">
-          <span class="ess-hud-label"><span class="ess-hud-icon">Aa</span> Rotar Mayús/Minús</span>
+          <span class="ess-hud-label"><span class="ess-hud-icon">Aa</span> Rotar mayúsculas</span>
           <span class="ess-hud-badge">Alt+U</span>
         </button>
         <button type="button" class="ess-hud-item" data-action="clean">
@@ -675,23 +785,23 @@
           <span class="ess-hud-badge">Alt+L</span>
         </button>
         <button type="button" class="ess-hud-item" data-action="soap">
-          <span class="ess-hud-label"><span class="ess-hud-icon">§</span> <span id="ess-lbl-soap">Plantilla SOAP</span></span>
+          <span class="ess-hud-label"><span class="ess-hud-icon">§</span> Plantilla SOAP</span>
           <span class="ess-hud-badge">Alt+S</span>
         </button>
         <button type="button" class="ess-hud-item" data-action="exfis">
-          <span class="ess-hud-label"><span class="ess-hud-icon">+</span> <span id="ess-lbl-exfis">Ex. Físico</span></span>
+          <span class="ess-hud-label"><span class="ess-hud-icon">+</span> Examen físico</span>
           <span class="ess-hud-badge">Alt+X</span>
         </button>
         <button type="button" class="ess-hud-item" id="ess-btn-view" data-action="view">
-          <span class="ess-hud-label"><span class="ess-hud-icon">¶</span> Mostrar todo</span>
+          <span class="ess-hud-label"><span class="ess-hud-icon">¶</span> Mostrar saltos</span>
           <span class="ess-hud-badge">Alt+P</span>
         </button>
         <div class="ess-hud-footer">
           <div style="display:flex;gap:4px;">
-            <button type="button" class="ess-hud-mini-btn" id="ess-btn-edit-tpl">✏️ Plantillas</button>
-            <button type="button" class="ess-hud-mini-btn" id="ess-btn-help-hud" title="Guía rápida y créditos" aria-label="Guía rápida">?</button>
+            <button type="button" class="ess-hud-mini-btn" id="ess-btn-edit-tpl">Plantillas</button>
+            <button type="button" class="ess-hud-mini-btn" id="ess-btn-help-hud" title="Guía rápida" aria-label="Guía rápida">?</button>
           </div>
-          <span style="font-size:10.5px;opacity:0.75;">Ctrl+Espacio</span>
+          <span style="font-size:10.5px;opacity:0.72;font-family:'JetBrains Mono',Consolas,monospace;">Ctrl+Espacio</span>
         </div>
       `;
       document.body.appendChild(hud);
@@ -702,19 +812,18 @@
       helpOverlay.setAttribute('aria-label', 'Guía rápida del Editor de Texto');
       helpOverlay.innerHTML = `
         <div id="ess-help-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <b>📖 Editor de Texto — Guía rápida</b>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <b style="text-transform:uppercase;letter-spacing:0.4px;font-size:12px;">Guía rápida · Editor de Texto</b>
             <button type="button" class="ess-hud-mini-btn" id="ess-help-close" aria-label="Cerrar">×</button>
           </div>
-          <ul style="margin:0;padding-left:16px;">
+          <ul style="margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;">
             <li><b>Ctrl + Espacio:</b> abre o cierra el panel desde cualquier nota.</li>
-            <li><b>7 especialidades:</b> elige tu servicio en el desplegable; recuerda automáticamente la estación donde estás.</li>
-            <li><b>Interruptor V / M:</b> adapta el Examen Físico (mamas / G-U) a Varón o Mujer.</li>
-            <li><b>Plantillas editables:</b> pulsa <code>✏️ Plantillas</code> y cambia entre especialidades sin salir del editor.</li>
-            <li><b>Atajos directos:</b> <code>Alt+1</code> numerar · <code>Alt+-</code> guion · <code>Alt+U</code> mayúsculas · <code>Alt+L</code> limpiar saltos · <code>Alt+S</code> SOAP · <code>Alt+X</code> Ex. Físico · <code>Alt+P</code> ver saltos ocultos.</li>
+            <li><b>Especialidad y modo:</b> elige el área clínica y alterna entre <b>Emerg.</b> para examen resumido o <b>Hosp.</b> para examen completo.</li>
+            <li><b>Plantillas:</b> edita cualquier examen físico y cambia de área sin cerrar la ventana.</li>
+            <li><b>Atajos:</b> <code>Alt+1</code> numerar · <code>Alt+-</code> guion · <code>Alt+U</code> mayúsculas · <code>Alt+L</code> limpiar saltos · <code>Alt+S</code> SOAP · <code>Alt+X</code> examen físico · <code>Alt+P</code> ver saltos.</li>
           </ul>
-          <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.28);text-align:center;font-size:10.5px;opacity:0.8;">
-            ESSI Tools — Editor de Texto · Por <b>Dr. Stanyyer Garcia</b> (Stanyyer Isai Garcia Aguilar)
+          <div style="margin-top:10px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.28);text-align:center;font-size:10.5px;opacity:0.75;">
+            ESSI Tools · Dr. Stanyyer Garcia
           </div>
         </div>
       `;
@@ -723,26 +832,29 @@
       editorOverlay = document.createElement('div');
       editorOverlay.id = 'ess-tpl-modal';
       editorOverlay.setAttribute('role', 'dialog');
-      editorOverlay.setAttribute('aria-label', 'Editor de plantillas');
+      editorOverlay.setAttribute('aria-label', 'Editor de examen físico');
       editorOverlay.innerHTML = `
         <div id="ess-tpl-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <b id="ess-tpl-title" style="font-size:13px;">Plantillas</b>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <b id="ess-tpl-title" style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.4px;">Examen físico</b>
             <button type="button" class="ess-hud-mini-btn" id="ess-tpl-close" aria-label="Cerrar">×</button>
           </div>
-          <label for="ess-tpl-svc-switch">Especialidad a editar</label>
-          <select id="ess-tpl-svc-switch" aria-label="Elegir plantilla a editar">
-            ${SERVICE_IDS.map(id => `<option value="${id}">${DEFAULT_TEMPLATES[id].label}</option>`).join('')}
-          </select>
-          <label for="ess-tpl-soap">Plantilla SOAP (Alt+S)</label>
-          <textarea id="ess-tpl-soap"></textarea>
-          <label for="ess-tpl-exfis">Examen Físico (Alt+X)</label>
+          <div class="ess-tpl-toolbar">
+            <select id="ess-tpl-svc-switch" aria-label="Especialidad">
+              ${SERVICE_IDS.map(id => `<option value="${id}">${DEFAULT_TEMPLATES[id].label}</option>`).join('')}
+            </select>
+            <div class="ess-mode-seg" role="group" aria-label="Versión">
+              <button type="button" class="ess-tpl-mode-btn" data-tpl-mode="resumido">Emergencia</button>
+              <button type="button" class="ess-tpl-mode-btn" data-tpl-mode="completo">Hospitalización</button>
+            </div>
+          </div>
+          <label for="ess-tpl-exfis">Texto de la plantilla</label>
           <textarea id="ess-tpl-exfis"></textarea>
           <div class="ess-tpl-actions">
-            <button type="button" class="ess-hud-mini-btn" id="ess-tpl-reset">Restaurar</button>
+            <button type="button" class="ess-hud-mini-btn" id="ess-tpl-reset">Restaurar original</button>
             <div style="display:flex;gap:6px;">
               <button type="button" class="ess-hud-mini-btn" id="ess-tpl-cancel">Cancelar</button>
-              <button type="button" class="ess-svc-btn is-active" id="ess-tpl-save" style="padding:4px 12px;">Guardar</button>
+              <button type="button" class="ess-svc-btn is-active" id="ess-tpl-save">Guardar</button>
             </div>
           </div>
         </div>
@@ -758,20 +870,16 @@
           const svc = svcSelect.value;
           if (!SERVICE_IDS.includes(svc)) return;
           currentService = svc;
-          if (svc === 'gineco') {
-            currentSex = 'F';
-            try { localStorage.setItem(LS_SEX, currentSex); } catch {}
-          }
           saveStateToStorage();
           refreshServiceUI();
         });
       }
 
-      hud.querySelectorAll('.ess-sex-btn').forEach(btn => {
+      hud.querySelectorAll('.ess-mode-btn').forEach(btn => {
         btn.addEventListener('mousedown', e => e.preventDefault());
         btn.addEventListener('click', () => {
-          currentSex = btn.dataset.sex === 'F' ? 'F' : 'M';
-          try { localStorage.setItem(LS_SEX, currentSex); } catch {}
+          currentExamMode = btn.dataset.mode === 'completo' ? 'completo' : 'resumido';
+          saveStateToStorage();
           refreshServiceUI();
         });
       });
@@ -805,35 +913,68 @@
       editorOverlay.addEventListener('click', e => {
         if (e.target === editorOverlay) closeTemplateEditor();
       });
+
+      function flushCurrentEditorDraft() {
+        const prevDef = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
+        const draft = document.getElementById('ess-tpl-exfis').value.replace(/\r\n/g, '\n').trim();
+        const orig = (prevDef[editingMode] || '').trim();
+        const existing = (customTemplates[editingService] && typeof customTemplates[editingService] === 'object')
+          ? { ...customTemplates[editingService] }
+          : {};
+        if (draft && draft !== orig) {
+          existing[editingMode] = draft;
+          customTemplates[editingService] = existing;
+          saveStateToStorage();
+        } else if (existing[editingMode] && draft === orig) {
+          delete existing[editingMode];
+          if (Object.keys(existing).length) customTemplates[editingService] = existing;
+          else delete customTemplates[editingService];
+          saveStateToStorage();
+        }
+      }
+
+      function renderEditorFields() {
+        const def = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
+        document.getElementById('ess-tpl-title').textContent = `EXAMEN FÍSICO · ${def.label}`;
+        const sw = document.getElementById('ess-tpl-svc-switch');
+        if (sw && sw.value !== editingService) sw.value = editingService;
+        editorOverlay.querySelectorAll('.ess-tpl-mode-btn').forEach(b => {
+          b.classList.toggle('is-active', b.dataset.tplMode === editingMode);
+        });
+        document.getElementById('ess-tpl-exfis').value = getActiveExamText(editingService, editingMode);
+      }
+
       const tplSwitcher = document.getElementById('ess-tpl-svc-switch');
       if (tplSwitcher) {
         tplSwitcher.addEventListener('change', () => {
-          const prevDef = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
-          const soapDraft = document.getElementById('ess-tpl-soap').value.replace(/\r\n/g, '\n');
-          const exfisDraft = document.getElementById('ess-tpl-exfis').value.replace(/\r\n/g, '\n');
-          if (soapDraft.trim() !== prevDef.soap.trim() || exfisDraft.trim() !== prevDef.exfis.trim() || customTemplates[editingService]) {
-            customTemplates[editingService] = { soap: soapDraft.trim(), exfis: exfisDraft.trim() };
-            saveStateToStorage();
-          }
+          flushCurrentEditorDraft();
           editingService = SERVICE_IDS.includes(tplSwitcher.value) ? tplSwitcher.value : editingService;
-          const nextTpl = getActiveTemplates(editingService);
-          document.getElementById('ess-tpl-title').textContent = `Plantillas — ${nextTpl.label}`;
-          document.getElementById('ess-tpl-soap').value = nextTpl.soap;
-          document.getElementById('ess-tpl-exfis').value = nextTpl.exfis;
+          renderEditorFields();
         });
       }
-      document.getElementById('ess-tpl-reset').addEventListener('click', () => {
-        delete customTemplates[editingService];
-        saveStateToStorage();
-        const def = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
-        document.getElementById('ess-tpl-soap').value = def.soap;
-        document.getElementById('ess-tpl-exfis').value = def.exfis;
+
+      editorOverlay.querySelectorAll('.ess-tpl-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          flushCurrentEditorDraft();
+          editingMode = btn.dataset.tplMode === 'completo' ? 'completo' : 'resumido';
+          renderEditorFields();
+        });
       });
+
+      document.getElementById('ess-tpl-reset').addEventListener('click', () => {
+        if (customTemplates[editingService] && typeof customTemplates[editingService] === 'object') {
+          delete customTemplates[editingService][editingMode];
+          if (editingMode === 'resumido') delete customTemplates[editingService].exfis;
+          if (!Object.keys(customTemplates[editingService]).length) delete customTemplates[editingService];
+          saveStateToStorage();
+        }
+        renderEditorFields();
+      });
+
       document.getElementById('ess-tpl-save').addEventListener('click', () => {
-        const soapVal = document.getElementById('ess-tpl-soap').value.replace(/\r\n/g, '\n').trim();
-        const exfisVal = document.getElementById('ess-tpl-exfis').value.replace(/\r\n/g, '\n').trim();
-        customTemplates[editingService] = { soap: soapVal, exfis: exfisVal };
+        flushCurrentEditorDraft();
         currentService = editingService;
+        currentExamMode = editingMode;
         saveStateToStorage();
         refreshServiceUI();
         closeTemplateEditor();
@@ -845,12 +986,15 @@
     function openTemplateEditor() {
       ensureDomMounted();
       editingService = currentService;
-      const tpl = getActiveTemplates(editingService);
+      editingMode = currentExamMode;
+      const def = DEFAULT_TEMPLATES[editingService] || DEFAULT_TEMPLATES.emergencia;
       const sw = document.getElementById('ess-tpl-svc-switch');
       if (sw) sw.value = editingService;
-      document.getElementById('ess-tpl-title').textContent = `Plantillas — ${tpl.label}`;
-      document.getElementById('ess-tpl-soap').value = tpl.soap;
-      document.getElementById('ess-tpl-exfis').value = tpl.exfis;
+      document.getElementById('ess-tpl-title').textContent = `EXAMEN FÍSICO · ${def.label}`;
+      editorOverlay.querySelectorAll('.ess-tpl-mode-btn').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.tplMode === editingMode);
+      });
+      document.getElementById('ess-tpl-exfis').value = getActiveExamText(editingService, editingMode);
       hud.style.display = 'none';
       editorOverlay.style.display = 'flex';
     }
@@ -960,16 +1104,14 @@
     const insertSOAP = () => {
       const ta = getTargetTextarea();
       if (!ta) return;
-      const tpl = getActiveTemplates();
       const pfx = (ta.selectionStart > 0 && (ta.value || '')[ta.selectionStart - 1] !== '\n') ? '\n' : '';
-      safeInsertText(ta, pfx + tpl.soap, ta.selectionStart, ta.selectionEnd);
+      safeInsertText(ta, pfx + FIXED_SOAP, ta.selectionStart, ta.selectionEnd);
     };
 
     const insertExFisico = () => {
       const ta = getTargetTextarea();
       if (!ta) return;
-      const tpl = getActiveTemplates();
-      const body = adaptExFisBySex(tpl.exfis, currentService, currentSex);
+      const body = getActiveExamText(currentService, currentExamMode);
       const pfx = (ta.selectionStart > 0 && (ta.value || '')[ta.selectionStart - 1] !== '\n') ? '\n' : '';
       safeInsertText(ta, pfx + body, ta.selectionStart, ta.selectionEnd);
     };
@@ -1068,9 +1210,6 @@
     function openHUD(forceFromClick = false) {
       if (!forceFromClick && !document.hasFocus()) return;
       ensureDomMounted();
-      const detSex = detectSexFromDOM();
-      if (detSex === 'F' || detSex === 'M') currentSex = detSex;
-      else if (currentService === 'gineco') currentSex = 'F';
       updateCharCounter();
       refreshServiceUI();
       hud.style.display = 'flex';

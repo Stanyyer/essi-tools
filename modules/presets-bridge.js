@@ -11,32 +11,24 @@
     try {
       if (document.getElementById('essi-local-fonts')) return;
       if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.getURL) return;
-      const interUrl = chrome.runtime.getURL('data/fonts/Inter-latin.woff2');
-      const plexRegUrl = chrome.runtime.getURL('data/fonts/IBMPlexMono-Regular.woff2');
-      const plexSemiUrl = chrome.runtime.getURL('data/fonts/IBMPlexMono-SemiBold.woff2');
+      const sansUrl = chrome.runtime.getURL('data/fonts/IBMPlexSans-latin.woff2');
+      const monoUrl = chrome.runtime.getURL('data/fonts/JetBrainsMono-latin.woff2');
       const st = document.createElement('style');
       st.id = 'essi-local-fonts';
       st.textContent = `
         @font-face {
-          font-family: "Inter";
+          font-family: "IBM Plex Sans";
           font-style: normal;
-          font-weight: 400 800;
+          font-weight: 400 700;
           font-display: swap;
-          src: url("${interUrl}") format("woff2");
+          src: url("${sansUrl}") format("woff2");
         }
         @font-face {
-          font-family: "IBM Plex Mono";
+          font-family: "JetBrains Mono";
           font-style: normal;
-          font-weight: 400;
+          font-weight: 500 600;
           font-display: swap;
-          src: url("${plexRegUrl}") format("woff2");
-        }
-        @font-face {
-          font-family: "IBM Plex Mono";
-          font-style: normal;
-          font-weight: 600;
-          font-display: swap;
-          src: url("${plexSemiUrl}") format("woff2");
+          src: url("${monoUrl}") format("woff2");
         }
       `;
       (document.head || document.documentElement).appendChild(st);
