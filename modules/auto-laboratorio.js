@@ -2279,7 +2279,10 @@
 
   function setModalOpenState(open) {
     const panel = document.getElementById('al-panel');
-    if (panel) panel.classList.toggle('al-modal-open', Boolean(open));
+    if (panel) {
+      panel.classList.toggle('al-modal-open', Boolean(open));
+      anclarEnEsquina(panel);
+    }
   }
 
   function closeAllModals() {
@@ -2290,12 +2293,30 @@
     setModalOpenState(false);
   }
 
-  function anclarEnEsquina(panel) {
+  function getPanelCorner() {
+    const c = localStorage.getItem('al_panel_corner_v1') || 'br';
+    return ['br', 'bl', 'tr', 'tl'].includes(c) ? c : 'br';
+  }
+
+  function anclarEnEsquina(panel, cornerOverride = null) {
     if (!panel) return;
-    panel.style.left = 'auto';
-    panel.style.top = 'auto';
-    panel.style.right = '20px';
-    panel.style.bottom = '20px';
+    const valid = ['br', 'bl', 'tr', 'tl'];
+    const corner = (cornerOverride && valid.includes(cornerOverride)) ? cornerOverride : getPanelCorner();
+    if (cornerOverride && valid.includes(cornerOverride)) {
+      try { localStorage.setItem('al_panel_corner_v1', corner); } catch {}
+    }
+    const margin = 16;
+    if (!panel.classList.contains('al-minimized')) {
+      const maxW = Math.max(280, Math.min(580, window.innerWidth - margin * 2));
+      const curW = parseFloat(panel.style.width || '');
+      if (Number.isFinite(curW) && curW > maxW) {
+        panel.style.width = `${maxW}px`;
+      }
+    }
+    panel.style.left = corner.endsWith('l') ? `${margin}px` : 'auto';
+    panel.style.right = corner.endsWith('r') ? `${margin}px` : 'auto';
+    panel.style.top = corner.startsWith('t') ? `${margin}px` : 'auto';
+    panel.style.bottom = corner.startsWith('b') ? `${margin}px` : 'auto';
   }
 
   function toggleMinimize() {
@@ -2330,7 +2351,7 @@
       @keyframes al-err-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
       @keyframes al-busy-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(59, 91, 219, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(59, 91, 219, 0); } }
       #al-panel, #al-panel *, #al-autocomplete, #al-autocomplete *, #al-tooltip, #al-tooltip * { box-sizing: border-box !important; -webkit-font-smoothing: antialiased !important; }
-      #al-panel { position: fixed; z-index: 99998; bottom: 20px; right: 20px; width: 358px; min-width: 342px; max-width: 580px; max-height: calc(100vh - 32px); font-size: 12.5px !important; user-select: none !important; resize: horizontal; overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease; }
+      #al-panel { position: fixed; z-index: 99998; bottom: 16px; right: 16px; width: 358px; min-width: 342px; max-width: min(580px, calc(100vw - 32px)) !important; max-height: calc(100vh - 32px) !important; font-size: 12.5px !important; user-select: none !important; resize: horizontal; overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease; }
       #al-quick-search-wrap { margin-bottom: 6px; }
       #al-quick-search { width: 100% !important; height: 27px !important; padding: 4px 8px !important; font-size: 11.5px !important; font-weight: 500 !important; outline: none !important; }
       #al-panel.al-modal-open { min-height: 350px !important; }
@@ -2538,46 +2559,71 @@
   function habilitarArrastreYResize(panel) {
     const savedW = parseInt(localStorage.getItem(LS.PANEL_WIDTH) || '0', 10);
     if (savedW >= 342 && savedW <= 580) panel.style.width = `${savedW}px`;
+    anclarEnEsquina(panel);
+
+    window.addEventListener('resize', () => {
+      if (panel.dataset.dragging === '1') return;
+      anclarEnEsquina(panel);
+    });
 
     if (typeof ResizeObserver !== 'undefined') {
       let lastW = Math.round(panel.offsetWidth);
       const ro = new ResizeObserver(() => {
-        if (panel.classList.contains('al-minimized')) return;
-        const w = Math.round(panel.offsetWidth);
-        if (w >= 342 && w <= 580 && w !== lastW) {
-          lastW = w;
-          localStorage.setItem(LS.PANEL_WIDTH, String(w));
-          anclarEnEsquina(panel);
+        if (panel.dataset.dragging === '1') return;
+        if (!panel.classList.contains('al-minimized')) {
+          const w = Math.round(panel.offsetWidth);
+          if (w >= 342 && w <= 580 && w !== lastW) {
+            lastW = w;
+            localStorage.setItem(LS.PANEL_WIDTH, String(w));
+          }
         }
+        anclarEnEsquina(panel);
       });
       ro.observe(panel);
     }
 
     const hdr = document.getElementById('al-header');
     if (!hdr) return;
-    let dragging = false, startX = 0, startY = 0, origRight = 0, origBottom = 0;
+    let dragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
     hdr.addEventListener('mousedown', (e) => {
       if (e.target.closest('button')) return;
+      closeAutocomplete();
       dragging = true;
+      panel.dataset.dragging = '1';
       const rect = panel.getBoundingClientRect();
       startX = e.clientX;
       startY = e.clientY;
-      origRight = window.innerWidth - rect.right;
-      origBottom = window.innerHeight - rect.bottom;
+      origLeft = rect.left;
+      origTop = rect.top;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      panel.style.left = `${origLeft}px`;
+      panel.style.top = `${origTop}px`;
       e.preventDefault();
     });
 
     window.addEventListener('mousemove', (e) => {
       if (!dragging) return;
-      const nextRight = Math.max(6, Math.min(window.innerWidth - panel.offsetWidth - 6, origRight - (e.clientX - startX)));
-      const nextBottom = Math.max(6, Math.min(window.innerHeight - panel.offsetHeight - 6, origBottom - (e.clientY - startY)));
-      panel.style.left = 'auto';
-      panel.style.right = `${nextRight}px`;
-      panel.style.bottom = `${nextBottom}px`;
+      const pad = 8;
+      const maxL = Math.max(pad, window.innerWidth - panel.offsetWidth - pad);
+      const maxT = Math.max(pad, window.innerHeight - panel.offsetHeight - pad);
+      const nextLeft = Math.max(pad, Math.min(maxL, origLeft + (e.clientX - startX)));
+      const nextTop = Math.max(pad, Math.min(maxT, origTop + (e.clientY - startY)));
+      panel.style.left = `${nextLeft}px`;
+      panel.style.top = `${nextTop}px`;
     });
 
-    window.addEventListener('mouseup', () => { dragging = false; });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      delete panel.dataset.dragging;
+      const r = panel.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const snapCorner = `${cy < window.innerHeight / 2 ? 't' : 'b'}${cx < window.innerWidth / 2 ? 'l' : 'r'}`;
+      anclarEnEsquina(panel, snapCorner);
+    });
   }
 
   function inyectarPanelLab() {

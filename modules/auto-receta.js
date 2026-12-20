@@ -3233,6 +3233,7 @@
         }
       });
       window.addEventListener('resize', () => {
+        App.UI.anclarEnEsquina(document.getElementById('ar-panel'));
         if (acMenuEl && acMenuEl.style.display === 'block' && acActiveInput) {
           App.UI.posicionarDropdown(acActiveInput);
         }
@@ -3596,7 +3597,10 @@
 
     setModalOpenState(isOpen) {
       const panel = document.getElementById('ar-panel');
-      if (panel) panel.classList.toggle('ar-modal-open', isOpen);
+      if (panel) {
+        panel.classList.toggle('ar-modal-open', isOpen);
+        App.UI.anclarEnEsquina(panel);
+      }
     },
 
     renderPackActionButtons() {
@@ -4448,12 +4452,30 @@
       }
     },
 
-    anclarEnEsquina(panel) {
+    getPanelCorner() {
+      const c = localStorage.getItem('ar_panel_corner_v1') || 'br';
+      return ['br', 'bl', 'tr', 'tl'].includes(c) ? c : 'br';
+    },
+
+    anclarEnEsquina(panel, cornerOverride = null) {
       if (!panel) return;
-      panel.style.left = 'auto';
-      panel.style.top = 'auto';
-      panel.style.bottom = '20px';
-      panel.style.right = '20px';
+      const valid = ['br', 'bl', 'tr', 'tl'];
+      const corner = (cornerOverride && valid.includes(cornerOverride)) ? cornerOverride : App.UI.getPanelCorner();
+      if (cornerOverride && valid.includes(cornerOverride)) {
+        try { localStorage.setItem('ar_panel_corner_v1', corner); } catch {}
+      }
+      const margin = 16;
+      if (!panel.classList.contains('ar-minimized')) {
+        const maxW = Math.max(280, Math.min(600, window.innerWidth - margin * 2));
+        const curW = parseFloat(panel.style.width || '');
+        if (Number.isFinite(curW) && curW > maxW) {
+          panel.style.width = `${maxW}px`;
+        }
+      }
+      panel.style.left = corner.endsWith('l') ? `${margin}px` : 'auto';
+      panel.style.right = corner.endsWith('r') ? `${margin}px` : 'auto';
+      panel.style.top = corner.startsWith('t') ? `${margin}px` : 'auto';
+      panel.style.bottom = corner.startsWith('b') ? `${margin}px` : 'auto';
     },
 
     toggleMinimize() {
@@ -4782,6 +4804,13 @@
           App.UI.anclarEnEsquina(panel);
         }
       });
+      if (typeof ResizeObserver !== 'undefined') {
+        const roPanel = new ResizeObserver(() => {
+          if (panel.dataset.dragging === '1') return;
+          App.UI.anclarEnEsquina(panel);
+        });
+        roPanel.observe(panel);
+      }
 
       App.UI.renderHeaderColMode();
       App.UI.renderTabs();
@@ -4897,6 +4926,7 @@
         if (e.target.closest('button') || e.target.id === 'ar-speed-btn') return;
         App.UI.hideAutocomplete();
         drag = true; oX = e.clientX; oY = e.clientY;
+        panel.dataset.dragging = '1';
         const r = panel.getBoundingClientRect(); oL = r.left; oT = r.top;
         panel.style.bottom = 'auto'; panel.style.right = 'auto';
         panel.style.left = oL + 'px'; panel.style.top = oT + 'px';
@@ -4904,11 +4934,22 @@
       });
       document.addEventListener('mousemove', e => {
         if (!drag) return;
-        panel.style.left = Math.max(0, Math.min(oL + (e.clientX - oX), window.innerWidth - panel.offsetWidth)) + 'px';
-        panel.style.top = Math.max(0, Math.min(oT + (e.clientY - oY), window.innerHeight - panel.offsetHeight)) + 'px';
+        const pad = 8;
+        const maxL = Math.max(pad, window.innerWidth - panel.offsetWidth - pad);
+        const maxT = Math.max(pad, window.innerHeight - panel.offsetHeight - pad);
+        panel.style.left = Math.max(pad, Math.min(oL + (e.clientX - oX), maxL)) + 'px';
+        panel.style.top = Math.max(pad, Math.min(oT + (e.clientY - oY), maxT)) + 'px';
       });
       document.addEventListener('mouseup', () => {
-        if (drag) { drag = false; header.style.cursor = 'grab'; }
+        if (!drag) return;
+        drag = false;
+        delete panel.dataset.dragging;
+        header.style.cursor = 'grab';
+        const r = panel.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const snapCorner = `${cy < window.innerHeight / 2 ? 't' : 'b'}${cx < window.innerWidth / 2 ? 'l' : 'r'}`;
+        App.UI.anclarEnEsquina(panel, snapCorner);
       });
 
       document.getElementById('ar-speed-btn').addEventListener('dblclick', App.UI.toggleSpeed);

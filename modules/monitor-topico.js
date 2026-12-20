@@ -575,7 +575,7 @@
       const s = document.createElement('style');
       s.id = UI.STYLE_ID;
       s.textContent = `
-        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:292px;border-radius:12px;padding:10px 11px;font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
+        #${UI.PANEL_ID}{position:fixed;left:16px;bottom:16px;z-index:2147483647;width:292px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;border-radius:12px;padding:10px 11px;font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;box-sizing:border-box;transition:background .15s ease,color .15s ease}
         #${UI.PANEL_ID} button:focus-visible,#${UI.OPEN_ID}:focus-visible{outline:2px solid #3b5bdb;outline-offset:2px}
         #${UI.PANEL_ID}.hidden{display:none}
         #${UI.PANEL_ID} .hdr-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid rgba(148,163,184,.28);font-size:12px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}

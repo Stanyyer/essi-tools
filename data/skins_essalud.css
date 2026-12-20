@@ -36,12 +36,12 @@
 #ar-panel {
   position: fixed;
   z-index: 99999;
-  bottom: 20px;
-  right: 20px;
+  bottom: 16px;
+  right: 16px;
   width: 342px;
   min-width: 332px;
-  max-width: 600px;
-  max-height: calc(100vh - 32px);
+  max-width: min(600px, calc(100vw - 32px)) !important;
+  max-height: calc(100vh - 32px) !important;
   font-size: 12.5px !important;
   user-select: none !important;
   resize: horizontal;

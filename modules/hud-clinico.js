@@ -461,8 +461,8 @@
         }
         #ess-glass-hud {
           position: fixed;
-          bottom: 20px;
-          right: 20px;
+          bottom: 16px;
+          right: 16px;
           z-index: 2147483647;
           background: #ffffff;
           color: #0f172a;
@@ -471,6 +471,9 @@
           box-shadow: 0 18px 40px -8px rgba(15, 23, 42, 0.22);
           padding: 8px;
           width: 308px;
+          max-width: calc(100vw - 32px);
+          max-height: calc(100vh - 32px);
+          overflow-y: auto;
           display: none;
           flex-direction: column;
           gap: 3px;
