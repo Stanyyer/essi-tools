@@ -80,7 +80,7 @@ function sanitizeHeaderValue(text, fallback) {
     .replace(/[^\x20-\x7E]/g, '')
     .trim()
     .slice(0, 120);
-  return cleaned || fallback || 'SGSS Alerta Topico';
+  return cleaned || fallback || 'ESSI Alerta Topico';
 }
 
 function sanitizeNtfyBody(body) {
@@ -99,7 +99,7 @@ function sendNtfyRequest(topic, title, body, sendResponse, extraMeta = {}) {
     return;
   }
 
-  const safeTitle = sanitizeHeaderValue(title, 'SGSS: Nuevo paciente en Topico');
+  const safeTitle = sanitizeHeaderValue(title, 'ESSI: Nuevo paciente en Topico');
   const safeBody = sanitizeNtfyBody(body);
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
@@ -141,7 +141,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.notifications.create({
       type: 'basic',
       iconUrl: 'icons/icon48.png',
-      title: String(msg.title || 'SGSS: Nuevo paciente en Tópico'),
+      title: String(msg.title || 'ESSI: Nuevo paciente en Tópico'),
       message: String(msg.body || 'Nuevo paciente en Tópico')
     }, () => {
       const err = chrome.runtime.lastError;

@@ -10,7 +10,7 @@
 
 **ESSI Tools no recopila, almacena en servidores externos, vende ni comparte datos personales ni información clínica de pacientes.**
 
-La extensión funciona completamente de forma **local y offline** dentro del navegador del médico, exclusivamente sobre las pantallas del sistema SGSS / ESSI de EsSalud (`sgss.essalud`).
+La extensión funciona completamente de forma **local y offline** dentro del navegador del médico, exclusivamente sobre las pantallas del sistema ESSI de EsSalud (`sgss.essalud`).
 
 ## 2. Qué datos se guardan y dónde
 
@@ -34,7 +34,7 @@ El módulo **Monitor de Tópico** ofrece alertas opcionales hacia un canal tempo
 
 - **`storage`:** guarda paquetes personalizados, plantillas y apariencia en el equipo local.
 - **`notifications`:** muestra avisos locales del sistema operativo cuando ingresa un paciente a tópico.
-- **`http://sgss.essalud/*` y `https://sgss.essalud/*`:** permite mostrar los paneles de ayuda exclusivamente en las vistas clínicas del SGSS.
+- **`http://sgss.essalud/*` y `https://sgss.essalud/*`:** permite mostrar los paneles de ayuda exclusivamente en las vistas clínicas de ESSI (EsSalud).
 - **`https://ntfy.sh/*`:** usado únicamente cuando el usuario habilita los avisos anónimos al celular en **Monitor de Tópico**.
 
 ## 5. Contacto

@@ -569,8 +569,8 @@
       if (yaEnSGSS.length > 0) {
         const sufOmit = omitidos > 0 ? ` · ${omitidos} omit.` : '';
         return colaNueva.length > 0
-          ? `Listo · ${colaNueva.length} pendiente${colaNueva.length === 1 ? '' : 's'} · ${yaEnSGSS.length} en SGSS${sufOmit}`
-          : `✓ ${yaEnSGSS.length} ya en SGSS${sufOmit}`;
+          ? `Listo · ${colaNueva.length} pendiente${colaNueva.length === 1 ? '' : 's'} · ${yaEnSGSS.length} en ESSI${sufOmit}`
+          : `✓ ${yaEnSGSS.length} ya en ESSI${sufOmit}`;
       }
       if (omitidos > 0) return `Listo · ${activos} activos · ${omitidos} omitidos`;
       return `Listo · ${activos} activo${activos === 1 ? '' : 's'}`;
@@ -1911,7 +1911,7 @@
       if (/\b(YA EXISTE|DUPLICAD|YA SE ENCUENTRA REGISTRAD)\b/.test(norm)) {
         return 'Medicamento ya registrado';
       }
-      return 'Rechazado por SGSS';
+      return 'Rechazado por ESSI';
     },
 
     leerDescripcionActualGX() {
@@ -2252,15 +2252,15 @@
 
       if (missCount === 0) {
         const labelBtn = prevSkip > 0
-          ? `✓ Completado · +${okCount} nuevos · ${okCount + prevSkip} en SGSS`
-          : `✓ Completado · ${okCount}/${total} en SGSS`;
+          ? `✓ Completado · +${okCount} nuevos · ${okCount + prevSkip} en ESSI`
+          : `✓ Completado · ${okCount}/${total} en ESSI`;
         App.UI.actualizarSmartButton(labelBtn, 'exito');
         App.UI.playSound('done');
-        App.UI.notificarEstadoTemporal(`✓ Verificado: ${okCount}/${total} cargados en SGSS`);
+        App.UI.notificarEstadoTemporal(`✓ Verificado: ${okCount}/${total} cargados en ESSI`);
       } else {
-        App.UI.actualizarSmartButton(`Faltan ${missCount} · ${okCount}/${total} en SGSS`, 'proceso');
+        App.UI.actualizarSmartButton(`Faltan ${missCount} · ${okCount}/${total} en ESSI`, 'proceso');
         App.UI.playSound('error');
-        App.UI.notificarEstadoTemporal(`${missCount} ítem${missCount === 1 ? '' : 's'} no se cargaron en SGSS`);
+        App.UI.notificarEstadoTemporal(`${missCount} ítem${missCount === 1 ? '' : 's'} no se cargaron en ESSI`);
         App.UI.mostrarModalAuditoria(resultado);
       }
     },
@@ -2394,7 +2394,7 @@
       const descDespues = App.Engine.leerDescripcionActualGX();
       const errDespues = App.Engine.leerErrorGeneXus();
       if (!resultadoAjax && !descDespues && codDespues !== item.sap) {
-        const motivo = (errDespues && errDespues !== errAntes) ? errDespues : 'SGSS no respondió al código SAP';
+        const motivo = (errDespues && errDespues !== errAntes) ? errDespues : 'ESSI no respondió al código SAP';
         App.Engine.saltarItemActual(stepIdx, item, motivo);
         await waitCancelable(120);
         return alive();
@@ -2439,7 +2439,7 @@
       const saldoActual = App.Engine.leerSaldoActualGX();
 
       if (!camposListos) {
-        const motivo = errActual || errPostWait || (saldoActual === 0 ? 'Sin stock en almacén · saldo 0' : 'Campos bloqueados por SGSS');
+        const motivo = errActual || errPostWait || (saldoActual === 0 ? 'Sin stock en almacén · saldo 0' : 'Campos bloqueados por ESSI');
         App.Engine.saltarItemActual(stepIdx, item, motivo);
         await waitCancelable(120);
         return alive();
@@ -2458,7 +2458,7 @@
           });
           return alive();
         }
-        App.Engine.saltarItemActual(stepIdx, item, errActual || 'SGSS no cargó el código de la medicina');
+        App.Engine.saltarItemActual(stepIdx, item, errActual || 'ESSI no cargó el código de la medicina');
         await waitCancelable(120);
         return alive();
       }
@@ -2480,7 +2480,7 @@
           return alive();
         }
         App.Engine.registrarAvisoInyeccion(item.sap, errActual, false);
-        App.UI.notificarEstadoTemporal(`ℹ️ SGSS aviso: ${errActual.slice(0, 44)}`);
+        App.UI.notificarEstadoTemporal(`ℹ️ Aviso ESSI: ${errActual.slice(0, 44)}`);
       }
 
       const { cCant, cDias, bGraba } = camposListos;
@@ -2657,14 +2657,14 @@
   function buildUIIcons() {
     const mode = getIconModeGlobal();
     return {
-      rayo:      renderIconoOficial('⚡', 16, mode),
+      rayo:      renderIconoOficial('⚡', 15, mode),
       menu:      renderIconoOficial('⚙️', 16, mode),
       tema:      renderIconoOficial('🎨', 14, mode),
       exp:       renderIconoOficial('💾', 14, mode),
-      ind:       renderIconoOficial('📝', 15, mode),
+      ind:       renderIconoOficial('📝', 14, mode),
       mas:       renderIconoOficial('➕', 14, mode),
       magia:     SVG_WAND,
-      borrar:    renderIconoOficial('❌', 14, mode),
+      borrar:    renderIconoOficial('❌', 13, mode),
       ayuda:     renderIconoOficial('❓', 16, mode),
       edit:      renderIconoOficial('✏️', 15, mode),
       escoba:    renderIconoOficial('🧹', 14, mode),
@@ -2680,7 +2680,7 @@
       rerecetar: renderIconoOficial('🔁', 14, mode),
       paquetes:  renderIconoOficial('📦', 14, mode),
       turbo:     renderIconoOficial('⚡', 13, mode),
-      estandar:  renderIconoOficial('⚖️', 13, mode),
+      estandar:  renderIconoOficial('⚙️', 13, mode),
       pausado:   renderIconoOficial('🐢', 13, mode)
     };
   }
@@ -2785,8 +2785,9 @@
       setHtml('ar-btn-clear-temp', ICO.escoba);
       setHtml('ar-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
       setHtml('ar-grid-hdr-ico', renderIconoOficial('💊', 15));
+      setHtml('ar-grid-hdr-ind', ICO.ind);
       setHtml('ar-menu-clone', `${ICO.clonar} Guardar como nuevo`);
-      setHtml('ar-menu-represcribe', `${ICO.rerecetar} Re-recetar desde SGSS`);
+      setHtml('ar-menu-represcribe', `${ICO.rerecetar} Re-recetar desde ESSI`);
       setHtml('ar-menu-load-defaults', `${ICO.paquetes} ¿Deseas cargar paquetes base?`);
       setHtml('ar-menu-clear', `${ICO.escoba} Vaciar lista`);
       setHtml('ar-menu-delete', `${ICO.basura} Eliminar paquete`);
@@ -3580,9 +3581,9 @@
       const items = itemsArray || App.State.getItems();
       const { colaNueva, yaEnSGSS } = App.Engine.construirColaDiferencial(items);
       if (yaEnSGSS.length > 0 && colaNueva.length === 0) {
-        App.UI.actualizarSmartButton(`✓ Todos en SGSS · ${yaEnSGSS.length}`, 'exito');
+        App.UI.actualizarSmartButton(`✓ Todos en ESSI · ${yaEnSGSS.length}`, 'exito');
       } else if (yaEnSGSS.length > 0 && colaNueva.length > 0) {
-        App.UI.actualizarSmartButton(`▶ Cargar ${colaNueva.length} pendiente${colaNueva.length > 1 ? 's' : ''} · ${yaEnSGSS.length} en SGSS`, 'inicio');
+        App.UI.actualizarSmartButton(`▶ Cargar ${colaNueva.length} pendiente${colaNueva.length > 1 ? 's' : ''} · ${yaEnSGSS.length} en ESSI`, 'inicio');
       } else {
         App.UI.actualizarSmartButton(`▶ Cargar ${colaNueva.length} medicamento${colaNueva.length === 1 ? '' : 's'}`, 'inicio');
       }
@@ -4329,7 +4330,7 @@
             ? `<div style="color:#ef4444;font-weight:700;margin-top:2px;">${escapeHtml(App.Engine.clasificarErrorSGSS(warnHover.motivo))}: ${escapeHtml(warnHover.motivo)}</div>`
             : '';
           const avisoSGSS = enSGSSNow
-            ? '<div style="color:#10b981;font-weight:700;margin-top:2px;">✓ Ya registrado en esta receta SGSS · se omitirá al iniciar</div>'
+            ? '<div style="color:#10b981;font-weight:700;margin-top:2px;">✓ Ya registrado en esta receta ESSI · se omitirá al iniciar</div>'
             : '';
           const avisoAmb = item.ambiguo
             ? '<div style="color:#f59e0b;font-weight:700;margin-top:2px;">Coincidencia ambigua: verifica la presentación</div>'
@@ -4524,33 +4525,33 @@
       const ok = resultado.inyectados.length;
       const miss = resultado.faltantes.length;
       if (miss === 0) {
-        App.UI.notificarEstadoTemporal(`✓ Todos en SGSS · ${ok}/${total}`);
+        App.UI.notificarEstadoTemporal(`✓ Todos en ESSI · ${ok}/${total}`);
         return;
       }
       const yaEstaban = resultado.yaEnSGSSCount || 0;
       const notaPrevios = yaEstaban > 0
-        ? `<span style="opacity:0.85;">⏭️ Ya en SGSS: ${yaEstaban}</span>`
+        ? `<span style="opacity:0.85;">⏭️ Ya en ESSI: ${yaEstaban}</span>`
         : '';
       const notaGrilla = resultado.enSGSSCount === 0
-        ? '<div style="width:100%;font-size:10px;opacity:0.75;font-weight:500;">No se detectaron códigos en la grilla SGSS actual.</div>'
+        ? '<div style="width:100%;font-size:10px;opacity:0.75;font-weight:500;">No se detectaron códigos en la receta actual de ESSI.</div>'
         : '';
 
       summaryEl.innerHTML = `
-        <span class="ar-audit-ok">✓ En SGSS: ${ok}/${total}</span>
+        <span class="ar-audit-ok">✓ En ESSI: ${ok}/${total}</span>
         <span class="ar-audit-miss">✕ Faltantes: ${miss}</span>
         ${notaPrevios}
         ${notaGrilla}
       `;
 
       if (miss === 0) {
-        listEl.innerHTML = `<div style="padding:10px;text-align:center;color:#10b981;font-weight:700;">✅ Todos los medicamentos activos están presentes en SGSS.</div>`;
+        listEl.innerHTML = `<div style="padding:10px;text-align:center;color:#10b981;font-weight:700;">✅ Todos los medicamentos activos están presentes en ESSI.</div>`;
         if (btnRetry) btnRetry.style.display = 'none';
       } else {
         if (btnRetry) btnRetry.style.display = 'inline-flex';
         listEl.innerHTML = resultado.faltantes.map(f => {
           const info = App.Dict.obtenerInfo(f.sap);
           const icoHtml = renderIconoOficial(info.icono, 15);
-          const motivoHtml = f.motivo ? `<div class="ar-audit-reason">SGSS: ${escapeHtml(f.motivo)}</div>` : '';
+          const motivoHtml = f.motivo ? `<div class="ar-audit-reason">ESSI: ${escapeHtml(f.motivo)}</div>` : '';
           return `
             <div class="ar-audit-row">
               <div class="ar-audit-row-top">
@@ -4613,7 +4614,7 @@
                 <div class="ar-grid-header">
                    <span id="ar-grid-hdr-ico" style="cursor:pointer;" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial('💊', 15)}</span>
                    <span id="ar-col-mode-toggle" title="Clic para alternar entre Nombre y Código SAP">ABC NOMBRE ⇄</span>
-                   <span>CANT</span><span>DÍAS</span><span></span><span></span>
+                   <span>CANT</span><span>DÍAS</span><span id="ar-grid-hdr-ind" title="Indicaciones">${ICO.ind}</span><span></span>
                 </div>
                 <div id="ar-lista"></div>
               </div>
@@ -4626,7 +4627,7 @@
               <button type="button" id="ar-btn-reset" class="ar-tab-btn" title="Reiniciar marcas para volver a cargar toda la lista" style="padding:4px 12px;font-size:15px;font-weight:bold;">↺</button>
             </div>
             <div id="ar-status-bar" style="margin-top:auto;">
-              <span id="ar-status-text" aria-live="polite" style="cursor:pointer;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Clic para verificar faltantes contra la grilla SGSS">Cargando...</span>
+              <span id="ar-status-text" aria-live="polite" style="cursor:pointer;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Clic para verificar faltantes contra la receta en ESSI">Cargando...</span>
             </div>
           </div>
         </div>
@@ -4680,7 +4681,7 @@
                 <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl + Clic</code> suma o quita filas, <code>Shift + Clic</code> marca un rango y clic en el icono superior marca todas.</li>
                 <li><b>Clic derecho en el icono:</b> omite o reactiva ese medicamento con <code>⊘</code>. El botón <code>↺</code> reinicia las marcas de la corrida.</li>
                 <li><b>Copiar y mover filas:</b> selecciona iconos, pulsa <code>Ctrl + C</code>, cambia de paquete y pulsa <code>Ctrl + V</code>, o <code>Supr</code> para borrar.</li>
-                <li><b>Carga diferencial:</b> salta los códigos ya presentes en SGSS e ingresa solo los pendientes.</li>
+                <li><b>Carga diferencial:</b> salta los códigos ya presentes en ESSI e ingresa solo los pendientes.</li>
               </ul>
             </div>
             <div class="ar-help-section">
@@ -4688,7 +4689,7 @@
               <ul class="ar-help-list">
                 <li><code>Esc</code> detiene la carga o cierra ventanas. <code>Alt + Q</code> minimiza o despliega el panel.</li>
                 <li><code>Ctrl + Z</code> y <code>Ctrl + Y</code> deshacen o rehacen cambios con la lista abierta fuera de campos de texto.</li>
-                <li><b>Menú:</b> clona la receta visible de SGSS para re-recetar, carga paquetes base, ajusta la velocidad y gestiona respaldos.</li>
+                <li><b>Menú:</b> clona la receta visible de ESSI para re-recetar, carga paquetes base, ajusta la velocidad y gestiona respaldos.</li>
                 <li><b>Apariencia y sonido:</b> se ajustan desde el icono de ESSI Tools en la barra del navegador.</li>
               </ul>
             </div>
@@ -4711,7 +4712,7 @@
                 <button type="button" id="ar-menu-clone" class="ar-tab-btn ar-menu-btn">${ICO.clonar} Guardar como nuevo</button>
               </div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
-                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" title="Clonar medicamentos visibles en SGSS hacia BORRADOR">${ICO.rerecetar} Re-recetar desde SGSS</button>
+                <button type="button" id="ar-menu-represcribe" class="ar-tab-btn ar-menu-btn" title="Clonar medicamentos visibles en ESSI hacia BORRADOR">${ICO.rerecetar} Re-recetar desde ESSI</button>
               </div>
               <div class="ar-menu-row" style="margin-bottom:4px;">
                 <button type="button" id="ar-menu-load-defaults" class="ar-tab-btn ar-menu-btn" title="Agregar paquetes base sin borrar los tuyos">${ICO.paquetes} ¿Deseas cargar paquetes base?</button>
@@ -4760,7 +4761,7 @@
         <div id="ar-audit-modal" class="ar-modal-overlay">
           <div class="ar-modal-box">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <h4 style="display:flex;align-items:center;gap:6px;border-bottom:none;margin-bottom:6px;">${renderIconoOficial('⚠️', 15)} FALTANTES EN SGSS</h4>
+              <h4 style="display:flex;align-items:center;gap:6px;border-bottom:none;margin-bottom:6px;">${renderIconoOficial('⚠️', 15)} FALTANTES EN ESSI</h4>
               <button type="button" id="ar-audit-close-x" class="ar-tab-btn" style="font-weight:bold; margin-top:-6px; padding:2px 7px!important;">×</button>
             </div>
             <div id="ar-audit-summary" class="ar-audit-summary"></div>
@@ -4969,12 +4970,12 @@
         const clonados = App.Engine.clonarRecetaVisibleSGSS();
         if (!clonados.length) {
           App.UI.playSound('error');
-          App.UI.notificarEstadoTemporal('No hay medicamentos visibles en la grilla SGSS');
+          App.UI.notificarEstadoTemporal('No hay medicamentos visibles en la receta de ESSI');
           return;
         }
-        sessionStorage.setItem(STORAGE.temp_origin, 'Receta SGSS');
+        sessionStorage.setItem(STORAGE.temp_origin, 'Receta ESSI');
         App.State.setPaqueteActual('⚡ TEMP');
-        App.State.autoGuardar(clonados, '⚡ TEMP', 'Re-recetar desde SGSS');
+        App.State.autoGuardar(clonados, '⚡ TEMP', 'Re-recetar desde ESSI');
         App.State.setOpenNotes([]);
         clearSelection();
         ignorarGrillaSGSS = true;
@@ -5198,7 +5199,7 @@
         if (colaNueva.length === 0) {
           if (rsActual.status === 'COMPLETED' && rsActual.listSignature === firmaActual && yaEnSGSS.length > 0) {
             App.UI.playSound('pop');
-            App.UI.notificarEstadoTemporal('🔒 Todos los ítems activos ya están en SGSS');
+            App.UI.notificarEstadoTemporal('🔒 Todos los ítems activos ya están en ESSI');
             return;
           }
           if (yaEnSGSS.length > 0) {
@@ -5215,9 +5216,9 @@
               listSignature: firmaActual,
               lastErrorSeen: ''
             });
-            App.UI.actualizarSmartButton(`✓ Todos en SGSS · ${yaEnSGSS.length}`, 'exito');
+            App.UI.actualizarSmartButton(`✓ Todos en ESSI · ${yaEnSGSS.length}`, 'exito');
             App.UI.playSound('done');
-            App.UI.notificarEstadoTemporal(`Los ${yaEnSGSS.length} ítems activos ya están en SGSS`);
+            App.UI.notificarEstadoTemporal(`Los ${yaEnSGSS.length} ítems activos ya están en ESSI`);
           } else {
             App.UI.playSound('error');
             App.UI.notificarEstadoTemporal('No hay medicamentos válidos activos');
@@ -5226,7 +5227,7 @@
         }
 
         if (yaEnSGSS.length > 0) {
-          App.UI.notificarEstadoTemporal(`${yaEnSGSS.length} ya en SGSS · cargando ${colaNueva.length} pendiente${colaNueva.length === 1 ? '' : 's'}`);
+          App.UI.notificarEstadoTemporal(`${yaEnSGSS.length} ya en ESSI · cargando ${colaNueva.length} pendiente${colaNueva.length === 1 ? '' : 's'}`);
         } else if (duplicadosEnLista > 0) {
           App.UI.notificarEstadoTemporal(`${duplicadosEnLista} duplicados omitidos automáticamente`);
         }
@@ -5296,7 +5297,7 @@
         App.UI.playSound('pop');
         App.UI.actualizarBotonInicioSegunSGSS();
         App.UI.actualizarVisual();
-        App.UI.notificarEstadoTemporal('↺ Reiniciado · Grilla SGSS ignorada para la próxima inyección');
+        App.UI.notificarEstadoTemporal('↺ Reiniciado · Receta de ESSI ignorada para la próxima carga');
       });
 
       const rsInit = App.State.getRunState();
@@ -5304,7 +5305,7 @@
 
       if (rsInit.status === 'COMPLETED' && rsInit.listSignature === App.State.getListaActivaFirma()) {
         if (rsInit.audit && rsInit.audit.faltantes.length > 0) {
-          App.UI.actualizarSmartButton(`Faltan ${rsInit.audit.faltantes.length} · ${rsInit.audit.inyectados.length}/${rsInit.audit.enviados.length} en SGSS`, 'proceso');
+          App.UI.actualizarSmartButton(`Faltan ${rsInit.audit.faltantes.length} · ${rsInit.audit.inyectados.length}/${rsInit.audit.enviados.length} en ESSI`, 'proceso');
         } else {
           App.UI.actualizarBotonInicioSegunSGSS();
         }

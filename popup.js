@@ -217,7 +217,7 @@
       elBtnTest.disabled = true;
       setStatus(elNtfyStatus, 'Enviando prueba...', 'warn');
 
-      const title = 'SGSS Prueba Monitor de Topico';
+      const title = 'ESSI Prueba Monitor de Topico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
 
       chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {
@@ -293,9 +293,9 @@
         if (fromLiveTab) {
           setStatus(elJsonStatus, 'Archivo descargado con tus paquetes actuales.', 'ok');
         } else if (data.sgss_presets_backup) {
-          setStatus(elJsonStatus, 'Descargado con la última copia guardada. Abre SGSS para incluir cambios nuevos.', 'warn');
+          setStatus(elJsonStatus, 'Descargado con la última copia guardada. Abre ESSI para incluir cambios nuevos.', 'warn');
         } else {
-          setStatus(elJsonStatus, 'Descargado solo configuración. Abre una pestaña de SGSS para incluir tus paquetes.', 'warn');
+          setStatus(elJsonStatus, 'Descargado solo configuración. Abre una pestaña de ESSI para incluir tus paquetes.', 'warn');
         }
       });
     });
@@ -366,7 +366,7 @@
       setStatus(
         elJsonStatus,
         normalizedPaquetes
-          ? 'Respaldo restaurado y sincronizado con SGSS.'
+          ? 'Respaldo restaurado y sincronizado con ESSI.'
           : 'Configuración restaurada correctamente.',
         'ok'
       );

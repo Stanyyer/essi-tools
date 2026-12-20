@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.7';
+  const APP_VERSION = '2.8';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -328,14 +328,19 @@
   function getPauseMs() { return SPEEDS[getSpeedMode()].ms; }
   function getViewMode() { return localStorage.getItem(LS.VIEW_MODE) || 'name'; }
 
+  function renderSvgXray(sizePx = 15) {
+    return `<svg class="al-ico-img" xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" aria-hidden="true" style="width:${sizePx}px;height:${sizePx}px;"><rect x="2.5" y="2" width="19" height="20" rx="3.5" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.4"/><line x1="12" y1="5.5" x2="12" y2="18.5" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/><path d="M7 8.5c2.2-1.1 7.8-1.1 10 0M6.5 11.8c2.6-1 8.4-1 11 0M7.2 15.1c2.1-.9 7.5-.9 9.6 0" fill="none" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  }
+
   function renderIconoOficial(emojiKey, sizePx = 15) {
+    if (emojiKey === '🩻') return renderSvgXray(sizePx);
     const mode = getIconMode();
     const altMode = mode === 'noto' ? 'fluent' : 'noto';
     const altKey = emojiKey.includes('\uFE0F') ? emojiKey.replace(/\uFE0F/g, '') : `${emojiKey}\uFE0F`;
     const src = (iconosExternos[mode] && (iconosExternos[mode][emojiKey] || iconosExternos[mode][altKey])) ||
                 (iconosExternos[altMode] && (iconosExternos[altMode][emojiKey] || iconosExternos[altMode][altKey])) || '';
     if (src) {
-      return `<img class="al-ico-img" src="${src}" width="${sizePx}" height="${sizePx}" alt="${escapeHtml(emojiKey)}" draggable="false">`;
+      return `<img class="al-ico-img" src="${src}" width="${sizePx}" height="${sizePx}" style="width:${sizePx}px;height:${sizePx}px;" alt="${escapeHtml(emojiKey)}" draggable="false">`;
     }
     return `<span>${escapeHtml(emojiKey)}</span>`;
   }
@@ -347,25 +352,25 @@
     return {
       area: renderIconoOficial(AREA_META.emojiBase, 16),
       areaMini: IS_IMG ? SVG_MINI_IMG : SVG_MINI_LAB,
-      rayo: renderIconoOficial('⚡', 13),
-      menu: renderIconoOficial('⚙️', 14),
-      tema: renderIconoOficial('🎨', 13),
-      ind: renderIconoOficial('📝', 13),
-      mas: renderIconoOficial('➕', 12),
-      borrar: renderIconoOficial('❌', 11),
-      editar: renderIconoOficial('✏️', 13),
-      escoba: renderIconoOficial('🧹', 13),
-      basura: renderIconoOficial('🗑️', 13),
-      copiar: renderIconoOficial('📋', 13),
-      manual: renderIconoOficial('📖', 13),
-      reset: renderIconoOficial('🔄', 13),
-      sonido: renderIconoOficial('🔊', 13),
-      silencio: renderIconoOficial('🔇', 13),
-      clonar: renderIconoOficial('📄', 13),
-      paquetes: renderIconoOficial('📦', 13),
-      turbo: renderIconoOficial('⚡', 12),
-      estandar: renderIconoOficial('⚖️', 12),
-      pausado: renderIconoOficial('🐢', 12)
+      rayo: renderIconoOficial('⚡', 15),
+      menu: renderIconoOficial('⚙️', 16),
+      tema: renderIconoOficial('🎨', 14),
+      ind: renderIconoOficial('📝', 14),
+      mas: renderIconoOficial('➕', 14),
+      borrar: renderIconoOficial('❌', 13),
+      editar: renderIconoOficial('✏️', 15),
+      escoba: renderIconoOficial('🧹', 14),
+      basura: renderIconoOficial('🗑️', 14),
+      copiar: renderIconoOficial('📋', 14),
+      manual: renderIconoOficial('📖', 14),
+      reset: renderIconoOficial('🔄', 14),
+      sonido: renderIconoOficial('🔊', 14),
+      silencio: renderIconoOficial('🔇', 14),
+      clonar: renderIconoOficial('📄', 14),
+      paquetes: renderIconoOficial('📦', 14),
+      turbo: renderIconoOficial('⚡', 13),
+      estandar: renderIconoOficial('⚙️', 13),
+      pausado: renderIconoOficial('🐢', 13)
     };
   }
 
@@ -1156,7 +1161,7 @@
     const grabados = obtenerCodigosGrabadosSGSS();
     const yaEnSGSS = items.filter(x => !x.omitido && x.codigo && grabados.has(x.codigo)).length;
     if (yaEnSGSS > 0) {
-      return `Listo · ${activos} activos · ${yaEnSGSS} ya en SGSS`;
+      return `Listo · ${activos} activos · ${yaEnSGSS} ya en ESSI`;
     }
     return `Listo · ${activos} activo${activos === 1 ? '' : 's'} · ${SEARCH_INDEX.length} en catálogo`;
   }
@@ -1337,7 +1342,7 @@
 
     if (!inputCodigo || inputCodigo.disabled || (!btnFlecha && !esEstadoWC)) {
       playSound('error');
-      showToast('No se encontró el campo de código CPS ni el botón de validar en SGSS', 'error');
+      showToast('No se encontró el campo de código CPS ni el botón de validar en ESSI', 'error');
       detenerEmergencia(realIdx);
       return;
     }
@@ -1387,7 +1392,7 @@
     const btnAccion = (btnAgregar && !btnAgregar.disabled) ? btnAgregar : ((btnGrabar && !btnGrabar.disabled) ? btnGrabar : null);
     if (!btnAccion) {
       playSound('error');
-      showToast('No se encontró el botón Agregar Examen ni Grabar en SGSS', 'error');
+      showToast('No se encontró el botón Agregar Examen ni Grabar en ESSI', 'error');
       detenerEmergencia(realIdx);
       return;
     }
@@ -1481,7 +1486,7 @@
       const activos = contarActivos();
       if (activos > 0) {
         playSound('pop');
-        showToast(`Todos los ${AREA_META.sustantivo.toLowerCase()} activos ya están grabados en SGSS · usa ↺ para forzar`, 'info');
+        showToast(`Todos los ${AREA_META.sustantivo.toLowerCase()} activos ya están grabados en ESSI · usa ↺ para forzar`, 'info');
       } else {
         playSound('error');
         showToast(`No hay ${AREA_META.sustantivo.toLowerCase()} activos`, 'error');
@@ -1778,7 +1783,7 @@
     const queue = buildExecutionQueue();
     const totalActivos = contarActivos();
     if (totalActivos > 0 && queue.length === 0) {
-      actualizarSmartButton(`✓ Ya en SGSS · ${totalActivos} · Usa ↺`, 'exito', 0);
+      actualizarSmartButton(`✓ Ya en ESSI · ${totalActivos} · Usa ↺`, 'exito', 0);
     } else if (queue.length < totalActivos && queue.length > 0) {
       actualizarSmartButton(`▶ Cargar ${queue.length} pendiente${queue.length > 1 ? 's' : ''}`, 'inicio', 0);
     } else {
@@ -1790,7 +1795,7 @@
   function renderHeaderColMode() {
     const colToggle = document.getElementById('al-col-mode-toggle');
     if (!colToggle) return;
-    colToggle.textContent = getViewMode() === 'name' ? `Abc ${AREA_META.sustantivo} ⇄` : '# Código CPS ⇄';
+    colToggle.textContent = getViewMode() === 'name' ? `ABC ${AREA_META.sustantivo.toUpperCase()} ⇄` : '# CÓDIGO CPS ⇄';
   }
 
   function sincronizarMenuAcciones() {
@@ -1813,7 +1818,8 @@
     setHtml('al-hdr-area-ico', ICO.area);
     setHtml('al-mini-ico', ICO.areaMini);
     setHtml('al-btn-menu', ICO.menu);
-    setHtml('al-grid-hdr-ico', renderIconoOficial(AREA_META.emojiBase, 14));
+    setHtml('al-grid-hdr-ico', renderIconoOficial(AREA_META.emojiBase, 15));
+    setHtml('al-grid-hdr-ind', ICO.ind);
     const resetEl = document.getElementById('al-btn-reset-run');
     if (resetEl) resetEl.textContent = '↺';
     setHtml('al-menu-title-ico', ICO.menu);
@@ -1995,11 +2001,12 @@
 
   function renderLista() {
     const box = document.getElementById('al-lista');
+    const scrollBox = document.getElementById('al-lista-scroll') || box;
     const sb = document.getElementById('al-status-text');
     if (!box) return;
     closeAutocomplete();
 
-    const prevScroll = box.scrollTop;
+    const prevScroll = scrollBox ? scrollBox.scrollTop : 0;
     const items = getItems();
     const openNotes = getOpenNotes();
     const isNameMode = getViewMode() === 'name';
@@ -2036,7 +2043,7 @@
       `;
     }).join('');
 
-    box.scrollTop = prevScroll;
+    if (scrollBox) scrollBox.scrollTop = prevScroll;
     if (sb) sb.textContent = textoResumenEstado();
     actualizarVisual(getStepIdx());
     enlazarEventosLista();
@@ -2335,10 +2342,11 @@
       #al-lista input, .al-ind-text, #al-wand-text, #al-tooltip { user-select: text !important; }
 
       #al-panel button:focus-visible, #al-panel input:focus-visible, #al-panel textarea:focus-visible { outline: 2px solid #3b5bdb !important; outline-offset: 1px !important; }
-      #al-lista { max-height: min(196px, 34vh); overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding-right: 0 !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
-      #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
-      #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
-      #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
+      #al-lista-scroll { max-height: min(218px, 36vh); overflow-y: auto !important; overflow-x: hidden !important; margin-bottom: 6px; padding: 0 !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.45) transparent !important; }
+      #al-lista { overflow: visible !important; padding: 0 !important; margin: 0 !important; }
+      #al-lista-scroll::-webkit-scrollbar, #al-lista::-webkit-scrollbar, #al-autocomplete::-webkit-scrollbar, .al-modal-box::-webkit-scrollbar { width: 5px !important; height: 5px !important; }
+      #al-lista-scroll::-webkit-scrollbar-track, #al-lista::-webkit-scrollbar-track, #al-autocomplete::-webkit-scrollbar-track, .al-modal-box::-webkit-scrollbar-track { background: transparent !important; }
+      #al-lista-scroll::-webkit-scrollbar-thumb, #al-lista::-webkit-scrollbar-thumb, #al-autocomplete::-webkit-scrollbar-thumb, .al-modal-box::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.45) !important; border-radius: 10px !important; }
       #al-header { display: flex !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 7px !important; cursor: grab; padding: 4px 6px !important; font-weight: 800 !important; font-size: 13px !important; text-transform: uppercase !important; letter-spacing: 0.4px !important; position: relative; }
       #al-header:active { cursor: grabbing; }
       .al-drag-grip { opacity: 0.45; font-size: 11px; letter-spacing: 1px; pointer-events: none; }
@@ -2350,7 +2358,7 @@
       .al-tab-btn.has-note { border-color: #38bdf8 !important; box-shadow: 0 0 6px rgba(56,189,248,0.35) !important; }
 
       #al-editor-container { padding: 6px !important; margin-bottom: 6px !important; animation: al-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
-      .al-item { margin-bottom: 4px; padding: 2px 3px !important; border-left: 3px solid transparent; transition: background-color 0.16s ease; }
+      .al-item { margin-bottom: 4px; padding: 2px 3px !important; border-left: 3px solid transparent !important; width: 100% !important; transition: background-color 0.16s ease; }
       .al-item.is-omitted { opacity: 0.42 !important; filter: grayscale(0.85); }
       .al-item.is-omitted input { text-decoration: line-through !important; }
       .al-item.is-error { border-left-color: #ef4444 !important; background: rgba(239,68,68,0.16) !important; border-radius: 5px; animation: al-err-shake 0.24s ease-in-out; }
@@ -2358,9 +2366,9 @@
       .al-item.is-done .al-cod { opacity: 0.86; }
 
       .al-row { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 48px 26px 26px !important; gap: 5px !important; align-items: center !important; width: 100% !important; }
-      .al-grid-header { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 48px 26px 26px !important; gap: 5px !important; margin-bottom: 4px; font-size: 11px; font-weight: 700; text-align: center; padding: 0 3px 0 6px !important; align-items: center !important; width: 100% !important; }
-      .al-grid-header > span { display: inline-flex; align-items: center; justify-content: center; }
-      .al-grid-header > #al-col-mode-toggle { justify-content: flex-start; }
+      .al-grid-header { position: sticky !important; top: 0 !important; z-index: 3 !important; display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 48px 26px 26px !important; gap: 5px !important; margin-bottom: 2px !important; font-size: 11px !important; font-weight: 700 !important; text-align: center !important; padding: 2px 3px 4px 3px !important; border-left: 3px solid transparent !important; align-items: center !important; width: 100% !important; }
+      .al-grid-header > span { display: inline-flex !important; align-items: center !important; justify-content: center !important; min-width: 0 !important; width: 100% !important; }
+      .al-grid-header > #al-col-mode-toggle { justify-content: flex-start !important; padding-left: 4px !important; }
       .al-row-ico, #al-grid-hdr-ico { cursor: pointer !important; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 23px; border-radius: 5px; transition: transform 0.12s ease; }
       .al-row-ico:hover, #al-grid-hdr-ico:hover { transform: scale(1.06); }
       .al-ico-img { display: inline-block !important; object-fit: contain !important; pointer-events: none !important; flex-shrink: 0 !important; }
@@ -2518,6 +2526,12 @@
       html[data-ar-skin="win95"] .al-ac-item.is-active .al-ac-code, html[data-ar-skin="win95"] .al-ac-item:hover .al-ac-code { color: #ffff00; }
       html[data-ar-skin="win95"] #al-mini-bolt { border: 2px outset #fff !important; background: #c0c0c0 !important; color: #000080 !important; }
 
+      /* CABECERA STICKY DE COLUMNAS POR SKIN */
+      html[data-ar-skin="studio"] .al-grid-header { background: #182234 !important; }
+      html[data-ar-skin="light"] .al-grid-header { background: #f1f5f9 !important; }
+      html[data-ar-skin="teal"] .al-grid-header { background: rgba(9, 40, 52, 0.96) !important; }
+      html[data-ar-skin="win95"] .al-grid-header { background: #c0c0c0 !important; }
+
       /* PRIORIDAD FINAL: BURBUJA MINIMIZADA CIRCULAR SOBRE TODOS LOS SKINS */
       html[data-ar-skin] #al-panel.al-minimized, #al-panel.al-minimized { width: 52px !important; height: 52px !important; min-width: 52px !important; min-height: 52px !important; border-radius: 50% !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: transparent !important; backdrop-filter: none !important; resize: none !important; overflow: visible !important; }
       html[data-ar-skin] #al-panel.al-minimized #al-full-content, #al-panel.al-minimized #al-full-content { display: none !important; }
@@ -2602,14 +2616,16 @@
         <div id="al-tabs-container"></div>
 
         <div id="al-editor-container">
-          <div class="al-grid-header">
-            <span id="al-grid-hdr-ico" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial(AREA_META.emojiBase, 14)}</span>
-            <span id="al-col-mode-toggle" style="cursor:pointer;text-align:left;padding-left:4px;" title="Alternar Nombre / Código CPS">Abc ${AREA_META.sustantivo} ⇄</span>
-            <span>${IS_IMG ? 'Mod.' : 'Muestra'}</span>
-            <span title="Indicaciones">${ICO.ind}</span>
-            <span></span>
+          <div id="al-lista-scroll">
+            <div class="al-grid-header">
+              <span id="al-grid-hdr-ico" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial(AREA_META.emojiBase, 15)}</span>
+              <span id="al-col-mode-toggle" style="cursor:pointer;text-align:left;" title="Alternar Nombre / Código CPS">ABC ${AREA_META.sustantivo.toUpperCase()} ⇄</span>
+              <span>${IS_IMG ? 'MOD.' : 'MUESTRA'}</span>
+              <span id="al-grid-hdr-ind" title="Indicaciones">${ICO.ind}</span>
+              <span></span>
+            </div>
+            <div id="al-lista"></div>
           </div>
-          <div id="al-lista"></div>
           <button type="button" id="al-btn-add-row" class="al-tab-btn" style="width:100%;">+ Añadir ${AREA_META.sustantivoSing.toLowerCase()}</button>
         </div>
 
@@ -2807,7 +2823,7 @@
       playSound('pop');
       renderLista();
       actualizarBotonInicioSegunSGSS();
-      notificarEstadoTemporal('↺ Estado reiniciado · se ignorarán marcas SGSS en la próxima pasada');
+      notificarEstadoTemporal('↺ Estado reiniciado · se ignorarán marcas de ESSI en la próxima pasada');
     });
 
     // Menú ⚙️ y Modales

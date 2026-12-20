@@ -47,3 +47,10 @@
 - [x] **Auto-Laboratorio / Auto-Imágenes (`v2.7`):** detección autoritativa de área por `_SOLEXATIPEXACOD`, filtrado de tablas ignorables, confirmación real de guardado (`6 s`), observación diferida de `_CPSCOD` (`lazyObserver`) y activación/desactivación en vivo de `mod_lab` / `mod_img`.
 - [x] **Editor de Texto (`v9.4`):** copia borrador (`draftTemplates`) para que Cancelar descarte cambios, respeto estricto de `maxlength` en `safeInsertText`, alineación mejorada del contador fantasma, guarda de atajos en campos de formulario y arranque/apagado en vivo de `mod_hud`.
 - [x] **Monitor de Tópico (`v2.7`):** estado aislado por tópico (`_TOPEMECOD`), expiración por turno (`08:00 / 20:00`), fusión multi-pestaña de `seenMap`, desbloqueo de audio al primer gesto, observador acotado a la tabla y corrección de visibilidad/reactivación en vivo al alternar `mod_monitor`.
+
+## Fase 10 — Identidad Visual, Alineación Exacta y Lenguaje ESSI (v2.8.0 — Completada)
+- [x] **Nuevo logo oficial (`icons/icon16/48/128.png`):** cruz médica azul con rayo dorado con recorte transparente limpio, integrado también en la cabecera del Popup.
+- [x] **Cabecera con degradado en Popup (`popup.html`):** barra de título degradada adaptada a cada tema (Claro, Oscuro, Teal y Win95).
+- [x] **Alineación exacta de columnas:** en Auto-Laboratorio/Imágenes se movió `.al-grid-header` dentro de `#al-lista-scroll` con `position: sticky` para compartir el ancho exacto haya o no scrollbar; en Auto-Receta se amplió `CANT`/`DÍAS` a `38px` y se igualaron `padding` y `border-left` entre cabecera y filas.
+- [x] **Unificación de iconos:** tamaños unificados entre Auto-Receta y Auto-Lab/Imágenes, icono SVG vectorial limpio para Auto-Imágenes en lugar del emoji de sistema `🩻`, `⚙️` oficial para velocidad Estándar y cabeceras de columna en mayúsculas homogéneas.
+- [x] **Terminología 100 % ESSI:** reemplazadas todas las menciones visibles de `SGSS` por `ESSI` en interfaz, notificaciones, manuales y documentación (preservando intactas las URLs técnicas `sgss.essalud/*` y las claves internas de almacenamiento).

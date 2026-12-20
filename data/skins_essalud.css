@@ -157,19 +157,19 @@
 
 /* Contenedor de filas e insumos */
 #ar-editor-container { padding: 6px !important; margin-bottom: 6px !important; animation: ar-fade-in 0.14s cubic-bezier(0.2, 0, 0, 1); }
-.ar-item { margin-bottom: 4px; padding: 2px 3px; border-left: 3px solid transparent; transition: background-color 0.16s ease, box-shadow 0.16s ease; }
+.ar-item { margin-bottom: 4px; padding: 2px 3px !important; border-left: 3px solid transparent !important; width: 100% !important; transition: background-color 0.16s ease, box-shadow 0.16s ease; }
 .ar-item.is-done { animation: ar-done-flash 0.35s ease-out; }
 .ar-item.is-error { animation: ar-err-shake 0.24s ease-in-out; }
 .ar-item.is-omitted { opacity: 0.45 !important; filter: grayscale(0.85); }
 .ar-item.is-omitted input { text-decoration: line-through !important; }
 
-.ar-row { display: grid !important; grid-template-columns: 23px minmax(0, 1fr) 34px 34px 23px 23px !important; gap: 5px !important; align-items: center !important; width: 100% !important; }
+.ar-row { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) 38px 38px 25px 25px !important; gap: 5px !important; align-items: center !important; width: 100% !important; }
 .ar-grid-header {
   position: sticky !important;
   top: 0 !important;
   z-index: 3 !important;
   display: grid !important;
-  grid-template-columns: 23px minmax(0, 1fr) 34px 34px 23px 23px !important;
+  grid-template-columns: 24px minmax(0, 1fr) 38px 38px 25px 25px !important;
   gap: 5px !important;
   padding: 2px 3px 4px 3px !important;
   border-left: 3px solid transparent !important;
@@ -180,8 +180,8 @@
   align-items: center !important;
   width: 100% !important;
 }
-.ar-grid-header > span { display: inline-flex; align-items: center; justify-content: center; min-width: 0; }
-.ar-grid-header > #ar-col-mode-toggle { justify-content: flex-start; }
+.ar-grid-header > span { display: inline-flex !important; align-items: center !important; justify-content: center !important; min-width: 0 !important; width: 100% !important; }
+.ar-grid-header > #ar-col-mode-toggle { justify-content: flex-start !important; padding-left: 4px !important; }
 
 /* Micro-cápsula de iconos */
 .ar-row span[id^="ar-ico-"] {
@@ -189,8 +189,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 23px;
   font-size: 13px !important;
   border-radius: 5px;
   transition: transform 0.12s ease, background-color 0.15s ease;
@@ -211,7 +211,7 @@
 #ar-lista .ar-cant, #ar-lista .ar-dias { font-variant-numeric: tabular-nums !important; }
 #ar-lista input { padding: 3px 4px !important; outline: none !important; text-align: center !important; width: 100% !important; height: 23px !important; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
 #ar-lista .ar-cod { text-align: left !important; padding-left: 6px !important; text-overflow: ellipsis !important; }
-.ar-btn-nota, .ar-del-row { width: 100% !important; height: 23px !important; padding: 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+.ar-btn-nota, .ar-del-row { width: 25px !important; min-width: 25px !important; height: 23px !important; padding: 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; }
 .ar-checkbox-label { display: flex !important; align-items: center !important; gap: 5px !important; font-size: 11.5px !important; font-weight: 700 !important; cursor: pointer; }
 .ar-checkbox-native { cursor: pointer; margin: 0 !important; }
 

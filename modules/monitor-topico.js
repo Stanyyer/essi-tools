@@ -859,8 +859,8 @@
       const count = nuevos.length;
       const enEspera = (allRows || []).filter(r => /pendiente|espera/i.test(r.estado)).length || (allRows ? allRows.length : count);
       const title = count === 1
-        ? 'SGSS: Nuevo paciente en Topico'
-        : `SGSS: ${count} nuevos pacientes en Topico`;
+        ? 'ESSI: Nuevo paciente en Topico'
+        : `ESSI: ${count} nuevos pacientes en Topico`;
       const body = [
         count === 1
           ? `Nuevo paciente en Topico · En espera: ${enEspera}`
@@ -876,7 +876,7 @@
     }
 
     function sendTestNtfy() {
-      const title = 'SGSS Prueba Monitor de Topico';
+      const title = 'ESSI Prueba Monitor de Topico';
       const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
       addLog('Enviando prueba local y celular...', 'info');
       sendLocalNotification(title, body);
@@ -1141,7 +1141,7 @@
       await loadNtfyTopicFromStorage();
       buildHUD();
       ensureAudio();
-      addLog('Monitor v2.7 listo', 'info');
+      addLog('Monitor v2.8 listo', 'info');
 
       const topSel = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD');
       if (topSel) {

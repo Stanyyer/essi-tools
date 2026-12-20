@@ -36,13 +36,26 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 8px 11px;
-      border-radius: 9px;
+      padding: 9px 11px;
+      border-radius: 10px;
       font-weight: 700;
       font-size: 13.5px;
       letter-spacing: 0.2px;
     }
-    .hdr-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .hdr-brand { display: inline-flex; align-items: center; gap: 8px; }
+    .hdr-logo-wrap {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.96);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+      flex-shrink: 0;
+    }
+    .hdr-logo { width: 19px; height: 19px; display: block; object-fit: contain; }
+    .hdr-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.55px; }
     .ver {
       font-family: "JetBrains Mono", Consolas, monospace;
       font-size: 10.5px;
@@ -151,8 +164,8 @@
 
     /* SKIN 1: STUDIO LIGHT */
     html[data-ar-skin="light"] body { background: #f1f5f9; color: #0f172a; }
-    html[data-ar-skin="light"] .hdr { background: linear-gradient(180deg, #ffffff, #f8fafc); border: 1px solid #cbd5e1; color: #0f172a; box-shadow: 0 1px 4px rgba(15,23,42,0.05); }
-    html[data-ar-skin="light"] .ver { background: #e0e7ff; color: #2b44b8; border: 1px solid #c7d2fe; }
+    html[data-ar-skin="light"] .hdr { background: linear-gradient(135deg, #2563eb 0%, #3b5bdb 52%, #4f46e5 100%); border: 1px solid #1e40af; color: #ffffff; box-shadow: 0 4px 12px rgba(43, 68, 184, 0.28); }
+    html[data-ar-skin="light"] .ver { background: rgba(255, 255, 255, 0.18); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.34); }
     html[data-ar-skin="light"] .card { background: #ffffff; border: 1px solid #cbd5e1; box-shadow: 0 1px 4px rgba(15,23,42,0.04); }
     html[data-ar-skin="light"] .section-title { color: #334155; }
     html[data-ar-skin="light"] .shift-pill { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
@@ -165,8 +178,8 @@
 
     /* SKIN 2: STUDIO DARK */
     html[data-ar-skin="studio"] body { background: #0b111d; color: #f1f5f9; }
-    html[data-ar-skin="studio"] .hdr { background: linear-gradient(180deg, #162032, #101827); border: 1px solid rgba(129,140,248,0.34); color: #f8fafc; }
-    html[data-ar-skin="studio"] .ver { background: rgba(99,102,241,0.22); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.42); }
+    html[data-ar-skin="studio"] .hdr { background: linear-gradient(135deg, #1d4ed8 0%, #3730a3 55%, #1e1b4b 100%); border: 1px solid rgba(129,140,248,0.45); color: #ffffff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+    html[data-ar-skin="studio"] .ver { background: rgba(255,255,255,0.16); color: #e0e7ff; border: 1px solid rgba(255,255,255,0.28); }
     html[data-ar-skin="studio"] .card { background: #131c2b; border: 1px solid rgba(148,163,184,0.18); box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
     html[data-ar-skin="studio"] .section-title { color: #cbd5e1; }
     html[data-ar-skin="studio"] .shift-pill { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.42); }
@@ -181,10 +194,10 @@
     html[data-ar-skin="studio"] .status.warn { color: #fde68a; }
     html[data-ar-skin="studio"] .welcome-card { background: #172038; border-color: rgba(129,140,248,0.42); color: #e2e8f0; }
 
-    /* SKIN 3: TEAL SGSS */
+    /* SKIN 3: TEAL ESSI */
     html[data-ar-skin="teal"] body { background: #04131a; color: #e0f7fa; }
-    html[data-ar-skin="teal"] .hdr { background: linear-gradient(180deg, #0b2c3a, #061b24); border: 1px solid rgba(0,229,255,0.45); color: #00e5ff; border-radius: 8px; }
-    html[data-ar-skin="teal"] .ver { background: rgba(0,229,255,0.16); color: #80deea; border: 1px solid rgba(0,229,255,0.45); }
+    html[data-ar-skin="teal"] .hdr { background: linear-gradient(135deg, #006064 0%, #00838f 55%, #004d40 100%); border: 1px solid rgba(0,229,255,0.55); color: #ffffff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42); }
+    html[data-ar-skin="teal"] .ver { background: rgba(255,255,255,0.16); color: #e0f7fa; border: 1px solid rgba(0,229,255,0.45); }
     html[data-ar-skin="teal"] .card { background: rgba(10,42,56,0.82); border: 1px solid rgba(77,208,225,0.35); border-radius: 8px; }
     html[data-ar-skin="teal"] .section-title { color: #b2ebf2; }
     html[data-ar-skin="teal"] .shift-pill { background: rgba(0,230,118,0.16); color: #69f0ae; border: 1px solid rgba(105,240,174,0.45); }
@@ -202,6 +215,7 @@
     /* SKIN 4: WIN95 CLASSIC */
     html[data-ar-skin="win95"] body { background: #c0c0c0; color: #000; font-family: Tahoma, "MS Sans Serif", sans-serif; padding: 6px; }
     html[data-ar-skin="win95"] .hdr { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; border-radius: 0; border: 2px outset #fff; }
+    html[data-ar-skin="win95"] .hdr-logo-wrap { border-radius: 0; box-shadow: none; }
     html[data-ar-skin="win95"] .ver { background: #c0c0c0; color: #000080; border-radius: 0; border: 1px solid #fff; }
     html[data-ar-skin="win95"] .card { background: #c0c0c0; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; }
     html[data-ar-skin="win95"] .shift-pill { background: #dfdfdf; color: #000080; border-radius: 0; border: 1px solid #808080; }
@@ -215,8 +229,11 @@
 <body>
   <div class="shell">
     <div class="hdr">
-      <span class="hdr-title">ESSI Tools</span>
-      <span class="ver">v2.7</span>
+      <span class="hdr-brand">
+        <span class="hdr-logo-wrap"><img src="icons/icon48.png" class="hdr-logo" alt=""></span>
+        <span class="hdr-title">ESSI Tools</span>
+      </span>
+      <span class="ver">v2.8</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
