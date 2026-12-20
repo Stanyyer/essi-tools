@@ -328,12 +328,7 @@
   function getPauseMs() { return SPEEDS[getSpeedMode()].ms; }
   function getViewMode() { return localStorage.getItem(LS.VIEW_MODE) || 'name'; }
 
-  function renderSvgXray(sizePx = 15) {
-    return `<svg class="al-ico-img" xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" aria-hidden="true" style="width:${sizePx}px;height:${sizePx}px;"><rect x="2.5" y="2" width="19" height="20" rx="3.5" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.4"/><line x1="12" y1="5.5" x2="12" y2="18.5" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/><path d="M7 8.5c2.2-1.1 7.8-1.1 10 0M6.5 11.8c2.6-1 8.4-1 11 0M7.2 15.1c2.1-.9 7.5-.9 9.6 0" fill="none" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round"/></svg>`;
-  }
-
   function renderIconoOficial(emojiKey, sizePx = 15) {
-    if (emojiKey === '🩻') return renderSvgXray(sizePx);
     const mode = getIconMode();
     const altMode = mode === 'noto' ? 'fluent' : 'noto';
     const altKey = emojiKey.includes('\uFE0F') ? emojiKey.replace(/\uFE0F/g, '') : `${emojiKey}\uFE0F`;
@@ -357,6 +352,7 @@
       tema: renderIconoOficial('🎨', 14),
       ind: renderIconoOficial('📝', 14),
       mas: renderIconoOficial('➕', 14),
+      magia: renderIconoOficial('🪄', 15),
       borrar: renderIconoOficial('❌', 13),
       editar: renderIconoOficial('✏️', 15),
       escoba: renderIconoOficial('🧹', 14),
@@ -373,8 +369,6 @@
       pausado: renderIconoOficial('🐢', 13)
     };
   }
-
-  const SVG_WAND = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" style="vertical-align:middle;display:inline-block;"><path d="M13 2 L14 4 L16 5 L14 6 L13 8 L12 6 L10 5 L12 4 Z" fill="#FFD700"/><path d="M9 0 L9.5 1.5 L11 2 L9.5 2.5 L9 4 L8.5 2.5 L7 2 L8.5 1.5 Z" fill="#FFD700"/><line class="al-wand-handle" x1="2" y1="14" x2="9" y2="7" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/><line x1="9" y1="7" x2="11" y2="5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>`;
 
   let audioCtx;
   function playSound(type) {
@@ -1830,6 +1824,7 @@
     setHtml('al-menu-help', `${ICO.manual} Manual y atajos`);
     setHtml('al-menu-factory', `${ICO.reset} Restaurar`);
     setHtml('al-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
+    setHtml('al-wand-title-ico', ICO.magia);
     const spdLabels = {
       turbo: `${ICO.turbo} Turbo`,
       std: `${ICO.estandar} Estándar`,
@@ -1972,7 +1967,7 @@
     const btnWand = document.createElement('button');
     btnWand.type = 'button';
     btnWand.className = 'al-tab-btn';
-    btnWand.innerHTML = SVG_WAND;
+    btnWand.innerHTML = ICO.magia;
     btnWand.title = 'Pegar lista de exámenes o texto clínico';
     btnWand.onclick = () => {
       if (bloqueadoPorInyeccion()) return;
@@ -2651,7 +2646,7 @@
       <div id="al-wand-modal" class="al-modal-overlay">
         <div class="al-modal-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <b style="font-size:12px;display:flex;align-items:center;gap:6px;"><span>${SVG_WAND}</span> PEGAR TEXTO LIBRE</b>
+            <b style="font-size:12px;display:flex;align-items:center;gap:6px;"><span id="al-wand-title-ico">${ICO.magia}</span> PEGAR TEXTO LIBRE</b>
             <button type="button" id="al-wand-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
           </div>
           <textarea id="al-wand-text" style="width:100%;height:110px;resize:none;padding:6px;font-size:11px;margin-bottom:8px;" placeholder="${escapeHtml(AREA_META.wandPlaceholder)}"></textarea>

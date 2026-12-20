@@ -2651,7 +2651,6 @@
   // =========================================================================
   // 6. MÓDULO INTERFAZ (FAST-PATH PILL + EMOJI CHECKBOX + FUSIÓN 1-CLIC)
   // =========================================================================
-  const SVG_WAND = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" style="vertical-align:middle;display:inline-block;"><path d="M13 2 L14 4 L16 5 L14 6 L13 8 L12 6 L10 5 L12 4 Z" fill="#F59E0B"/><path d="M9 0 L9.5 1.5 L11 2 L9.5 2.5 L9 4 L8.5 2.5 L7 2 L8.5 1.5 Z" fill="#FBBF24"/><line x1="2" y1="14" x2="9" y2="7" stroke="#64748B" stroke-width="3" stroke-linecap="round" class="ar-wand-handle"/><line x1="9" y1="7" x2="11" y2="5" stroke="#3B82F6" stroke-width="3" stroke-linecap="round"/></svg>`;
   const SVG_SEND_TEMP = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;display:inline-block;"><path d="M3 11V8a3 3 0 0 1 3-3h7"/><path d="M10 2l3 3-3 3"/></svg>`;
 
   function buildUIIcons() {
@@ -2663,7 +2662,7 @@
       exp:       renderIconoOficial('💾', 14, mode),
       ind:       renderIconoOficial('📝', 14, mode),
       mas:       renderIconoOficial('➕', 14, mode),
-      magia:     SVG_WAND,
+      magia:     renderIconoOficial('🪄', 15, mode),
       borrar:    renderIconoOficial('❌', 13, mode),
       ayuda:     renderIconoOficial('❓', 16, mode),
       edit:      renderIconoOficial('✏️', 15, mode),
@@ -2784,6 +2783,7 @@
       setHtml('ar-btn-to-temp', `${SVG_SEND_TEMP} ${ICO.rayo}`);
       setHtml('ar-btn-clear-temp', ICO.escoba);
       setHtml('ar-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
+      setHtml('ar-wand-title-ico', ICO.magia);
       setHtml('ar-grid-hdr-ico', renderIconoOficial('💊', 15));
       setHtml('ar-grid-hdr-ind', ICO.ind);
       setHtml('ar-menu-clone', `${ICO.clonar} Guardar como nuevo`);
@@ -4637,7 +4637,7 @@
 
         <div id="ar-wand-modal" class="ar-modal-overlay">
           <div class="ar-modal-box">
-             <h4 style="border-bottom:none; margin-bottom:8px; display:flex; align-items:center; gap:6px;"><span>${SVG_WAND}</span> PEGAR RECETA O INDICACIONES</h4>
+             <h4 style="border-bottom:none; margin-bottom:8px; display:flex; align-items:center; gap:6px;"><span id="ar-wand-title-ico">${ICO.magia}</span> PEGAR RECETA O INDICACIONES</h4>
              <textarea id="ar-wand-text" placeholder="Pega aquí indicaciones libres o líneas estructuradas:\n\nEjemplo libre:\nCEFTRIAXONA 1G EV C/12H POR 5 DÍAS\nPARACETAMOL 500MG 1 TAB VO C/8H POR 3 DÍAS"></textarea>
              <div style="display:flex; justify-content:flex-end; gap:6px; flex-wrap:wrap;">
                 <button type="button" id="ar-wand-cancel" class="ar-tab-btn" style="padding:5px 10px;">Cancelar</button>

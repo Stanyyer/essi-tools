@@ -43,18 +43,14 @@
       letter-spacing: 0.2px;
     }
     .hdr-brand { display: inline-flex; align-items: center; gap: 8px; }
-    .hdr-logo-wrap {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.96);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+    .hdr-logo {
+      width: 26px;
+      height: 26px;
+      display: block;
+      object-fit: contain;
       flex-shrink: 0;
+      filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.28));
     }
-    .hdr-logo { width: 19px; height: 19px; display: block; object-fit: contain; }
     .hdr-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.55px; }
     .ver {
       font-family: "JetBrains Mono", Consolas, monospace;
@@ -215,7 +211,7 @@
     /* SKIN 4: WIN95 CLASSIC */
     html[data-ar-skin="win95"] body { background: #c0c0c0; color: #000; font-family: Tahoma, "MS Sans Serif", sans-serif; padding: 6px; }
     html[data-ar-skin="win95"] .hdr { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; border-radius: 0; border: 2px outset #fff; }
-    html[data-ar-skin="win95"] .hdr-logo-wrap { border-radius: 0; box-shadow: none; }
+    html[data-ar-skin="win95"] .hdr-logo { filter: none; }
     html[data-ar-skin="win95"] .ver { background: #c0c0c0; color: #000080; border-radius: 0; border: 1px solid #fff; }
     html[data-ar-skin="win95"] .card { background: #c0c0c0; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; }
     html[data-ar-skin="win95"] .shift-pill { background: #dfdfdf; color: #000080; border-radius: 0; border: 1px solid #808080; }
@@ -230,7 +226,7 @@
   <div class="shell">
     <div class="hdr">
       <span class="hdr-brand">
-        <span class="hdr-logo-wrap"><img src="icons/icon48.png" class="hdr-logo" alt=""></span>
+        <img src="icons/logo-popup.png" class="hdr-logo" alt="">
         <span class="hdr-title">ESSI Tools</span>
       </span>
       <span class="ver">v2.8</span>
