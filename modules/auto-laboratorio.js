@@ -401,19 +401,8 @@
     } catch {}
   }
 
-  function showToast(msg, type = 'info') {
-    let container = document.getElementById('al-toast-container');
-    if (!container) {
-      container = document.createElement('div');
-      container.id = 'al-toast-container';
-      document.body.appendChild(container);
-    }
-    const toast = document.createElement('div');
-    toast.className = `al-toast al-toast-${type}`;
-    toast.textContent = String(msg || '');
-    container.appendChild(toast);
-    setTimeout(() => toast.classList.add('show'), 10);
-    setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 280); }, 3400);
+  function showToast(msg) {
+    notificarEstadoTemporal(String(msg || ''));
   }
 
   function notificarEstadoTemporal(msg) {
@@ -2441,16 +2430,10 @@
       .al-tip-body { font-size: 11.5px; line-height: 1.35; white-space: normal; word-break: break-word; }
       .al-tip-ind { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(148,163,184,0.25); font-size: 10.5px; opacity: 0.92; }
 
-      #al-toast-container { position: fixed; top: 20px; left: 20px; z-index: 2147483647; display: flex; flex-direction: column; gap: 6px; max-width: 360px; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; }
-      .al-toast { background: #0f172a; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; border-left: 3px solid #3b5bdb; box-shadow: 0 8px 20px rgba(0,0,0,0.4); opacity: 0; transform: translateY(-10px); transition: 0.2s; }
-      .al-toast-error { border-left-color: #ef4444; background: #2a1215; }
-      .al-toast-success { border-left-color: #10b981; background: #0f2922; }
-      .al-toast.show { opacity: 1; transform: translateY(0); }
-
       #al-mini-bolt { display: flex !important; align-items: center !important; justify-content: center !important; width: 50px !important; height: 50px !important; border-radius: 50% !important; cursor: pointer !important; transition: transform 0.18s ease !important; }
       #al-mini-bolt:hover { transform: scale(1.08) !important; }
       #al-mini-bolt.is-running { animation: al-busy-pulse 1.6s infinite ease-in-out !important; }
-      @media (prefers-reduced-motion: reduce) { #al-panel, #al-panel *, #al-toast-container * { animation: none !important; transition: none !important; } }
+      @media (prefers-reduced-motion: reduce) { #al-panel, #al-panel * { animation: none !important; transition: none !important; } }
 
       /* SKIN 1: STUDIO DARK */
       html[data-ar-skin="studio"] #al-panel { font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif !important; color: #f1f5f9 !important; border-radius: 12px !important; padding: 10px !important; border: 1px solid transparent !important; background: linear-gradient(#121824, #121824) padding-box, linear-gradient(135deg, rgba(255,255,255,0.28), rgba(99,102,241,0.38) 48%, rgba(255,255,255,0.06)) border-box !important; box-shadow: 0 16px 36px -6px rgba(0,0,0,0.7) !important; }

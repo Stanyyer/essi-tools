@@ -2807,30 +2807,9 @@
       });
     },
 
-    mostrarToast(titulo, detalle = '', tipo = 'error') {
-      try {
-        if (!document.body) return;
-        let container = document.getElementById('ar-toast-container');
-        if (!container) {
-          container = document.createElement('div');
-          container.id = 'ar-toast-container';
-          container.style.cssText = 'position:fixed;top:16px;left:16px;z-index:2147483647;display:flex;flex-direction:column;gap:7px;max-width:390px;pointer-events:none;font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;';
-          document.body.appendChild(container);
-        }
-        const accent = tipo === 'error' ? '#ef4444' : (tipo === 'success' ? '#10b981' : '#3b5bdb');
-        const bg = tipo === 'error' ? '#2a1215' : (tipo === 'success' ? '#0f2922' : '#0f172a');
-        const toast = document.createElement('div');
-        toast.style.cssText = `pointer-events:auto;background:${bg};color:#f8fafc;padding:9px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);border-left:4px solid ${accent};box-shadow:0 10px 26px rgba(0,0,0,0.45);font-size:12px;line-height:1.35;opacity:0;transform:translateY(-8px);transition:opacity 0.2s ease,transform 0.2s ease;`;
-        toast.innerHTML = `<div style="font-weight:700;">${escapeHtml(titulo)}</div>` +
-          (detalle ? `<div style="font-size:11px;opacity:0.86;margin-top:2px;">${escapeHtml(detalle)}</div>` : '');
-        container.appendChild(toast);
-        requestAnimationFrame(() => { toast.style.opacity = '1'; toast.style.transform = 'translateY(0)'; });
-        setTimeout(() => {
-          toast.style.opacity = '0';
-          toast.style.transform = 'translateY(-6px)';
-          setTimeout(() => toast.remove(), 240);
-        }, 5200);
-      } catch (e) {}
+    mostrarToast(titulo, detalle = '') {
+      const texto = detalle ? `${titulo} · ${detalle}` : String(titulo || '');
+      if (texto) App.UI.notificarEstadoTemporal(texto);
     },
 
     notificarEstadoTemporal(msg) {
