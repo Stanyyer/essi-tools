@@ -11,7 +11,7 @@
   // Evitar montar Auto-Receta dentro del popup de búsqueda de farmacia (hbusmatselreccas)
   if (/hbusmatselreccas/i.test(location.pathname || '')) return;
 
-  const APP_VERSION = '42.2';
+  const APP_VERSION = '42.3';
   const App = {};
 
   // =========================================================================
@@ -2056,12 +2056,16 @@
         if (!el) return '';
         return (el.tagName === 'INPUT' ? el.value : el.textContent || '').replace(/\s+/g, ' ').trim();
       };
-      const nombre = readVal('#MPW0009TXBAPENOM');
+      let nombre = readVal('#MPW0009TXBAPENOM');
+      if (!nombre && document.body) {
+        const m = (document.body.textContent || '').match(/Apellidos y Nombres\s*:\s*([^\n\r]+)/i);
+        if (m) nombre = m[1].replace(/\s+/g, ' ').trim().slice(0, 60);
+      }
+      // Importante: NO incluir _SOLMATDOCNUM (número de solicitud/receta), porque en receta nueva
+      // cambia de 0/vacío al número recién creado tras grabar el 1.er medicamento y abortaría la corrida.
       const acto = readVal('#_ACTMEDNUM, input[name="_ACTMEDNUM"], span[id*="ACTMEDNUM"]');
-      const sol = readVal('#_SOLMATDOCNUM, input[name="_SOLMATDOCNUM"], span[id*="SOLMATDOCNUM"]');
-      const parts = [nombre, acto, sol].filter(Boolean);
-      if (parts.length > 0) return parts.join('|');
-      return '';
+      const parts = [nombre, acto].filter(Boolean);
+      return parts.length > 0 ? parts.join('|') : '';
     },
 
     reiniciarRecetaSiCambioPaciente() {
@@ -2341,7 +2345,7 @@
         return s;
       });
 
-      const esperarRespuestaEenter = (timeoutMs) => App.Engine.waitForCondition(() => {
+      const esperarRespuestaEenter = (timeoutMs, tClick) => App.Engine.waitForCondition(() => {
         if (!alive()) return null;
         const campos = App.Engine.obtenerCamposGrabar();
         const errNow = App.Engine.leerErrorGeneXus();
@@ -2352,10 +2356,15 @@
         const descNow = App.Engine.leerDescripcionActualGX();
         if (campos && descNow && descNow !== descAntes) return { tipo: 'CAMPOS', campos };
 
-        if (!esModoEmerAjax) {
-          const ctxNow = App.Engine.leerContextoCodigoGX();
-          if (campos && ctxNow && ctxNow !== ctxAntes && descNow) return { tipo: 'CAMPOS', campos };
+        if (esModoEmerAjax) {
+          if (campos && descNow && descNow === descAntes && (Date.now() - tClick) >= 700) {
+            return { tipo: 'CAMPOS', campos };
+          }
+          return null;
         }
+
+        const ctxNow = App.Engine.leerContextoCodigoGX();
+        if (campos && ctxNow && ctxNow !== ctxAntes) return { tipo: 'CAMPOS', campos };
         return null;
       }, {
         timeoutMs,
@@ -2364,7 +2373,7 @@
 
       flechita.click();
       // Esperar suficiente tiempo para no abortar un POST GeneXus en red hospitalaria lenta
-      let resultadoAjax = await esperarRespuestaEenter(esModoEmerAjax ? 2400 : 4200);
+      let resultadoAjax = await esperarRespuestaEenter(esModoEmerAjax ? 2400 : 4200, Date.now());
 
       // Si no hubo recarga y _MATDES sigue vacío, reintentar EENTER una sola vez de forma limpia
       if (!resultadoAjax && alive() && !App.Engine.leerDescripcionActualGX()) {
@@ -2375,7 +2384,7 @@
           if (!(await waitCancelable(65))) return false;
           if (!alive()) return false;
           flechitaRetry.click();
-          resultadoAjax = await esperarRespuestaEenter(3000);
+          resultadoAjax = await esperarRespuestaEenter(3000, Date.now());
         }
       }
 
@@ -2809,6 +2818,11 @@
 
     mostrarToast(titulo, detalle = '') {
       const texto = detalle ? `${titulo} · ${detalle}` : String(titulo || '');
+      try {
+        if (typeof window.__ESSI_DIAG_PUSH === 'function') {
+          window.__ESSI_DIAG_PUSH('receta', 'aviso', { titulo, detalle });
+        }
+      } catch {}
       if (texto) App.UI.notificarEstadoTemporal(texto);
     },
 
@@ -4115,7 +4129,11 @@
               }
               if (e.key === 'Enter' || e.key === 'Tab') {
                 e.preventDefault();
+                e.stopPropagation();
                 App.UI.selectAutocompleteVariant(acSelectedGroup, acSelectedVariant, true);
+                if (e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+                  document.getElementById('ar-btn-add-row')?.click();
+                }
                 return;
               }
               if (e.key === 'Escape') {
@@ -4131,7 +4149,12 @@
 
             if (e.key === 'Enter') {
               e.preventDefault();
+              e.stopPropagation();
               inp.dispatchEvent(new Event('change'));
+              if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                document.getElementById('ar-btn-add-row')?.click();
+                return;
+              }
               const nextCod = document.querySelector(`#ar-lista .ar-item[data-i="${+inp.dataset.i + 1}"] .ar-cod`);
               if (nextCod) {
                 nextCod.focus();
@@ -4145,7 +4168,12 @@
           inp.addEventListener('keydown', e => {
             if (e.key === 'Enter') {
               e.preventDefault();
+              e.stopPropagation();
               inp.dispatchEvent(new Event('change'));
+              if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                document.getElementById('ar-btn-add-row')?.click();
+                return;
+              }
               const nextCod = document.querySelector(`#ar-lista .ar-item[data-i="${+inp.dataset.i + 1}"] .ar-cod`);
               if (nextCod) {
                 nextCod.focus();
@@ -4619,7 +4647,7 @@
                 </div>
                 <div id="ar-lista"></div>
               </div>
-              <button type="button" id="ar-btn-add-row" class="ar-tab-btn" style="width:100%;padding:4px 0;font-weight:700;">+ Añadir fila</button>
+              <button type="button" id="ar-btn-add-row" class="ar-tab-btn" style="width:100%;padding:4px 0;font-weight:700;" title="Añadir fila vacía · Shift+Enter">+ Añadir fila</button>
             </div>
             <div style="display:flex; gap:5px; margin-bottom:5px;">
               <button type="button" id="ar-btn-smart" class="ar-tab-btn ar-smart-btn state-inicio">
@@ -4688,7 +4716,7 @@
             <div class="ar-help-section">
               <b>3. Atajos y menú</b>
               <ul class="ar-help-list">
-                <li><code>Esc</code> detiene la carga o cierra ventanas. <code>Alt + Q</code> minimiza o despliega el panel.</li>
+                <li><code>Esc</code> detiene la carga o cierra ventanas. <code>Alt + Q</code> minimiza o despliega el panel. <code>Shift + Enter</code> añade una nueva fila vacía.</li>
                 <li><code>Ctrl + Z</code> y <code>Ctrl + Y</code> deshacen o rehacen cambios con la lista abierta fuera de campos de texto.</li>
                 <li><b>Menú:</b> clona la receta visible de ESSI para re-recetar, carga paquetes base, ajusta la velocidad y gestiona respaldos.</li>
                 <li><b>Apariencia y sonido:</b> se ajustan desde el icono de ESSI Tools en la barra del navegador.</li>
@@ -4853,6 +4881,27 @@
 
         const focusInPanel = panelInteractedRecently || (document.activeElement && panel.contains(document.activeElement));
         const editorVisible = sessionStorage.getItem(STORAGE.editor) === '1';
+
+        // Shift + Enter (o Ctrl + Enter): añadir nueva fila vacía y enfocarla
+        if (e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.metaKey) && !e.altKey) {
+          const ae = document.activeElement;
+          const inPanel = Boolean(ae && panel.contains(ae));
+          const inTextarea = Boolean(ae && ae.tagName === 'TEXTAREA');
+          const inHostEditable = Boolean(!inPanel && isEditableElement(ae));
+          const anyModal = ['ar-wand-modal', 'ar-help-overlay', 'ar-dialog-modal', 'ar-menu-modal', 'ar-audit-modal'].some(id => {
+            const m = document.getElementById(id);
+            return m && m.style.display && m.style.display !== 'none';
+          });
+          if (isPanelOpenForShortcuts() && !anyModal && !inTextarea && !inHostEditable) {
+            e.preventDefault();
+            if (!editorVisible) {
+              sessionStorage.setItem(STORAGE.editor, '1');
+              App.UI.actualizarEditor();
+            }
+            document.getElementById('ar-btn-add-row')?.click();
+            return;
+          }
+        }
 
         if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
           if (focusInPanel && selectedRowIndices.size > 0 && isPanelOpenForShortcuts() && !isEditableElement(document.activeElement) && editorVisible) {
@@ -5052,9 +5101,15 @@
         App.UI.playSound('pop');
         helpOverlay.style.display = 'flex';
       });
-      document.getElementById('ar-menu-telemetry').addEventListener('click', () => {
+      document.getElementById('ar-menu-telemetry').addEventListener('click', async () => {
         cerrarMenu();
         App.State.copiarTelemetria();
+        if (typeof window.__ESSI_EXPORT_DIAG_LOG === 'function') {
+          const r = await window.__ESSI_EXPORT_DIAG_LOG(true);
+          if (r && r.ok) {
+            App.UI.notificarEstadoTemporal(r.copied ? '✓ .log descargado y copiado' : '✓ .log descargado');
+          }
+        }
       });
       document.getElementById('ar-menu-factory-reset').addEventListener('click', () => {
         cerrarMenu();
@@ -5397,7 +5452,9 @@
   }
 
   function esPantallaRecetaValida() {
-    if (/hbusmatselreccas/i.test(location.pathname || '')) return false;
+    if (/hbusmatselreccas|hsolexaaux/i.test(location.pathname || '')) return false;
+    // Evitar montar en pantallas de Exámenes Auxiliares (Patología Clínica / Imagenología / Anatomía Patológica)
+    if (document.querySelector('#_CPSCOD, input[id$="_SOLEXDCPSCOD"], #_SOLEXATIPEXACOD')) return false;
     // Evitar montar en popups de búsqueda que solo tienen _MATCOD/_MATDES + BTN_CANCEL
     const tieneCantidadODias = Boolean(
       App.Engine.getCampo('CANTSOL') ||
@@ -5406,7 +5463,7 @@
       App.Engine.getCampo('SOLMADDIASCAN')
     );
     const tieneGrabarOEenter = Boolean(
-      document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"], a[onclick*="EENTER"], #BUSDESCODIGO')
+      document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"], a[onclick*="EENTER"]')
     );
     return tieneCantidadODias || tieneGrabarOEenter;
   }

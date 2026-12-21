@@ -83,11 +83,49 @@
       const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
       return `${ymd}-${code}`;
     };
+    function diagLog(ev, data = null) {
+      try {
+        if (typeof window.__ESSI_DIAG_PUSH === 'function') {
+          window.__ESSI_DIAG_PUSH('monitor', ev, data);
+        }
+      } catch {}
+    }
+
+    const findTopicoSelect = () => {
+      const direct = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD, select[id$="_TOPEMECOD"], select[name$="_TOPEMECOD"]');
+      if (direct) return direct;
+      const selects = Array.from(document.querySelectorAll('select'));
+      for (const sel of selects) {
+        const row = sel.closest('tr, td, div');
+        if (row && /t[oó]pico\s*:/i.test(row.textContent || '')) return sel;
+        const opts = Array.from(sel.options || []).map(o => (o.textContent || '').toUpperCase());
+        if (opts.some(t => /PEDIATRIA|MEDICINA|SHOCK TRAUMA|TRIAJE|GINECOLOGIA/.test(t))) return sel;
+      }
+      return null;
+    };
+
+    const getTopicoMeta = () => {
+      const sel = findTopicoSelect();
+      if (!sel) return { code: '', label: 'General', slug: 'general' };
+      const opt = sel.selectedOptions && sel.selectedOptions[0];
+      const rawLabel = opt ? (opt.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const code = String(sel.value || '').trim();
+      if (!rawLabel || /^\[?\s*seleccionar\s*\]?$/i.test(rawLabel)) {
+        return { code, label: 'General', slug: 'general' };
+      }
+      const slug = rawLabel
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 28) || 'general';
+      return { code, label: rawLabel, slug };
+    };
+
     const getTopicoScope = () => {
-      const sel = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD, input[name="_TOPEMECOD"]');
-      const raw = sel ? String(sel.value || '').trim() : '';
-      const clean = raw.replace(/[^A-Za-z0-9_-]/g, '');
-      return clean ? `t_${clean}` : 't_default';
+      const meta = getTopicoMeta();
+      return meta.slug && meta.slug !== 'general' ? `t_${meta.slug}` : 't_default';
     };
     const scopedKey = base => `${base}_${getTopicoScope()}`;
     const fmtTs = ts => {
@@ -156,17 +194,24 @@
 
     function loadNtfyTopicFromStorage(forceRotate = false) {
       return new Promise(resolve => {
+        const meta = getTopicoMeta();
         try {
           if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-            chrome.runtime.sendMessage({ type: 'SGSS_GET_SHIFT_TOPIC', forceRotate }, (res) => {
+            chrome.runtime.sendMessage({
+              type: 'SGSS_GET_SHIFT_TOPIC',
+              forceRotate,
+              scopeSlug: meta.slug,
+              scopeLabel: meta.label
+            }, (res) => {
               const err = chrome.runtime.lastError;
               if (!err && res && res.ok) {
                 const prev = activeNtfyTopic;
                 activeNtfyTopic = String(res.topic || '').trim();
                 activeShiftLabel = String(res.label || '');
                 if (res.rotated && prev && prev !== activeNtfyTopic) {
-                  addLog(`Cambio de guardia: nuevo canal ntfy`, 'warn');
+                  addLog(`Nuevo canal · ${meta.label}`, 'warn');
                 }
+                diagLog('ntfy_topic_loaded', { scopeSlug: meta.slug, scopeLabel: meta.label, rotated: Boolean(res.rotated) });
                 renderMonitorQR();
                 refreshHUD();
                 resolve(activeNtfyTopic);
@@ -192,9 +237,11 @@
         box.style.display = 'none';
         return;
       }
+      const meta = getTopicoMeta();
       const url = `https://ntfy.sh/${activeNtfyTopic}`;
+      const scopeTag = meta.label && meta.label !== 'General' ? `${meta.label} · ` : '';
       try {
-        box.innerHTML = `<div class="sgss-qr-svg">${window.EssiQR.toSvg(url, 136, 4)}</div><div class="sgss-qr-txt">${escapeHtml(activeShiftLabel || 'Guardia actual')} · Rota 08:00/20:00</div>`;
+        box.innerHTML = `<div class="sgss-qr-svg">${window.EssiQR.toSvg(url, 136, 4)}</div><div class="sgss-qr-txt">${escapeHtml(scopeTag)}${escapeHtml(activeShiftLabel || 'Guardia actual')} · Rota 08:00/20:00</div>`;
         box.style.display = 'block';
       } catch {
         box.style.display = 'none';
@@ -204,11 +251,16 @@
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return;
-        if (changes.ntfy_topic) {
-          activeNtfyTopic = String(changes.ntfy_topic.newValue || '').trim();
-          renderMonitorQR();
-          refreshHUD();
-          addLog('Canal ntfy actualizado', 'info');
+        if (changes.ntfy_topics_by_scope && changes.ntfy_topics_by_scope.newValue) {
+          const meta = getTopicoMeta();
+          const entry = changes.ntfy_topics_by_scope.newValue[meta.slug];
+          if (entry && entry.topic && entry.topic !== activeNtfyTopic) {
+            activeNtfyTopic = String(entry.topic).trim();
+            if (entry.label) activeShiftLabel = String(entry.label);
+            renderMonitorQR();
+            refreshHUD();
+            addLog(`Canal actualizado · ${meta.label}`, 'info');
+          }
         }
         if (changes.suite_skin && document.documentElement) {
           document.documentElement.setAttribute('data-ar-skin', String(changes.suite_skin.newValue || 'light'));
@@ -775,6 +827,11 @@
       p.querySelector('.btn-audio').textContent = getAudioEnabled() ? 'Mutear' : 'Quitar mute';
       p.querySelector('.start-hhmm').textContent = getStartTs() ? fmtTs(getStartTs()) : '--:--';
       p.querySelector('.seen-count').textContent = String(seenMap.size);
+      const hdrTitle = p.querySelector('.hdr-row span');
+      if (hdrTitle) {
+        const meta = getTopicoMeta();
+        hdrTitle.textContent = (meta.label && meta.label !== 'General') ? `MONITOR · ${meta.label}` : 'MONITOR DE TÓPICO';
+      }
       const topicEl = p.querySelector('.ntfy-topic-label');
       if (topicEl) {
         topicEl.textContent = activeNtfyTopic ? activeNtfyTopic : 'Generando canal...';
@@ -825,19 +882,29 @@
       }
       notifyQueue = notifyQueue.then(() => new Promise(resolve => {
         try {
+          const meta = getTopicoMeta();
           const topic = String(activeNtfyTopic || '').trim();
           if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-            chrome.runtime.sendMessage({ type: 'SGSS_SEND_NTFY', topic, title, body }, (r) => {
+            chrome.runtime.sendMessage({
+              type: 'SGSS_SEND_NTFY',
+              topic,
+              scopeSlug: meta.slug,
+              scopeLabel: meta.label,
+              title,
+              body
+            }, (r) => {
               const err = chrome.runtime.lastError;
               const ok = !err && Boolean(r && r.ok);
-              if (r && r.topic && !activeNtfyTopic) {
+              if (r && r.topic && r.topic !== activeNtfyTopic) {
                 activeNtfyTopic = String(r.topic).trim();
                 renderMonitorQR();
+                refreshHUD();
               }
               addLog(
                 ok ? `ntfy OK ${r.status || 200}` : `ntfy ERROR ${(err && err.message) || (r && (r.status || r.error)) || 'red'}`,
                 ok ? 'ok' : 'err'
               );
+              diagLog('ntfy_send', { scopeSlug: meta.slug, ok, status: r && r.status });
               if (cb) cb(ok);
               resolve();
             });
@@ -857,14 +924,16 @@
     // CERO PII: Jamás envía nombres, iniciales, DNI/CE ni HCL fuera del navegador
     function notifyNewPatients(nuevos, allRows) {
       const count = nuevos.length;
+      const meta = getTopicoMeta();
+      const scopeTag = (meta.label && meta.label !== 'General') ? ` [${meta.label}]` : '';
       const enEspera = (allRows || []).filter(r => /pendiente|espera/i.test(r.estado)).length || (allRows ? allRows.length : count);
       const title = count === 1
-        ? 'ESSI: Nuevo paciente en Topico'
-        : `ESSI: ${count} nuevos pacientes en Topico`;
+        ? `ESSI${scopeTag}: Nuevo paciente en Topico`
+        : `ESSI${scopeTag}: ${count} nuevos pacientes en Topico`;
       const body = [
         count === 1
-          ? `Nuevo paciente en Topico · En espera: ${enEspera}`
-          : `${count} nuevos pacientes en Topico · En espera: ${enEspera}`,
+          ? `Nuevo paciente en ${meta.label || 'Topico'} · En espera: ${enEspera}`
+          : `${count} nuevos pacientes en ${meta.label || 'Topico'} · En espera: ${enEspera}`,
         `Total en lista: ${allRows ? allRows.length : count}`,
         `Hora alerta: ${hhmmss()}`
       ].join('\n');
@@ -876,9 +945,11 @@
     }
 
     function sendTestNtfy() {
-      const title = 'ESSI Prueba Monitor de Topico';
-      const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
-      addLog('Enviando prueba local y celular...', 'info');
+      const meta = getTopicoMeta();
+      const scopeTag = (meta.label && meta.label !== 'General') ? ` [${meta.label}]` : '';
+      const title = `ESSI${scopeTag} Prueba Monitor`;
+      const body = `Prueba operativa · ${meta.label || 'Topico'}\nSin datos de pacientes\nHora: ${hhmmss()}`;
+      addLog(`Enviando prueba (${meta.label})...`, 'info');
       sendLocalNotification(title, body);
       sendNtfy(title, body, ok => refreshHUD(ok ? 'Prueba enviada' : 'Sin respuesta ntfy'));
     }
@@ -1141,12 +1212,18 @@
       await loadNtfyTopicFromStorage();
       buildHUD();
       ensureAudio();
-      addLog('Monitor v2.8 listo', 'info');
+      const bootMeta = getTopicoMeta();
+      addLog(`Monitor v2.9 · ${bootMeta.label}`, 'info');
+      diagLog('boot', { scopeSlug: bootMeta.slug, scopeLabel: bootMeta.label, rows: getAllPatientRows(true).length });
 
-      const topSel = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD');
+      const topSel = findTopicoSelect();
       if (topSel) {
         topSel.addEventListener('change', () => {
-          setTimeout(() => initScopeSession(false), 300);
+          setTimeout(async () => {
+            await loadNtfyTopicFromStorage(false);
+            initScopeSession(false);
+            refreshHUD();
+          }, 300);
         });
       }
 

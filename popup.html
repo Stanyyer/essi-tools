@@ -43,13 +43,59 @@
       letter-spacing: 0.2px;
     }
     .hdr-brand { display: inline-flex; align-items: center; gap: 8px; }
+    .hdr-logo-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow:
+        0 3px 8px rgba(11, 21, 56, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.72),
+        inset 0 -1px 1px rgba(15, 23, 42, 0.28);
+    }
+    .hdr-logo-wrap::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: linear-gradient(
+        118deg,
+        rgba(255, 255, 255, 0) 24%,
+        rgba(103, 232, 249, 0.42) 38%,
+        rgba(255, 255, 255, 0.68) 48%,
+        rgba(240, 171, 252, 0.44) 58%,
+        rgba(253, 224, 71, 0.30) 66%,
+        rgba(255, 255, 255, 0) 78%
+      );
+      transform: translateX(-115%) rotate(8deg);
+      pointer-events: none;
+      mix-blend-mode: screen;
+      animation: essiHoloSweep 5.5s ease-in-out infinite;
+    }
+    .hdr:hover .hdr-logo-wrap::after {
+      animation: essiHoloHover 0.9s ease-out 1;
+    }
+    @keyframes essiHoloSweep {
+      0%, 72% { transform: translateX(-125%) rotate(8deg); opacity: 0; }
+      78% { opacity: 0.95; }
+      96% { transform: translateX(125%) rotate(8deg); opacity: 0.85; }
+      100% { transform: translateX(135%) rotate(8deg); opacity: 0; }
+    }
+    @keyframes essiHoloHover {
+      0% { transform: translateX(-120%) rotate(8deg); opacity: 0.95; }
+      100% { transform: translateX(125%) rotate(8deg); opacity: 0; }
+    }
     .hdr-logo {
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       display: block;
       object-fit: contain;
       flex-shrink: 0;
-      filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.28));
+      filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22));
     }
     .hdr-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.55px; }
     .ver {
@@ -212,6 +258,8 @@
     html[data-ar-skin="win95"] body { background: #c0c0c0; color: #000; font-family: Tahoma, "MS Sans Serif", sans-serif; padding: 6px; }
     html[data-ar-skin="win95"] .hdr { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; border-radius: 0; border: 2px outset #fff; }
     html[data-ar-skin="win95"] .hdr-logo { filter: none; }
+    html[data-ar-skin="win95"] .hdr-logo-wrap { border-radius: 0; box-shadow: none; }
+    html[data-ar-skin="win95"] .hdr-logo-wrap::after { display: none; }
     html[data-ar-skin="win95"] .ver { background: #c0c0c0; color: #000080; border-radius: 0; border: 1px solid #fff; }
     html[data-ar-skin="win95"] .card { background: #c0c0c0; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; }
     html[data-ar-skin="win95"] .shift-pill { background: #dfdfdf; color: #000080; border-radius: 0; border: 1px solid #808080; }
@@ -226,10 +274,10 @@
   <div class="shell">
     <div class="hdr">
       <span class="hdr-brand">
-        <img src="icons/logo-popup.png" class="hdr-logo" alt="">
+        <span class="hdr-logo-wrap"><img src="icons/logo-popup.png" class="hdr-logo" alt=""></span>
         <span class="hdr-title">ESSI Tools</span>
       </span>
-      <span class="ver">v2.8</span>
+      <span class="ver">v2.9.0</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
@@ -274,13 +322,19 @@
         <span>Alertas de tópico</span>
         <span id="shift_badge" class="shift-pill">Guardia 08:00–20:00</span>
       </div>
+      <select
+        id="ntfy_scope_select"
+        class="input-text"
+        aria-label="Seleccionar tópico de emergencia"
+        style="margin-bottom:5px;display:none;font-family:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;font-weight:600;cursor:pointer;"
+      ></select>
       <input
         type="text"
         id="ntfy_topic"
         class="input-text"
         readonly
         aria-label="Canal de alertas de la guardia actual"
-        title="Se renueva automáticamente a las 08:00 y 20:00"
+        title="Canal único por tópico · se renueva automáticamente a las 08:00 y 20:00"
       >
       <div class="btn-row">
         <button type="button" id="btn_qr_ntfy" class="btn btn-primary" aria-label="Mostrar código QR de esta guardia">QR</button>
@@ -294,14 +348,18 @@
         <div class="qr-caption">Escanea con la app gratuita <b>ntfy</b>. Cambia solo a las 08:00 y 20:00.</div>
       </div>
       <div id="ntfy_status" class="status" aria-live="polite"></div>
-      <div class="hint">Cambio automático 08:00 y 20:00 · Sin datos del paciente.</div>
+      <div class="hint">Canal único por tópico · cambia a las 08:00 y 20:00 · Sin datos del paciente.</div>
     </div>
 
     <div class="card" id="backup_card">
-      <div class="section-title"><span>Respaldo</span></div>
+      <div class="section-title"><span>Respaldo y diagnóstico</span></div>
       <div class="btn-row-2">
         <button type="button" id="btn_export_json" class="btn">Guardar respaldo</button>
         <button type="button" id="btn_import_json" class="btn">Restaurar respaldo</button>
+      </div>
+      <div class="btn-row-2" style="margin-top:6px;">
+        <button type="button" id="btn_diag_download" class="btn" title="Descarga un archivo .log técnico sin datos de pacientes para depurar fallos">Descargar .log</button>
+        <button type="button" id="btn_diag_copy" class="btn" title="Copia el diagnóstico técnico al portapapeles sin datos de pacientes">Copiar .log</button>
       </div>
       <input type="file" id="file_import_json" accept=".json,application/json" style="display:none">
       <div id="json_status" class="status" aria-live="polite"></div>

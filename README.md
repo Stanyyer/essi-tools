@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icons/icon128.png" alt="ESSI Tools" width="84" height="84">
+  <img src="icons/logo-512.png" alt="ESSI Tools" width="96" height="96">
 </p>
 
 <h1 align="center">ESSI Tools</h1>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <code>v2.8.0</code> · <code>Chrome &amp; Edge</code> · <code>100 % Offline</code> · <code>Sin datos de pacientes</code>
+  <code>v2.9.0</code> · <code>Chrome &amp; Edge</code> · <code>100 % Offline</code> · <code>Sin datos de pacientes</code>
 </p>
 
 ---
@@ -23,7 +23,7 @@
 | 🧪 **Auto-Laboratorio** | `Alt + A` | Solicita análisis de Patología Clínica (1,443 ítems) desde tus paquetes o el buscador rápido, con etiquetas por muestra (`SANG`, `ORI`, `HEC`, `LCR`), confirmación real de guardado y exclusión automática de Anatomía Patológica. |
 | 🩻 **Auto-Imágenes** | `Alt + A` | Solicita estudios de Imagenología (1,062 ítems) con etiquetas por modalidad (`RX`, `ECO`, `TAC`, `RMN`) e interruptor independiente desde el menú de la extensión. |
 | 📝 **Editor de Texto** | `Ctrl + Espacio` | Permanece oculto hasta que lo llamas dentro de cualquier nota. Inserta SOAP fijo `(S)(O)(A)(P)` y Examen Físico editable en modo **Emergencia** (resumido) u **Hospitalización** (completo) para **9 perfiles** (*Emergencia Adulto, Medicina Interna, Cirugía General, Posoperado, Ginecología, Obstetricia, Pediatría, Neonatología y Adulto Hospitalizado*). |
-| 🔔 **Monitor de Tópico** | Botón inf. izq. | Vigila la lista de espera de tópico, separa cada tópico y cada turno, y avisa en pantalla o en tu celular mediante código QR offline. |
+| 🔔 **Monitor de Tópico** | Botón inf. izq. | Vigila la lista de espera de tópico, genera un canal y QR **único por cada tópico y guardia** (`PEDIATRIA 1`, `MEDICINA 1`, `SHOCK TRAUMA`, etc.) y avisa en pantalla o en tu celular. |
 
 > 💡 **Empiezas limpio:** Auto-Receta, Auto-Laboratorio y Auto-Imágenes arrancan solo con **`⚡ BORRADOR`** (se abre con 1 clic) para que armes tus propios paquetes. Si prefieres partir de ejemplos, puedes cargarlos desde **`⚙️ → ¿Deseas cargar paquetes base?`**.
 
@@ -34,7 +34,7 @@
 - **Acoplamiento a las 4 esquinas:** arrastra cualquier panel a la esquina que prefieras y quedará acoplado a `16 px` del borde sin salirse de la pantalla, aunque cambies de tamaño la ventana o despliegues la lista.
 - **Sin carteles intrusivos:** todos los avisos se muestran en la barra de estado del propio panel, sin ventanas apiladas sobre ESSI.
 - **4 temas y 34 iconos oficiales:** elige desde el icono de ESSI Tools entre **Claro**, **Oscuro** (ideal para guardia nocturna), **Teal** y **Win95**, con iconos **Noto** o **Fluent 3D** y control de sonido.
-- **Respaldo en 1 archivo:** guarda tus paquetes y plantillas y restáuralos en otro equipo arrastrando el archivo `.json` directo al panel de respaldo, con sincronización en vivo sin recargar ESSI.
+- **Respaldo y diagnóstico `.log` en 1 clic:** guarda/restaura tus paquetes arrastrando el archivo `.json`, y descarga o copia un diagnóstico técnico `.log` (100 % sin datos de pacientes) si necesitas reportar un fallo en el hospital.
 
 ---
 
@@ -65,6 +65,7 @@
 | Receta y Lab | `1 clic` en `⚡ BORRADOR` | Abre la lista directo |
 | Receta y Lab | `Doble clic` en paquete | Muestra u oculta la lista |
 | Receta y Lab | `Clic derecho` en otra pestaña | Suma ese paquete al paquete abierto |
+| Receta y Lab | `Shift + Enter` | Añadir nueva fila vacía y enfocarla |
 | Receta y Lab | `Esc` | Detiene la carga o cierra la ventana abierta |
 | Receta y Lab | `Ctrl + Z` / `Ctrl + Y` | Deshacer / rehacer |
 | Receta y Lab | `Ctrl + C` / `Ctrl + V` / `Supr` | Copiar, pegar o eliminar filas marcadas |
@@ -82,15 +83,15 @@ Extensión Chrome/Edge basada en **Manifest V3**, JavaScript puro (sin build ste
 
 ```text
 .
-├── manifest.json                         # Configuración MV3 (v2.8.0)
-├── background.js                         # Service Worker (rotación 08:00/20:00, filtro cero PII, timeout 8s)
-├── popup.html / popup.js                 # Panel global con cabecera degradada, interruptores en vivo, QR y respaldo drag-and-drop
+├── manifest.json                         # Configuración MV3 (v2.9.0)
+├── background.js                         # Service Worker (canales ntfy únicos por tópico y turno 08:00/20:00, cero PII, log diagnóstico)
+├── popup.html / popup.js                 # Panel global con cabecera degradada, selector de tópico, QR, respaldo drag-and-drop y .log
 ├── modules/
-│   ├── presets-bridge.js                 # Sincronización multi-frame, fuentes offline y actualización en vivo de respaldos
-│   ├── auto-receta.js                    # Prescripción automatizada con verificación SAP en grilla y anclaje a 4 esquinas (v42.2)
-│   ├── auto-laboratorio.js               # Auto-Laboratorio y Auto-Imágenes con detección por área y confirmación real (v2.8)
+│   ├── presets-bridge.js                 # Sincronización multi-frame, fuentes offline, respaldos en vivo y captura .log sin PII
+│   ├── auto-receta.js                    # Prescripción automatizada con verificación SAP en grilla y anclaje a 4 esquinas (v42.3)
+│   ├── auto-laboratorio.js               # Auto-Laboratorio y Auto-Imágenes con modo Turbo directo y filtro de avisos válidos (v2.9.0)
 │   ├── hud-clinico.js                    # Editor de Texto: SOAP fijo, 9 perfiles Emerg./Hosp. y borrador seguro (v9.4)
-│   ├── monitor-topico.js                 # Monitor de Tópico aislado por tópico y turno con sincronización entre pestañas (v2.8)
+│   ├── monitor-topico.js                 # Monitor de Tópico con canal ntfy/QR único por tópico y turno (v2.9.0)
 │   └── qr-offline.js                     # Generador QR SVG ISO/IEC 18004 offline
 ├── data/
 │   ├── fonts/                            # Fuentes offline IBM Plex Sans + JetBrains Mono (.woff2)
@@ -100,7 +101,7 @@ Extensión Chrome/Edge basada en **Manifest V3**, JavaScript puro (sin build ste
 │   ├── imagenes.json                     # Catálogo Imagenología (1,062 ítems)
 │   ├── iconos_essalud.json               # 34 iconos oficiales Noto y Fluent 3D offline
 │   └── skins_essalud.css                 # Hojas de estilo y animaciones
-├── icons/                                # Logos de marca (16, 48, 128 px + logo-popup.png)
+├── icons/                                # Logos de marca con bisel, sombra y brillo holográfico (16, 48, 128, 512 px + logo-popup.png)
 ├── docs/
 │   ├── sgss_mapa_genexus.json            # Contrato DOM de ESSI/GeneXus (sin PII)
 │   ├── ARQUITECTURA.md                   # Reglas técnicas de mantenimiento

@@ -8,7 +8,15 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.8';
+  const APP_VERSION = '2.9.0';
+
+  function diagLog(ev, data = null) {
+    try {
+      if (typeof window.__ESSI_DIAG_PUSH === 'function') {
+        window.__ESSI_DIAG_PUSH('lab', ev, data);
+      }
+    } catch {}
+  }
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -38,7 +46,11 @@
     btnValidarCodigo: [
       'img[id$="BUSDESCODIGO"]',
       '#BUSDESCODIGO',
-      'img#BUSDESCODIGO'
+      'img#BUSDESCODIGO',
+      'a[onclick*="BUSCAR"]',
+      'img[onclick*="BUSCAR"]',
+      'a[onclick*="EENTER"]',
+      'img[onclick*="EENTER"]'
     ],
     btnAgregarExamen: [
       'input[name$="INGRESAR"]',
@@ -101,32 +113,17 @@
     .trim();
 
   function detectarContextoArea() {
-    // 1. Fuente autoritativa GeneXus: campo _SOLEXATIPEXACOD (01=Patología Clínica, 02=Imagenología, 03=Anatomía Patológica)
-    const tipExaEl = document.getElementById('_SOLEXATIPEXACOD') ||
-                     document.querySelector('input[name="_SOLEXATIPEXACOD"], select[name="_SOLEXATIPEXACOD"]');
-    if (tipExaEl) {
-      const v = String(tipExaEl.value || '').trim().replace(/^0+/, '');
-      if (v === '1') return 'patologia';
-      if (v === '2') return 'imagenologia';
-      if (v === '3') return 'anatomia';
-      if (tipExaEl.tagName === 'SELECT' && tipExaEl.selectedOptions && tipExaEl.selectedOptions[0]) {
-        const optTxt = normText(tipExaEl.selectedOptions[0].textContent);
-        if (optTxt.includes('ANATOMIA')) return 'anatomia';
-        if (optTxt.includes('IMAGEN')) return 'imagenologia';
-        if (optTxt.includes('PATOLOGIA') || optTxt.includes('LABORATORIO')) return 'patologia';
-      }
-    }
-
+    // 1. Parámetro explícito del simulador local (?vista=...)
     const vistaParam = (new URLSearchParams(location.search).get('vista') || '').toLowerCase();
     if (vistaParam === 'anatomia') return 'anatomia';
     if (vistaParam === 'imagenologia') return 'imagenologia';
     if (vistaParam === 'patologia') return 'patologia';
 
-    // 2. Cabeceras específicas de título (evitando menús laterales / pestañas genéricas)
+    // 2. Cabeceras específicas visibles en el formulario SGSS (fuente humana directa, inmune a códigos numéricos invertidos)
     const headerSelectors = [
       '.sgss-section-header',
       '#sim-stage h1, #sim-stage h2, #sim-stage h3',
-      '.Title, .SectionTitle, span[id*="TITULO"], td[class*="Title"]'
+      '.Title, .SectionTitle, span[id*="TITULO"], span[id*="SUBTITULO"], td[class*="Title"]'
     ];
     for (const sel of headerSelectors) {
       const els = document.querySelectorAll(sel);
@@ -134,21 +131,43 @@
         if (el.closest('nav, .sim-nav, #al-panel')) continue;
         if (!isVisibleControl(el)) continue;
         const t = normText(el.innerText || el.textContent);
-        if (t.includes('PATOLOGIA CLINICA')) return 'patologia';
-        if (t.includes('IMAGENOLOGIA')) return 'imagenologia';
         if (t.includes('ANATOMIA PATOLOGICA')) return 'anatomia';
+        if (t.includes('IMAGENOLOGIA')) return 'imagenologia';
+        if (t.includes('PATOLOGIA CLINICA')) return 'patologia';
       }
     }
 
-    // 3. Señal secundaria si el contenedor de sedación/contraste está realmente visible
+    // 3. Línea visible del título completo ("SOLICITUD DE EXAMENES AUXILIARES ... - IMAGENOLOGIA / PATOLOGIA CLINICA")
+    const rawLines = document.body ? String(document.body.innerText || '').split(/\r?\n/) : [];
+    for (const rawLine of rawLines) {
+      const line = normText(rawLine);
+      if (!line.includes('EXAMENES AUXILIARES')) continue;
+      if (line.includes('ANATOMIA PATOLOGICA')) return 'anatomia';
+      if (line.includes('IMAGENOLOGIA')) return 'imagenologia';
+      if (line.includes('PATOLOGIA CLINICA') || line.includes('LABORATORIO')) return 'patologia';
+    }
+
+    // 4. Campo GeneXus _SOLEXATIPEXACOD (en ESSI real: 01=Imagenología, 02=Patología Clínica, 03=Anatomía Patológica)
+    const tipExaEl = document.getElementById('_SOLEXATIPEXACOD') ||
+                     document.querySelector('input[name="_SOLEXATIPEXACOD"], select[name="_SOLEXATIPEXACOD"]');
+    if (tipExaEl) {
+      if (tipExaEl.tagName === 'SELECT' && tipExaEl.selectedOptions && tipExaEl.selectedOptions[0]) {
+        const optTxt = normText(tipExaEl.selectedOptions[0].textContent);
+        if (optTxt.includes('ANATOMIA')) return 'anatomia';
+        if (optTxt.includes('IMAGEN')) return 'imagenologia';
+        if (optTxt.includes('PATOLOGIA') || optTxt.includes('LABORATORIO')) return 'patologia';
+      }
+      const v = String(tipExaEl.value || '').trim().replace(/^0+/, '');
+      if (v === '1') return 'imagenologia';
+      if (v === '2') return 'patologia';
+      if (v === '3') return 'anatomia';
+    }
+
+    // 5. Señales secundarias por contenedores propios visibles
+    const tblCito = document.getElementById('TBL_INFO_COMP_CITO');
+    if (tblCito && isVisibleControl(tblCito)) return 'anatomia';
     const tblSeda = document.getElementById('TBL_SEDA_CONT');
     if (tblSeda && isVisibleControl(tblSeda)) return 'imagenologia';
-
-    // 4. Texto visible explícito del título completo
-    const bodyText = document.body ? normText(document.body.innerText || '') : '';
-    if (/EXAMENES AUXILIARES[^\n]*PATOLOGIA CLINICA/.test(bodyText)) return 'patologia';
-    if (/EXAMENES AUXILIARES[^\n]*IMAGENOLOGIA/.test(bodyText)) return 'imagenologia';
-    if (/EXAMENES AUXILIARES[^\n]*ANATOMIA PATOLOGICA/.test(bodyText)) return 'anatomia';
 
     return 'patologia';
   }
@@ -244,9 +263,9 @@
 
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const SPEEDS = {
-    turbo: { ms: 200, label: 'TURBO', badge: '▌▌▌ TURBO · 200ms' },
-    std:   { ms: 460, label: 'STD',   badge: '▌▌· ESTÁNDAR · 460ms' },
-    audit: { ms: 860, label: 'AUDIT', badge: '▌·· PAUSADO · 860ms' }
+    turbo: { ms: 200, label: 'TURBO', badge: '▌▌▌ TURBO · Directo sin flecha (200ms)' },
+    std:   { ms: 460, label: 'STD',   badge: '▌▌· ESTÁNDAR · Con flecha · precarga nombre (460ms)' },
+    audit: { ms: 860, label: 'AUDIT', badge: '▌·· PAUSADO · Con flecha · lento (860ms)' }
   };
 
   const EMPTY_ROW = () => ({ codigo: '', indicacion: '', omitido: false });
@@ -359,6 +378,7 @@
       basura: renderIconoOficial('🗑️', 14),
       copiar: renderIconoOficial('📋', 14),
       manual: renderIconoOficial('📖', 14),
+      bug: renderIconoOficial('🐞', 14),
       reset: renderIconoOficial('🔄', 14),
       sonido: renderIconoOficial('🔊', 14),
       silencio: renderIconoOficial('🔇', 14),
@@ -1268,14 +1288,25 @@
     return span ? (span.textContent || '').trim() : '';
   }
 
+  function esMensajeInformativoLab(txt) {
+    const t = normText(txt);
+    if (!t) return true;
+    return /\b(SE GRABO CON EXITO|GRABO CORRECTAMENTE|REGISTRO CON EXITO|AGREGO CORRECTAMENTE|OPERACION EXITOSA|GRABACION EXITOSA|CODIGO DE EXAMEN GRABADO|EXAMEN GRABADO|CODIGO DE EXAMEN INGRESADO ES VALIDO|INGRESADO ES VALIDO|EXAMEN ES VALIDO|CODIGO VALIDO)\b/.test(t);
+  }
+
   function detectarMensajeErrorGeneXus() {
-    const esMensajeExito = txt => /\b(SE GRAB[OÓ] CON [EÉ]XITO|GRAB[OÓ] CORRECTAMENTE|REGISTR[OÓ] CON [EÉ]XITO)\b/i.test(txt);
     const viewers = queryAllUnique(SELECTORS.errorViewer);
     for (const v of viewers) {
       const style = window.getComputedStyle(v);
       const visible = style.display !== 'none' && style.visibility !== 'hidden' && v.offsetParent !== null;
       const txt = (v.innerText || v.textContent || '').replace(/\s+/g, ' ').trim();
-      if (visible && txt && !esMensajeExito(txt)) return txt;
+      if (visible && txt) {
+        if (esMensajeInformativoLab(txt)) {
+          diagLog('gx_info_ignored', { txt });
+          continue;
+        }
+        return txt;
+      }
     }
 
     const textoDoc = document.body ? (document.body.innerText || '') : '';
@@ -1288,7 +1319,7 @@
       const m = textoDoc.match(re);
       if (m) {
         const matched = (m[1] || m[0]).trim();
-        if (matched && !esMensajeExito(matched)) return matched;
+        if (matched && !esMensajeInformativoLab(matched)) return matched;
       }
     }
     return null;
@@ -1320,10 +1351,16 @@
     actualizarVisual(stepIdx);
 
     const inputCodigo = await waitForCondition(() => queryFirst(SELECTORS.codigoInput, true), 4000);
-    const btnFlecha = queryFirst(SELECTORS.btnValidarCodigo, true) || await waitForCondition(() => queryFirst(SELECTORS.btnValidarCodigo, true), 1200);
+    const btnAgregarYaListo = queryFirst(SELECTORS.btnAgregarExamen, true);
     const esEstadoWC = Boolean(inputCodigo && /_SOLEXDCPSCOD$/i.test(inputCodigo.id || inputCodigo.name || ''));
+    // En TURBO con Estado 2 (Agregar Examen ya visible), se puede ir directo Código -> Agregar Examen sin pasar por la flecha
+    const modoDirectoSinFlecha = getSpeedMode() === 'turbo' && Boolean(btnAgregarYaListo && !btnAgregarYaListo.disabled);
+    const btnFlecha = modoDirectoSinFlecha
+      ? null
+      : (queryFirst(SELECTORS.btnValidarCodigo, true) || await waitForCondition(() => queryFirst(SELECTORS.btnValidarCodigo, true), 1200));
 
-    if (!inputCodigo || inputCodigo.disabled || (!btnFlecha && !esEstadoWC)) {
+    if (!inputCodigo || inputCodigo.disabled || (!btnFlecha && !esEstadoWC && !modoDirectoSinFlecha)) {
+      diagLog('fase_codigo_no_controls', { area: AREA, codigo: item.codigo, hasInput: Boolean(inputCodigo), hasFlecha: Boolean(btnFlecha), esEstadoWC });
       playSound('error');
       showToast('No se encontró el campo de código CPS ni el botón de validar en ESSI', 'error');
       detenerEmergencia(realIdx);
@@ -1332,6 +1369,7 @@
 
     const prevDesc = getDescripcionActualGX();
     const prevErr = detectarMensajeErrorGeneXus();
+    diagLog('fase_codigo_enter', { area: AREA, step: stepIdx + 1, total: queue.length, codigo: item.codigo, speed: getSpeedMode(), modoDirecto: modoDirectoSinFlecha });
     setValGX(inputCodigo, item.codigo);
 
     const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
@@ -1341,13 +1379,16 @@
     await wait(50);
     if (isPageUnloading || !getActivo()) return;
 
-    playSound('click');
     sessionStorage.setItem(STORAGE.fase, 'CONFIRMAR');
-    if (btnFlecha) {
+    if (modoDirectoSinFlecha) {
+      // Modo Turbo directo: salta la flecha de precarga y pasa inmediato a Agregar Examen
+      await wait(45);
+    } else if (btnFlecha) {
+      playSound('click');
       hacerClicRobusto(btnFlecha);
       await esperarRespuestaValidacion(prevDesc, prevErr, Math.max(getPauseMs() + 2000, 3600));
     } else {
-      // Estado 2 WC sin lupa visible: blur ya disparó validación GX
+      // Estado 2 WC sin flecha visible: blur ya disparó validación GX
       await esperarRespuestaValidacion(prevDesc, prevErr, Math.max(getPauseMs() + 900, 1400));
     }
 
@@ -1364,6 +1405,7 @@
 
     const msgErr = detectarMensajeErrorGeneXus();
     if (msgErr) {
+      diagLog('fase_confirmar_gx_error', { area: AREA, codigo: item.codigo, msgErr });
       playSound('error');
       showToast(`⚠️ [${item.codigo}] ${msgErr}`, 'error');
       detenerEmergencia(realIdx);
@@ -1374,6 +1416,7 @@
     const btnGrabar = queryFirst(SELECTORS.btnGrabar, true);
     const btnAccion = (btnAgregar && !btnAgregar.disabled) ? btnAgregar : ((btnGrabar && !btnGrabar.disabled) ? btnGrabar : null);
     if (!btnAccion) {
+      diagLog('fase_confirmar_no_btn', { area: AREA, codigo: item.codigo });
       playSound('error');
       showToast('No se encontró el botón Agregar Examen ni Grabar en ESSI', 'error');
       detenerEmergencia(realIdx);
@@ -1409,21 +1452,24 @@
     hacerClicRobusto(btnAccion);
 
     // Esperar confirmación real (recarga POST, error, aparición en grilla o limpieza del campo CPS) en vez de avanzar a ciegas
+    let confirmedBy = 'timeout';
     const saveDeadline = performance.now() + 6000;
     while (performance.now() < saveDeadline) {
       if (isPageUnloading || !getActivo()) return;
       const postSaveErr = detectarMensajeErrorGeneXus();
       if (postSaveErr && postSaveErr !== prevErr) {
+        diagLog('fase_confirmar_post_error', { area: AREA, codigo: item.codigo, postSaveErr });
         playSound('error');
         showToast(`⚠️ [${item.codigo}] ${postSaveErr}`, 'error');
         detenerEmergencia(realIdx);
         return;
       }
-      if (obtenerCodigosGrabadosSGSS().has(item.codigo)) break;
+      if (obtenerCodigosGrabadosSGSS().has(item.codigo)) { confirmedBy = 'grid'; break; }
       const curCodEl = queryFirst(SELECTORS.codigoInput, true);
-      if (codEnCampo && curCodEl && !String(curCodEl.value || '').trim()) break;
+      if (codEnCampo && curCodEl && !String(curCodEl.value || '').trim()) { confirmedBy = 'input_cleared'; break; }
       await wait(45);
     }
+    diagLog('fase_confirmar_done', { area: AREA, codigo: item.codigo, confirmedBy });
 
     if (isPageUnloading || !getActivo()) return;
     await wait(Math.max(getPauseMs(), 220));
@@ -1561,6 +1607,16 @@
     acSelectedIdx = -1;
   }
 
+  function enfocarFilaAlFinal(rowIdx) {
+    const target = document.querySelector(`#al-lista .al-item[data-i="${rowIdx}"] input.al-cod`);
+    if (!target) return;
+    target.focus();
+    try {
+      const len = target.value.length;
+      target.setSelectionRange(len, len);
+    } catch {}
+  }
+
   function agregarFilaVacia() {
     if (bloqueadoPorInyeccion()) return;
     const items = getItems();
@@ -1571,7 +1627,7 @@
     actualizarBotonInicioSegunSGSS();
     const inputs = document.querySelectorAll('#al-lista input.al-cod');
     if (inputs.length) {
-      const box = document.getElementById('al-lista');
+      const box = document.getElementById('al-lista-scroll') || document.getElementById('al-lista');
       if (box) box.scrollTop = box.scrollHeight;
       inputs[inputs.length - 1].focus();
     }
@@ -1618,6 +1674,7 @@
     playSound('pop');
     renderLista();
     actualizarBotonInicioSegunSGSS();
+    enfocarFilaAlFinal(rowIdx);
   }
 
   function renderAutocomplete(inputEl, query) {
@@ -1810,7 +1867,8 @@
     setHtml('al-menu-load-defaults', `${ICO.paquetes} ¿Deseas cargar paquetes base?`);
     setHtml('al-menu-clear', `${ICO.escoba} Vaciar lista`);
     setHtml('al-menu-delete', `${ICO.basura} Eliminar paquete`);
-    setHtml('al-menu-help', `${ICO.manual} Manual y atajos`);
+    setHtml('al-menu-help', `${ICO.manual} Manual`);
+    setHtml('al-menu-diag', `${ICO.bug} Diagnóstico .log`);
     setHtml('al-menu-factory', `${ICO.reset} Restaurar`);
     setHtml('al-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
     setHtml('al-wand-title-ico', ICO.magia);
@@ -2122,17 +2180,21 @@
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAutocomplete(); return; }
           if (e.key === 'Enter' && acSelectedIdx >= 0 && acResults[acSelectedIdx]) {
             e.preventDefault();
+            e.stopPropagation();
             selectAutocompleteItem(acResults[acSelectedIdx]);
+            if (e.shiftKey || e.ctrlKey || e.metaKey) agregarFilaVacia();
             return;
           }
         }
         if (e.key === 'Enter') {
           e.preventDefault();
+          e.stopPropagation();
+          const rowIdx = +e.target.dataset.i;
           e.target.dispatchEvent(new Event('change'));
-          if (e.ctrlKey || e.metaKey) {
+          if (e.shiftKey || e.ctrlKey || e.metaKey) {
             agregarFilaVacia();
           } else {
-            e.target.blur();
+            enfocarFilaAlFinal(rowIdx);
           }
         }
       });
@@ -2570,7 +2632,7 @@
     let dragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
     hdr.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button') || e.target.closest('#al-hdr-area-ico')) return;
       closeAutocomplete();
       dragging = true;
       panel.dataset.dragging = '1';
@@ -2623,7 +2685,7 @@
       <div id="al-full-content">
         <div id="al-header" title="Arrastrar panel · Alt+A mostrar/minimizar">
           <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span id="al-hdr-area-ico" style="display:inline-flex;align-items:center;">${ICO.area}</span>
+            <span id="al-hdr-area-ico" style="display:inline-flex;align-items:center;cursor:pointer;" title="Doble clic: cambiar velocidad · Turbo (directo), Estándar (con flecha), Pausado">${ICO.area}</span>
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(AREA_META.titulo)}</span>
           </div>
           <span class="al-drag-grip" title="Arrastrar ventana">⋮⋮</span>
@@ -2650,7 +2712,7 @@
             </div>
             <div id="al-lista"></div>
           </div>
-          <button type="button" id="al-btn-add-row" class="al-tab-btn" style="width:100%;">+ Añadir ${AREA_META.sustantivoSing.toLowerCase()}</button>
+          <button type="button" id="al-btn-add-row" class="al-tab-btn" style="width:100%;" title="Añadir fila vacía · Shift+Enter">+ Añadir ${AREA_META.sustantivoSing.toLowerCase()}</button>
         </div>
 
         <div class="al-action-row">
@@ -2718,7 +2780,8 @@
           </div>
 
           <div class="al-menu-row">
-            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">${ICO.manual} Manual y atajos</button>
+            <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">${ICO.manual} Manual</button>
+            <button type="button" id="al-menu-diag" class="al-tab-btn al-menu-btn" title="Descargar y copiar archivo .log técnico sin datos de pacientes">${ICO.bug} Diagnóstico .log</button>
             <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">${ICO.reset} Restaurar</button>
           </div>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
@@ -2744,7 +2807,7 @@
             <li><b>Deshacer y rehacer:</b> <code>Ctrl+Z</code> y <code>Ctrl+Y</code>.</li>
             <li><b>Etiqueta local:</b> <code>Ctrl+Clic derecho</code> sobre un examen personaliza su nombre; déjalo vacío para restaurar el nombre oficial.</li>
             <li><b>Muestra en laboratorio:</b> haz <b>clic derecho</b> sobre la etiqueta de muestra como <code>SANG</code> u <code>ORI</code> para cambiarla.</li>
-            <li><b>Atajos globales:</b> <code>Alt+A</code> minimiza o despliega · <code>Esc</code> detiene la carga · <code>Ctrl+Clic</code> en la burbuja inicia directo · <code>Ctrl+Enter</code> añade fila.</li>
+            <li><b>Atajos globales:</b> <code>Alt+A</code> minimiza o despliega · <code>Esc</code> detiene la carga · <code>Ctrl+Clic</code> en la burbuja inicia directo · <code>Shift+Enter</code> (o <code>Ctrl+Enter</code>) añade fila.</li>
           </ul>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.85;">
             ESSI Tools · ${escapeHtml(AREA_META.titulo)} v${APP_VERSION} · <b>Dr. Stanyyer Garcia</b>
@@ -2777,15 +2840,38 @@
         setTimeout(() => { if (acActiveInput === quickInp) closeAutocomplete(); }, 130);
       });
       quickInp.addEventListener('keydown', (e) => {
+        const wantsNewRow = e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.metaKey) && !e.altKey;
         if (acActiveInput === quickInp && acResults.length > 0) {
           if (e.key === 'ArrowDown') { e.preventDefault(); highlightAutocomplete(acSelectedIdx + 1); return; }
           if (e.key === 'ArrowUp') { e.preventDefault(); highlightAutocomplete(acSelectedIdx - 1); return; }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAutocomplete(); quickInp.blur(); return; }
           if (e.key === 'Enter' && acSelectedIdx >= 0 && acResults[acSelectedIdx]) {
             e.preventDefault();
+            e.stopPropagation();
             selectAutocompleteItem(acResults[acSelectedIdx]);
+            if (wantsNewRow) {
+              sessionStorage.setItem(STORAGE.editor, '1');
+              actualizarEditor();
+              agregarFilaVacia();
+            }
             return;
           }
+        }
+        if (wantsNewRow) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (quickInp.value.trim()) {
+            const cod = resolverEntradaLab(quickInp.value, '');
+            if (cod && cod.length >= 3) {
+              quickInp.value = '';
+              closeAutocomplete();
+              agregarDesdeBuscadorRapido({ codigo: cod });
+            }
+          }
+          sessionStorage.setItem(STORAGE.editor, '1');
+          actualizarEditor();
+          agregarFilaVacia();
+          return;
         }
         if (e.key === 'Enter' && quickInp.value.trim()) {
           e.preventDefault();
@@ -2800,6 +2886,19 @@
     }
 
     // Eventos principales del panel
+    const hdrAreaIco = document.getElementById('al-hdr-area-ico');
+    if (hdrAreaIco) {
+      hdrAreaIco.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const order = ['turbo', 'std', 'audit'];
+        const next = order[(order.indexOf(getSpeedMode()) + 1) % order.length];
+        setSpeedMode(next);
+        sincronizarMenuAcciones();
+        playSound(next);
+        notificarEstadoTemporal(`[ ${SPEEDS[next].badge} ]`);
+      });
+    }
     document.getElementById('al-btn-min').addEventListener('click', toggleMinimize);
     document.getElementById('al-mini').addEventListener('click', (e) => {
       if (e.ctrlKey || e.metaKey) {
@@ -2917,6 +3016,18 @@
       playSound('pop');
     });
 
+    const btnDiag = document.getElementById('al-menu-diag');
+    if (btnDiag) {
+      btnDiag.addEventListener('click', async () => {
+        closeAllModals();
+        playSound('pop');
+        if (typeof window.__ESSI_EXPORT_DIAG_LOG === 'function') {
+          const r = await window.__ESSI_EXPORT_DIAG_LOG(true);
+          notificarEstadoTemporal(r && r.ok ? (r.copied ? '✓ .log descargado y copiado' : '✓ .log descargado') : 'No se pudo generar el .log');
+        }
+      });
+    }
+
     document.getElementById('al-menu-factory').addEventListener('click', () => {
       if (bloqueadoPorInyeccion()) return;
       if (!confirm(`¿Borrar todos los paquetes guardados de ${AREA_META.titulo} y volver a empezar solo con BORRADOR?`)) return;
@@ -3003,6 +3114,26 @@
           actualizarVisual(getStepIdx());
           const sb = document.getElementById('al-status-text');
           if (sb) sb.textContent = textoResumenEstado();
+          return;
+        }
+      }
+
+      // Shift + Enter (o Ctrl + Enter): añadir nueva fila vacía y enfocarla
+      if (isOpen && e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.metaKey) && !e.altKey) {
+        const inPanel = Boolean(activeEl && panelEl.contains(activeEl));
+        const inTextarea = Boolean(activeEl && activeEl.tagName === 'TEXTAREA');
+        const inHostEditable = Boolean(!inPanel && isEditable);
+        const anyModal = ['al-wand-modal', 'al-menu-modal', 'al-help-modal'].some(id => {
+          const m = document.getElementById(id);
+          return m && m.style.display === 'flex';
+        });
+        if (!anyModal && !inTextarea && !inHostEditable) {
+          e.preventDefault();
+          if (sessionStorage.getItem(STORAGE.editor) !== '1') {
+            sessionStorage.setItem(STORAGE.editor, '1');
+            actualizarEditor();
+          }
+          agregarFilaVacia();
           return;
         }
       }

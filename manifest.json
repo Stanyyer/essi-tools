@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ESSI Tools",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Ahorra tiempo en ESSI de EsSalud: paquetes de recetas y exámenes, editor de texto con plantillas y monitor de tópico.",
   "icons": {
     "16": "icons/icon16.png",
@@ -68,7 +68,9 @@
       ],
       "exclude_matches": [
         "http://sgss.essalud/sgss/servlet/hbusmatselreccas*",
-        "https://sgss.essalud/sgss/servlet/hbusmatselreccas*"
+        "https://sgss.essalud/sgss/servlet/hbusmatselreccas*",
+        "http://sgss.essalud/sgss/servlet/hsolexaaux*",
+        "https://sgss.essalud/sgss/servlet/hsolexaaux*"
       ],
       "js": [
         "modules/auto-receta.js"

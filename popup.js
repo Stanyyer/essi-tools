@@ -4,11 +4,12 @@
   const MODULE_KEYS = ['mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor'];
   const APPEAR_KEYS = ['suite_skin', 'suite_icon_mode', 'suite_muted'];
   const HUD_KEYS = ['hud_service', 'hud_exam_mode', 'hud_custom_templates'];
-  const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'sgss_presets_backup', 'essi_welcome_dismissed'];
+  const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'ntfy_topics_by_scope', 'ntfy_active_scope', 'sgss_presets_backup', 'essi_welcome_dismissed'];
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const VALID_ICONS = ['noto', 'fluent'];
   const VALID_HUD_SERVICES = ['emergencia', 'medicina', 'cirugia', 'posoperado', 'ginecologia', 'obstetricia', 'pediatria', 'neonatologia', 'hospitalizacion'];
 
+  const elScopeSelect = document.getElementById('ntfy_scope_select');
   const elTopic = document.getElementById('ntfy_topic');
   const elShiftBadge = document.getElementById('shift_badge');
   const elBtnQr = document.getElementById('btn_qr_ntfy');
@@ -21,10 +22,16 @@
   const elNtfyStatus = document.getElementById('ntfy_status');
   const elBtnExport = document.getElementById('btn_export_json');
   const elBtnImport = document.getElementById('btn_import_json');
+  const elBtnDiagDownload = document.getElementById('btn_diag_download');
+  const elBtnDiagCopy = document.getElementById('btn_diag_copy');
   const elFileImport = document.getElementById('file_import_json');
   const elJsonStatus = document.getElementById('json_status');
   const elWelcomeCard = document.getElementById('welcome_card');
   const elBtnWelcomeOk = document.getElementById('btn_welcome_ok');
+
+  let currentScopeSlug = 'general';
+  let currentScopeLabel = 'General';
+  let knownScopesMap = {};
 
   function setStatus(el, msg, type = '') {
     if (!el) return;
@@ -89,25 +96,63 @@
     });
   }
 
-  function refreshShiftTopic(forceRotate = false, openQr = false) {
-    chrome.runtime.sendMessage({ type: 'SGSS_GET_SHIFT_TOPIC', forceRotate }, (res) => {
+  function renderScopeSelect(scopesMap, activeSlug, activeLabel) {
+    if (!elScopeSelect) return;
+    knownScopesMap = (scopesMap && typeof scopesMap === 'object') ? { ...scopesMap } : {};
+    const entries = Object.values(knownScopesMap).filter(e => e && e.scopeSlug);
+    if (activeSlug && !knownScopesMap[activeSlug]) {
+      entries.push({ scopeSlug: activeSlug, scopeLabel: activeLabel || activeSlug });
+    }
+    const nonGeneral = entries.filter(e => e.scopeSlug !== 'general');
+    if (nonGeneral.length === 0) {
+      elScopeSelect.style.display = 'none';
+      return;
+    }
+    entries.sort((a, b) => {
+      if (a.scopeSlug === 'general') return 1;
+      if (b.scopeSlug === 'general') return -1;
+      return String(a.scopeLabel || a.scopeSlug).localeCompare(String(b.scopeLabel || b.scopeSlug));
+    });
+    elScopeSelect.innerHTML = '';
+    entries.forEach(entry => {
+      const opt = document.createElement('option');
+      opt.value = entry.scopeSlug;
+      opt.textContent = `Tópico: ${entry.scopeLabel || entry.scopeSlug}`;
+      if (entry.scopeSlug === activeSlug) opt.selected = true;
+      elScopeSelect.appendChild(opt);
+    });
+    elScopeSelect.style.display = 'block';
+  }
+
+  function refreshShiftTopic(forceRotate = false, openQr = false, scopeSlugOverride = null, scopeLabelOverride = null) {
+    const reqSlug = scopeSlugOverride !== null ? scopeSlugOverride : currentScopeSlug;
+    const reqLabel = scopeLabelOverride !== null ? scopeLabelOverride : currentScopeLabel;
+    chrome.runtime.sendMessage({
+      type: 'SGSS_GET_SHIFT_TOPIC',
+      forceRotate,
+      scopeSlug: reqSlug,
+      scopeLabel: reqLabel
+    }, (res) => {
       const err = chrome.runtime.lastError;
       if (err || !res || !res.ok) return;
+      currentScopeSlug = res.scopeSlug || reqSlug || 'general';
+      currentScopeLabel = res.scopeLabel || reqLabel || 'General';
       if (elTopic) elTopic.value = res.topic || '';
       if (elShiftBadge && res.label) elShiftBadge.textContent = res.label;
+      renderScopeSelect(res.scopes, currentScopeSlug, currentScopeLabel);
       if (openQr || (elQrPanel && elQrPanel.classList.contains('open'))) {
         renderQrForTopic(res.topic, openQr);
       }
       if (forceRotate) {
-        setStatus(elNtfyStatus, 'Canal rotado. Escanea el nuevo QR.', 'ok');
+        setStatus(elNtfyStatus, `Canal rotado para ${currentScopeLabel}. Escanea el nuevo QR.`, 'ok');
       } else if (res.rotated) {
-        setStatus(elNtfyStatus, 'Nuevo turno detectado: canal renovado.', 'ok');
+        setStatus(elNtfyStatus, `Canal listo para ${currentScopeLabel}.`, 'ok');
       }
     });
   }
 
   function loadInitialState() {
-    chrome.storage.local.get(STORAGE_KEYS, (res) => {
+    chrome.storage.local.get(STORAGE_KEYS, async (res) => {
       const data = res || {};
       MODULE_KEYS.forEach((k) => {
         const el = document.getElementById(k);
@@ -115,8 +160,28 @@
       });
       syncAppearanceButtons(data.suite_skin || 'light', data.suite_icon_mode || 'noto', data.suite_muted || '0');
       if (elWelcomeCard) elWelcomeCard.classList.toggle('open', data.essi_welcome_dismissed !== true);
+
+      // Priorizar el tópico abierto en la pestaña activa de ESSI, o el último tópico activo guardado
+      const tabTop = await sendMessageToActiveTab({ type: 'SGSS_GET_ACTIVE_TOPICO' });
+      if (tabTop && tabTop.ok && tabTop.topico && tabTop.topico.slug && tabTop.topico.slug !== 'general') {
+        currentScopeSlug = tabTop.topico.slug;
+        currentScopeLabel = tabTop.topico.label || tabTop.topico.slug;
+      } else if (data.ntfy_active_scope && data.ntfy_active_scope.scopeSlug) {
+        currentScopeSlug = data.ntfy_active_scope.scopeSlug;
+        currentScopeLabel = data.ntfy_active_scope.scopeLabel || currentScopeSlug;
+      }
+      refreshShiftTopic(false, false, currentScopeSlug, currentScopeLabel);
     });
-    refreshShiftTopic(false, false);
+  }
+
+  if (elScopeSelect) {
+    elScopeSelect.addEventListener('change', () => {
+      const slug = elScopeSelect.value || 'general';
+      const entry = knownScopesMap[slug];
+      currentScopeSlug = slug;
+      currentScopeLabel = (entry && entry.scopeLabel) || slug;
+      refreshShiftTopic(false, Boolean(elQrPanel && elQrPanel.classList.contains('open')), currentScopeSlug, currentScopeLabel);
+    });
   }
 
   if (elBtnWelcomeOk) {
@@ -135,10 +200,15 @@
           syncAppearanceButtons(d.suite_skin || 'light', d.suite_icon_mode || 'noto', d.suite_muted || '0');
         });
       }
-      if (changes.ntfy_topic && elTopic) {
-        elTopic.value = String(changes.ntfy_topic.newValue || '');
-        if (elQrPanel && elQrPanel.classList.contains('open')) {
-          renderQrForTopic(elTopic.value, false);
+      if (changes.ntfy_topics_by_scope && changes.ntfy_topics_by_scope.newValue) {
+        const map = changes.ntfy_topics_by_scope.newValue;
+        const entry = map[currentScopeSlug];
+        renderScopeSelect(map, currentScopeSlug, (entry && entry.scopeLabel) || currentScopeLabel);
+        if (entry && entry.topic && elTopic) {
+          elTopic.value = String(entry.topic);
+          if (elQrPanel && elQrPanel.classList.contains('open')) {
+            renderQrForTopic(elTopic.value, false);
+          }
         }
       }
     });
@@ -217,14 +287,21 @@
       elBtnTest.disabled = true;
       setStatus(elNtfyStatus, 'Enviando prueba...', 'warn');
 
-      const title = 'ESSI Prueba Monitor de Topico';
-      const body = `Prueba operativa del canal de guardia\nSin datos de pacientes\nHora: ${hhmmss()}`;
+      const scopeTag = (currentScopeLabel && currentScopeLabel !== 'General') ? ` [${currentScopeLabel}]` : '';
+      const title = `ESSI${scopeTag} Prueba Monitor`;
+      const body = `Prueba operativa · ${currentScopeLabel || 'Topico'}\nSin datos de pacientes\nHora: ${hhmmss()}`;
 
       chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {
         void chrome.runtime.lastError;
       });
 
-      chrome.runtime.sendMessage({ type: 'SGSS_SEND_NTFY', title, body }, (r) => {
+      chrome.runtime.sendMessage({
+        type: 'SGSS_SEND_NTFY',
+        scopeSlug: currentScopeSlug,
+        scopeLabel: currentScopeLabel,
+        title,
+        body
+      }, (r) => {
         elBtnTest.disabled = false;
         const err = chrome.runtime.lastError;
         if (err) {
@@ -412,6 +489,77 @@
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       await processBackupFile(file);
     });
+  }
+
+  function buildDiagLogText(bgData, snapshot) {
+    const lines = [];
+    lines.push('============================================================');
+    lines.push('ESSI TOOLS · DIAGNÓSTICO TÉCNICO (SIN DATOS DE PACIENTES)');
+    lines.push(`Versión: ${bgData.version || '?'} | Fecha: ${bgData.generatedAt || new Date().toISOString()}`);
+    lines.push('============================================================');
+    lines.push('');
+    lines.push('[CONFIGURACIÓN]');
+    lines.push(JSON.stringify(bgData.config || {}, null, 2));
+    if (snapshot) {
+      lines.push('');
+      lines.push('[PANTALLA ACTIVA (SNAPSHOT DOM SIN PII)]');
+      lines.push(JSON.stringify(snapshot, null, 2));
+    }
+    lines.push('');
+    lines.push(`[EVENTOS RECIENTES (${(bgData.logs || []).length})]`);
+    for (const item of (bgData.logs || [])) {
+      const dataStr = item.data !== null && item.data !== undefined ? ` | ${JSON.stringify(item.data)}` : '';
+      lines.push(`${item.ts} [${item.mod}] ${item.ev} (${item.path || '-'})${dataStr}`);
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  async function collectAndExportDiag(mode) {
+    setStatus(elJsonStatus, 'Generando diagnóstico .log...', 'warn');
+    const bgData = await new Promise(resolve => {
+      chrome.runtime.sendMessage({ type: 'SGSS_DIAG_GET' }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) return resolve(null);
+        resolve(res);
+      });
+    });
+    if (!bgData) {
+      setStatus(elJsonStatus, 'No se pudo leer el registro técnico.', 'err');
+      return;
+    }
+    const snapResp = await sendMessageToActiveTab({ type: 'SGSS_CAPTURE_DIAG_SNAPSHOT' });
+    const snapshot = (snapResp && snapResp.ok && snapResp.snapshot) ? snapResp.snapshot : null;
+    const text = buildDiagLogText(bgData, snapshot);
+
+    if (mode === 'copy') {
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus(elJsonStatus, `Diagnóstico copiado (${(bgData.logs || []).length} eventos${snapshot ? ' + pantalla' : ''}).`, 'ok');
+      } catch {
+        setStatus(elJsonStatus, 'No se pudo copiar; usa Descargar .log.', 'warn');
+      }
+      return;
+    }
+
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const fname = `essi-tools-diag-${formatDateFile()}-${pad(d.getHours())}${pad(d.getMinutes())}.log`;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus(elJsonStatus, `Archivo .log descargado (${(bgData.logs || []).length} eventos${snapshot ? ' + pantalla' : ''}).`, 'ok');
+  }
+
+  if (elBtnDiagDownload) {
+    elBtnDiagDownload.addEventListener('click', () => collectAndExportDiag('download'));
+  }
+  if (elBtnDiagCopy) {
+    elBtnDiagCopy.addEventListener('click', () => collectAndExportDiag('copy'));
   }
 
   loadInitialState();
