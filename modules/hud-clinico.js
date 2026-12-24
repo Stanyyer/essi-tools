@@ -347,15 +347,18 @@
     function isClinicalNotesPage() {
       const p = (location.pathname || '').toLowerCase();
       const q = (location.search || '').toLowerCase();
-      if (p.includes('hatencmedhosp') || p.includes('hatencemetopico') || q.includes('vista=atencion')) {
-        return true;
-      }
-      // Si la página tiene textareas clínicos propios del SGSS y NO es Receta ni Ex. Aux. ni Tópico
-      if (p.includes('hregreceta') || p.includes('hsolexaaux') || p.includes('hbusatentopico') || p.includes('hbusmatselreccas')) {
+      // Excluir siempre Receta (hrecetaregmed / hregreceta*), Ex. Aux., Farmacia y Tópico
+      if (p.includes('hreceta') || p.includes('hregreceta') || p.includes('hsolexaaux') || p.includes('hbusatentopico') || p.includes('hbusmatselreccas')) {
         return false;
       }
       if (q.includes('vista=receta') || q.includes('vista=patologia') || q.includes('vista=imagenologia') || q.includes('vista=topico')) {
         return false;
+      }
+      if (document.getElementById('ar-panel') || document.getElementById('al-panel') || document.getElementById('sgss-hud-v22')) {
+        return false;
+      }
+      if (p.includes('hatencmedhosp') || p.includes('hatencemetopico') || q.includes('vista=atencion')) {
+        return true;
       }
       const tas = [...document.querySelectorAll('textarea')].filter(ta => !isExtensionTextarea(ta) && ta.offsetParent !== null);
       return tas.length > 0;
@@ -550,9 +553,10 @@
           letter-spacing: 0.25px;
           box-shadow: 0 8px 22px -4px rgba(15, 23, 42, 0.22);
           cursor: pointer;
-          transition: transform 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+          opacity: 0.35;
+          transition: opacity 0.16s ease, transform 0.12s ease, border-color 0.12s ease, color 0.12s ease;
         }
-        #ess-hud-launcher:hover { transform: translateY(-1px); border-color: #3b5bdb; color: #2b44b8; }
+        #ess-hud-launcher:hover, #ess-hud-launcher:focus-visible { opacity: 1; transform: translateY(-1px); border-color: #3b5bdb; color: #2b44b8; }
         #ess-hud-launcher svg { width: 14px; height: 14px; flex-shrink: 0; }
         .ess-snip-section {
           margin-top: 3px;
