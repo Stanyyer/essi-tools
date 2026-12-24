@@ -65,33 +65,55 @@
     .hdr-logo-wrap::after {
       content: "";
       position: absolute;
-      inset: -40%;
+      inset: -45%;
       background: linear-gradient(
         118deg,
         rgba(255, 255, 255, 0) 24%,
-        rgba(103, 232, 249, 0.42) 38%,
-        rgba(255, 255, 255, 0.68) 48%,
-        rgba(240, 171, 252, 0.44) 58%,
-        rgba(253, 224, 71, 0.30) 66%,
-        rgba(255, 255, 255, 0) 78%
+        rgba(14, 165, 233, 0.45) 37%,
+        rgba(99, 102, 241, 0.50) 46%,
+        rgba(217, 70, 239, 0.42) 55%,
+        rgba(245, 158, 11, 0.36) 64%,
+        rgba(255, 255, 255, 0) 76%
       );
-      transform: translateX(-115%) rotate(8deg);
+      transform: translateX(-125%) rotate(10deg);
       pointer-events: none;
-      mix-blend-mode: screen;
+      mix-blend-mode: multiply;
       animation: essiHoloSweep 5.5s ease-in-out infinite;
     }
-    .hdr:hover .hdr-logo-wrap::after {
-      animation: essiHoloHover 0.9s ease-out 1;
+    .hdr-logo-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -45%;
+      background: linear-gradient(
+        118deg,
+        rgba(255, 255, 255, 0) 40%,
+        rgba(255, 255, 255, 0.85) 50%,
+        rgba(255, 255, 255, 0) 60%
+      );
+      transform: translateX(-125%) rotate(10deg);
+      pointer-events: none;
+      z-index: 2;
+      animation: essiHoloSweep 5.5s ease-in-out infinite;
+    }
+    .hdr:hover .hdr-logo-wrap::after,
+    .hdr:hover .hdr-logo-wrap::before {
+      animation: essiHoloHover 0.85s ease-out 1;
+    }
+    .hdr:hover .hdr-logo-wrap {
+      box-shadow:
+        0 4px 12px rgba(11, 21, 56, 0.45),
+        0 0 0 1px rgba(165, 180, 252, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
     }
     @keyframes essiHoloSweep {
-      0%, 72% { transform: translateX(-125%) rotate(8deg); opacity: 0; }
-      78% { opacity: 0.95; }
-      96% { transform: translateX(125%) rotate(8deg); opacity: 0.85; }
-      100% { transform: translateX(135%) rotate(8deg); opacity: 0; }
+      0%, 70% { transform: translateX(-130%) rotate(10deg); opacity: 0; }
+      76% { opacity: 0.9; }
+      95% { transform: translateX(130%) rotate(10deg); opacity: 0.85; }
+      100% { transform: translateX(140%) rotate(10deg); opacity: 0; }
     }
     @keyframes essiHoloHover {
-      0% { transform: translateX(-120%) rotate(8deg); opacity: 0.95; }
-      100% { transform: translateX(125%) rotate(8deg); opacity: 0; }
+      0% { transform: translateX(-125%) rotate(10deg); opacity: 1; }
+      100% { transform: translateX(135%) rotate(10deg); opacity: 0; }
     }
     .hdr-logo {
       width: 28px;
@@ -272,7 +294,7 @@
     html[data-ar-skin="win95"] .hdr { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; border-radius: 0; border: 2px outset #fff; }
     html[data-ar-skin="win95"] .hdr-logo { filter: none; }
     html[data-ar-skin="win95"] .hdr-logo-wrap { border-radius: 0; box-shadow: none; }
-    html[data-ar-skin="win95"] .hdr-logo-wrap::after { display: none; }
+    html[data-ar-skin="win95"] .hdr-logo-wrap::after, html[data-ar-skin="win95"] .hdr-logo-wrap::before { display: none; }
     html[data-ar-skin="win95"] .ver { background: #c0c0c0; color: #000080; border-radius: 0; border: 1px solid #fff; }
     html[data-ar-skin="win95"] .card { background: #c0c0c0; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; }
     html[data-ar-skin="win95"] .shift-pill { background: #dfdfdf; color: #000080; border-radius: 0; border: 1px solid #808080; }
@@ -290,7 +312,7 @@
         <span class="hdr-logo-wrap"><img src="icons/logo-popup.png" class="hdr-logo" alt=""></span>
         <span class="hdr-title">ESSI Tools</span>
       </span>
-      <span class="ver">v3.0.1</span>
+      <span class="ver">v3.0.2</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
@@ -347,7 +369,6 @@
         <option value="triaje">TRIAJE</option>
         <option value="enfermeria">ENFERMERIA</option>
         <option value="obstetricia">OBSTETRICIA</option>
-        <option value="general">General</option>
       </select>
       <input
         type="text"
@@ -380,7 +401,7 @@
       <div class="section-title"><span>Respaldo y nube</span></div>
       <div class="sync-row">
         <label class="sync-label"><input type="checkbox" id="cloud_sync_enabled" checked>Sincronizar con mi cuenta</label>
-        <button type="button" id="btn_cloud_sync_now" class="btn" style="padding:4px 8px;font-size:10.5px;">Sincronizar</button>
+        <button type="button" id="btn_cloud_sync_now" class="btn" title="Sincronizar ahora" aria-label="Sincronizar ahora" style="width:26px;height:24px;padding:0;font-size:13px;line-height:1;">↻</button>
       </div>
       <div id="cloud_status" class="status" style="margin-top:0;margin-bottom:6px;min-height:13px;" aria-live="polite"></div>
       <div class="btn-row-2">

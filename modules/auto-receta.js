@@ -2819,7 +2819,6 @@
       setHtml('ar-menu-delete', `${ICO.basura} Eliminar paquete`);
       setHtml('ar-menu-copy-packs', `${ICO.copiar} Copiar paquetes`);
       setHtml('ar-menu-paste-packs', `${ICO.pegar} Pegar paquetes`);
-      setHtml('ar-menu-download-json', `${ICO.exp} Guardar respaldo`);
       setHtml('ar-menu-help', `${ICO.manual} Manual`);
       setHtml('ar-menu-telemetry', `${ICO.bug} Diagnóstico`);
       setHtml('ar-menu-factory-reset', `${ICO.fabrica} Restaurar`);
@@ -4778,13 +4777,10 @@
             </div>
 
             <div class="ar-menu-sec">
-              <div class="ar-menu-lbl"><span>Respaldo rápido</span></div>
-              <div class="ar-menu-row" style="margin-bottom:4px;">
+              <div class="ar-menu-lbl"><span>Compartir paquetes</span></div>
+              <div class="ar-menu-row">
                 <button type="button" id="ar-menu-copy-packs" class="ar-tab-btn ar-menu-btn">${ICO.copiar} Copiar paquetes</button>
                 <button type="button" id="ar-menu-paste-packs" class="ar-tab-btn ar-menu-btn">${ICO.pegar} Pegar paquetes</button>
-              </div>
-              <div class="ar-menu-row">
-                <button type="button" id="ar-menu-download-json" class="ar-tab-btn ar-menu-btn">${ICO.exp} Guardar respaldo</button>
               </div>
             </div>
 
@@ -5102,10 +5098,6 @@
       document.getElementById('ar-menu-paste-packs').addEventListener('click', () => {
         cerrarMenu();
         App.UI.importarDatos();
-      });
-      document.getElementById('ar-menu-download-json').addEventListener('click', () => {
-        cerrarMenu();
-        App.UI.exportarDatos();
       });
 
       // Motor

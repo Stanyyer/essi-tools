@@ -1043,14 +1043,13 @@
         <div class="ess-snip-section" id="ess-snip-section">
           <div class="ess-snip-hdr">
             <span>Textos rápidos</span>
-            <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:9.5px;">Alt+Shift+1..9</span>
+            <button type="button" class="ess-hud-mini-btn" id="ess-btn-manage-snip" style="padding:1px 6px;font-size:10px;line-height:1.3;">+ Editar</button>
           </div>
           <div class="ess-snip-list" id="ess-snip-list"></div>
         </div>
         <div class="ess-hud-footer">
           <div style="display:flex;gap:4px;">
             <button type="button" class="ess-hud-mini-btn" id="ess-btn-edit-tpl">Plantillas</button>
-            <button type="button" class="ess-hud-mini-btn" id="ess-btn-manage-snip">Textos</button>
             <button type="button" class="ess-hud-mini-btn" id="ess-btn-help-hud" title="Abrir manual" aria-label="Abrir manual">?</button>
           </div>
           <span style="font-size:10px;opacity:0.72;font-family:'JetBrains Mono',Consolas,monospace;">Ctrl+Espacio</span>
@@ -1357,12 +1356,7 @@
       const listEl = hud.querySelector('#ess-snip-list');
       if (!listEl) return;
       if (!customSnippets.length) {
-        listEl.innerHTML = '<button type="button" class="ess-snip-empty" id="ess-snip-add-first">+ Programar texto rápido</button>';
-        const btn = listEl.querySelector('#ess-snip-add-first');
-        if (btn) {
-          btn.addEventListener('mousedown', e => e.preventDefault());
-          btn.addEventListener('click', () => openSnippetManager());
-        }
+        listEl.innerHTML = '<div class="ess-snip-hint" style="padding:3px 6px;">Sin textos guardados · usa <b>+ Editar</b> arriba.</div>';
         return;
       }
       listEl.innerHTML = customSnippets.map((s, idx) => {

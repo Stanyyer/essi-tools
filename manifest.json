@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ESSI Tools",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Extensión para agilizar recetas, exámenes auxiliares, notas clínicas y seguimiento de tópico en ESSI de EsSalud.",
   "icons": {
     "16": "icons/icon16.png",

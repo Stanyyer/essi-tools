@@ -1,6 +1,6 @@
 # Guía de publicación en tiendas — ESSI Tools
 
-Los paquetes compilados se generan automáticamente en `dist-v3.0.1/` ejecutando:
+Los paquetes compilados se generan automáticamente en `dist-v3.0.2/` ejecutando:
 
 ```powershell
 "C:\Program Files\Inkscape\bin\python.exe" tools/build_stores.py
@@ -10,9 +10,9 @@ Esto crea tres archivos separados sin modificar el `manifest.json` de desarrollo
 
 | Archivo | Destino | Notas |
 | :--- | :--- | :--- |
-| `essi-tools-v3.0.1-chrome-edge.zip` | Chrome Web Store y Microsoft Edge Add-ons | `manifest.json` en la raíz, sin orígenes `localhost` ni `file://` |
-| `essi-tools-v3.0.1-firefox.zip` | Mozilla Add-ons (AMO) | `manifest.json` en la raíz, `background.scripts` y `browser_specific_settings.gecko` con `data_collection_permissions: { required: ["none"] }` |
-| `essi-tools-v3.0.1-local.zip` | Instalación manual descomprimida | Incluye soporte para `simulador/simulador-sgss-v4.html` |
+| `essi-tools-v3.0.2-chrome-edge.zip` | Chrome Web Store y Microsoft Edge Add-ons | `manifest.json` en la raíz, sin orígenes `localhost` ni `file://` |
+| `essi-tools-v3.0.2-firefox.zip` | Mozilla Add-ons (AMO) | `manifest.json` en la raíz, `background.scripts` y `browser_specific_settings.gecko` con `data_collection_permissions: { required: ["none"] }` |
+| `essi-tools-v3.0.2-local.zip` | Instalación manual descomprimida | Incluye soporte para `simulador/simulador-sgss-v4.html` |
 
 ---
 
@@ -33,7 +33,7 @@ Esto crea tres archivos separados sin modificar el `manifest.json` de desarrollo
 ## 1. Microsoft Edge Add-ons (prioridad 1 — gratis)
 
 1. Crear cuenta de desarrollador en [Microsoft Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview) (sin costo).
-2. Pulsar **Create new extension** y subir **`essi-tools-v3.0.1-chrome-edge.zip`**.
+2. Pulsar **Create new extension** y subir **`essi-tools-v3.0.2-chrome-edge.zip`**.
 3. Completar descripción, categoría, iconos, capturas y URL de privacidad (`PRIVACY.md`).
 4. En notas para el revisor, explicar brevemente que la extensión opera solo sobre la intranet `sgss.essalud` y que puede probarse en el simulador público del repositorio.
 5. Enviar a revisión (suele aprobarse en pocos días).
@@ -44,7 +44,7 @@ Esto crea tres archivos separados sin modificar el `manifest.json` de desarrollo
 
 1. Iniciar sesión en [Mozilla Add-ons Developer Hub](https://addons.mozilla.org/developers/) (sin costo).
 2. Pulsar **Submit a New Add-on** → elegir distribución **On this site** (pública).
-3. Subir **`essi-tools-v3.0.1-firefox.zip`**.
+3. Subir **`essi-tools-v3.0.2-firefox.zip`**.
 4. Cuando pregunte si el código está minificado u ofuscado, elegir **No** (es JavaScript puro legible, sin build step).
 5. Completar descripción, capturas, correo de soporte y política de privacidad.
 6. Confirmar la declaración de datos: la extensión no recopila ni transmite datos personales (`required: ["none"]`).
@@ -55,7 +55,7 @@ Esto crea tres archivos separados sin modificar el `manifest.json` de desarrollo
 ## 3. Chrome Web Store (prioridad 3 — pago único de \$5 USD)
 
 1. Entrar al [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) y abonar el registro único de **\$5 USD**.
-2. Pulsar **New item** y subir **`essi-tools-v3.0.1-chrome-edge.zip`**.
+2. Pulsar **New item** y subir **`essi-tools-v3.0.2-chrome-edge.zip`**.
 3. En la pestaña **Privacy practices**, justificar cada permiso de forma concisa:
    - `storage`: guarda paquetes personalizados, plantillas, textos rápidos y preferencias (con sincronización opcional vía `chrome.storage.sync`).
    - `notifications`: muestra avisos locales del navegador cuando ingresa un paciente a tópico.

@@ -67,3 +67,8 @@
 - [x] **Favicon multi-navegador:** generado `favicon.ico` (`16×16` y `48×48`) y añadido `<link rel="icon">` / `<link rel="shortcut icon">` en `ntfy.html`, `manual.html`, `index.html` y `popup.html`.
 - [x] **Empaquetador para tiendas (`tools/build_stores.py`):** genera paquetes separados `chrome-edge.zip` (Chrome Web Store y Edge Add-ons, sin orígenes `localhost`/`file://`), `firefox.zip` (Firefox 140+ / AMO con `browser_specific_settings.gecko` y `data_collection_permissions: { required: ["none"] }`) y `local.zip` (con simulador local).
 - [x] **GitHub Sponsor y perfil de autor:** añadido `.github/FUNDING.yml` (`ko_fi: stanyyergarcia`), sección destacada *Apoyar el proyecto en Ko-fi* en `README.md`, y datos actualizados de autoría (UNC, Cajamarca, Perú y correo `sgarciaa20_1@unc.edu.pe`).
+
+## Fase 13 — Limpieza de Redundancias y Brillo Holográfico (v3.0.2 — Completada)
+- [x] **Editor de Texto:** unificado el acceso a *Textos rápidos* en el botón `+ Editar` de su propia cabecera (eliminado el botón duplicado `Textos` del pie).
+- [x] **Auto-Receta:** retirado `Guardar respaldo` duplicado del menú interno; se conserva `Copiar paquetes` / `Pegar paquetes` bajo *Compartir paquetes*.
+- [x] **Popup:** ocultada la opción `General` del desplegable de tópicos cuando existen tópicos reales, botón de sincronización compactado a `↻`, y efecto holográfico visible nuevamente sobre el logo blanco (`mix-blend-mode: multiply` + destello especular).

@@ -14,7 +14,7 @@ import os
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(os.path.dirname(ROOT), 'dist-v3.0.1')
+DIST_BASE = os.path.dirname(ROOT)
 
 INCLUDE_FILES = [
     'background.js',
@@ -100,7 +100,8 @@ def main():
     with open(os.path.join(ROOT, 'manifest.json'), 'r', encoding='utf-8') as f:
         base_manifest = json.load(f)
     ver = base_manifest['version']
-    os.makedirs(OUT_DIR, exist_ok=True)
+    out_dir = os.path.join(DIST_BASE, f'dist-v{ver}')
+    os.makedirs(out_dir, exist_ok=True)
 
     targets = [
         (f'essi-tools-v{ver}-chrome-edge.zip', make_store_chromium_manifest(base_manifest), ''),
@@ -109,7 +110,7 @@ def main():
     ]
 
     for filename, m_obj, prefix in targets:
-        zp = os.path.join(OUT_DIR, filename)
+        zp = os.path.join(out_dir, filename)
         write_zip(zp, m_obj, prefix)
         count, size, parsed = verify_zip(zp, prefix)
         bg = parsed.get('background', {})

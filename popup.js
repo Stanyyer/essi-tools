@@ -56,7 +56,9 @@
 
   function getSelectedTopico() {
     if (!elTopicoSelect) return { slug: 'general', label: 'General' };
-    const slug = String(elTopicoSelect.value || 'general').trim() || 'general';
+    const firstOpt = elTopicoSelect.options && elTopicoSelect.options[0];
+    const fallbackSlug = firstOpt ? firstOpt.value : 'general';
+    const slug = String(elTopicoSelect.value || fallbackSlug).trim() || fallbackSlug;
     const opt = elTopicoSelect.selectedOptions && elTopicoSelect.selectedOptions[0];
     const label = opt ? String(opt.textContent || slug).trim() : slug;
     return { slug, label };
@@ -64,6 +66,7 @@
 
   function ensureTopicoOption(slug, label) {
     if (!elTopicoSelect || !slug) return;
+    if (slug === 'general' && elTopicoSelect.options.length > 0) return;
     const exists = [...elTopicoSelect.options].some(o => o.value === slug);
     if (!exists) {
       const opt = document.createElement('option');
@@ -189,7 +192,7 @@
       if (data.ntfy_topics_by_scope && typeof data.ntfy_topics_by_scope === 'object') {
         Object.entries(data.ntfy_topics_by_scope).forEach(([k, v]) => ensureTopicoOption(k, v && v.label));
       }
-      if (data.ntfy_last_topico_slug && elTopicoSelect) {
+      if (data.ntfy_last_topico_slug && data.ntfy_last_topico_slug !== 'general' && elTopicoSelect) {
         ensureTopicoOption(data.ntfy_last_topico_slug, data.ntfy_last_topico_label);
         elTopicoSelect.value = data.ntfy_last_topico_slug;
       }
