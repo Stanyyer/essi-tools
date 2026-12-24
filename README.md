@@ -5,23 +5,30 @@
 <h1 align="center">ESSI Tools</h1>
 
 <p align="center">
-  Extensión para navegadores Chromium diseñada para agilizar el flujo de trabajo en el sistema ESSI de EsSalud.<br>
+  Extensión para Chrome, Edge, Firefox, Brave y Opera diseñada para agilizar el flujo de trabajo en el sistema ESSI de EsSalud.<br>
   <a href="https://stanyyer.github.io/essi-tools/">Sitio web</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html">Manual completo</a> ·
-  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.0</a> ·
-  <a href="https://ko-fi.com/stanyyergarcia">Ko-fi</a>
+  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.1</a> ·
+  <a href="https://ko-fi.com/stanyyergarcia">Apoyar el proyecto en Ko-fi</a>
 </p>
 
-**ESSI Tools** es una extensión gratuita desarrollada en JavaScript nativo (Manifest V3) que se puede instalar en Google Chrome, Microsoft Edge, Brave y Opera. Su objetivo es reducir la repetición de pasos en la prescripción de recetas, la solicitud de exámenes auxiliares, la redacción de notas clínicas y el seguimiento de pacientes en tópico dentro de `sgss.essalud`.
+<p align="center">
+  <a href="https://ko-fi.com/stanyyergarcia"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Apoyar el proyecto en Ko-fi" height="36"></a>
+</p>
+
+**ESSI Tools** es una extensión gratuita desarrollada en JavaScript nativo (Manifest V3) compatible con navegadores Chromium (Google Chrome, Microsoft Edge, Brave y Opera) y con **Mozilla Firefox**. Su objetivo es reducir la repetición de pasos en la prescripción de recetas, la solicitud de exámenes auxiliares, la redacción de notas clínicas y el seguimiento de pacientes en tópico dentro de `sgss.essalud`.
 
 El procesamiento ocurre de forma local en el navegador del usuario y no envía historias clínicas a servidores externos.
 
 ## Cómo instalarla
 
-1. Descargar el archivo `essi-tools-v3.0.0.zip` desde la sección de [Releases](https://github.com/Stanyyer/essi-tools/releases/latest).
+1. Descargar el paquete correspondiente desde la sección de [Releases](https://github.com/Stanyyer/essi-tools/releases/latest):
+   - `essi-tools-v3.0.1-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
+   - `essi-tools-v3.0.1-firefox.zip` para Mozilla Firefox.
+   - `essi-tools-v3.0.1-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
 2. Descomprimir el contenido en una carpeta fija del equipo.
-3. Abrir `chrome://extensions` en Chrome o `edge://extensions` en Edge y activar **Modo de desarrollador**.
-4. Pulsar **Cargar descomprimida** y seleccionar la carpeta que contiene el archivo `manifest.json`.
+3. **En Chrome, Edge, Brave u Opera:** abrir `chrome://extensions` o `edge://extensions`, activar **Modo de desarrollador**, pulsar **Cargar descomprimida** y seleccionar la carpeta que contiene `manifest.json`.
+4. **En Firefox:** abrir `about:debugging#/runtime/this-firefox`, pulsar **Cargar complemento temporal** y seleccionar el archivo `manifest.json` dentro del paquete de Firefox.
 
 Para probar la extensión fuera de la red del hospital, se puede habilitar *Permitir acceso a URL de archivos* y abrir `simulador/simulador-sgss-v4.html`.
 
@@ -29,7 +36,7 @@ Para probar la extensión fuera de la red del hospital, se puede habilitar *Perm
 
 Al instalar la extensión, Auto-Receta, Auto-Laboratorio y Auto-Imágenes inician únicamente con la pestaña **BORRADOR**, que se abre con un solo clic. Esto permite armar órdenes temporales sin llenar la barra de pestañas con paquetes innecesarios. Si se desean ejemplos iniciales, el menú de ajustes de cada módulo incluye la opción **¿Deseas cargar paquetes base?**.
 
-Los paquetes personalizados, plantillas de examen físico, textos rápidos programados y preferencias de tema se sincronizan opcionalmente con la cuenta de Chrome o Edge mediante `chrome.storage.sync`. También pueden respaldarse y restaurarse en un archivo `.json` arrastrándolo sobre el popup de la extensión.
+Los paquetes personalizados, plantillas de examen físico, textos rápidos programados y preferencias de tema se sincronizan opcionalmente con la cuenta del navegador mediante `chrome.storage.sync`. También pueden respaldarse y restaurarse en un archivo `.json` arrastrándolo sobre el popup de la extensión.
 
 ## Qué hace cada herramienta
 
@@ -68,20 +75,37 @@ Al pulsar **QR**, se genera un código que abre [ntfy.html](https://stanyyer.git
 
 ESSI Tools no tiene servidores propios ni recopila datos personales de pacientes. La sincronización en la nube se limita a paquetes, plantillas, textos rápidos y preferencias de interfaz mediante `chrome.storage.sync`. Los detalles completos se encuentran en [PRIVACY.md](PRIVACY.md).
 
+## Apoyar el proyecto en Ko-fi
+
+ESSI Tools es gratuito y se mantiene de forma independiente. Si la extensión te ahorra tiempo en guardia o consulta, puedes apoyar el proyecto de manera voluntaria en Ko-fi. Los aportes se destinan al registro único en **Chrome Web Store**, al mantenimiento de los catálogos locales y a la compatibilidad continua con Chrome, Edge y Firefox.
+
+<p align="center">
+  <a href="https://ko-fi.com/stanyyergarcia">
+    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Apoyar el proyecto en Ko-fi" height="44">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://ko-fi.com/stanyyergarcia"><strong>ko-fi.com/stanyyergarcia</strong></a>
+</p>
+
 ## Estructura del proyecto
 
 ```text
 .
-├── manifest.json            # Configuración MV3 (v3.0.0)
+├── manifest.json            # Configuración MV3 base (v3.0.1)
 ├── background.js            # Service Worker: ntfy por tópico/turno, sync en la nube y apertura de manual
 ├── popup.html / popup.js    # Panel global, selector de tópico, QR, respaldo y sincronización
 ├── manual.html / .css / .js # Manual en formato biblioteca con índice lateral y sección del autor
 ├── index.html               # Página pública para GitHub Pages
 ├── ntfy.html                # Página puente móvil para abrir o copiar el canal ntfy
+├── favicon.ico              # Icono multi-resolución (16×16 y 48×48)
+├── .github/FUNDING.yml      # Botón Sponsor de GitHub vinculado a Ko-fi
+├── tools/build_stores.py    # Empaquetador para Chrome Web Store, Edge Add-ons, Firefox AMO y local
 ├── modules/                 # Módulos: auto-receta, auto-laboratorio, hud-clinico, monitor-topico, presets-bridge, qr-offline
 ├── data/                    # Catálogos locales, fuentes offline, iconos y estilos
 ├── icons/                   # Iconos de la extensión y logo de cabecera
-├── docs/                    # Contrato DOM GeneXus, arquitectura y notas de publicación
+├── docs/                    # Contrato DOM GeneXus, arquitectura y guía de publicación en tiendas
 ├── simulador/               # Simulador local multi-pantalla
 ├── PRIVACY.md               # Política de privacidad
 └── ROADMAP.md               # Registro de versiones
@@ -89,6 +113,6 @@ ESSI Tools no tiene servidores propios ni recopila datos personales de pacientes
 
 ---
 
-by [Stanyyer Garcia](https://stanyyer.github.io/essi-tools/manual.html#about-me) (*Stanyyer Isai Garcia Aguilar*) · [Apoyar en Ko-fi](https://ko-fi.com/stanyyergarcia)
+by [Stanyyer Garcia](https://stanyyer.github.io/essi-tools/manual.html#about-me) (*Stanyyer Isai Garcia Aguilar*) · Estudiante de Medicina, Universidad Nacional de Cajamarca (UNC), Cajamarca, Perú · [sgarciaa20_1@unc.edu.pe](mailto:sgarciaa20_1@unc.edu.pe)
 
 *Cada prescripción, orden de examen o texto clínico debe ser revisado y confirmado por el profesional antes de guardarlo o imprimirlo en ESSI.*

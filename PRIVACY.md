@@ -2,7 +2,7 @@
 
 **Última actualización:** Diciembre de 2026  
 **Autor:** Stanyyer Isai Garcia Aguilar  
-**Aplicación:** Extensión ESSI Tools para navegadores Chromium (Manifest V3)
+**Aplicación:** Extensión ESSI Tools para navegadores Chromium y Mozilla Firefox (Manifest V3)
 
 ---
 
@@ -41,4 +41,4 @@ El módulo **Monitor de Tópico** ofrece alertas opcionales hacia un canal tempo
 
 ## 5. Contacto
 
-Para dudas, sugerencias o reporte de incidencias relacionadas con privacidad o seguridad, contactar al autor a través del repositorio oficial en [GitHub](https://github.com/Stanyyer/essi-tools).
+Para dudas, sugerencias o reporte de incidencias relacionadas con privacidad o seguridad, escribir a [sgarciaa20_1@unc.edu.pe](mailto:sgarciaa20_1@unc.edu.pe) o abrir una incidencia en el repositorio oficial en [GitHub](https://github.com/Stanyyer/essi-tools).

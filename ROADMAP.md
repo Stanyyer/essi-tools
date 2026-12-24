@@ -62,3 +62,8 @@
 - [x] **Manual Biblioteca (`manual.html` / `manual.css` / `manual.js`):** documentación completa con índice jerárquico lateral, buscador en vivo, scroll-spy, tema claro/oscuro, sección **Sobre el autor** (`by Stanyyer Garcia`) y enlace a Ko-fi.
 - [x] **Sincronización en la nube (`chrome.storage.sync`):** sincronización automática de paquetes, plantillas, textos rápidos y preferencias entre equipos con la cuenta de Chrome/Edge (límite 90 KB, sin datos de pacientes ni canales `ntfy`), más respaldo JSON v5.
 - [x] **Publicación web:** añadida página inicial `index.html` para GitHub Pages, QR apuntando a `https://stanyyer.github.io/essi-tools/ntfy.html` y `README.md` / `PRIVACY.md` reescritos en estilo enciclopédico sobrio.
+
+## Fase 12 — Favicon, Firefox AMO, Autoría UNC y Empaquetado de Tiendas (v3.0.1 — Completada)
+- [x] **Favicon multi-navegador:** generado `favicon.ico` (`16×16` y `48×48`) y añadido `<link rel="icon">` / `<link rel="shortcut icon">` en `ntfy.html`, `manual.html`, `index.html` y `popup.html`.
+- [x] **Empaquetador para tiendas (`tools/build_stores.py`):** genera paquetes separados `chrome-edge.zip` (Chrome Web Store y Edge Add-ons, sin orígenes `localhost`/`file://`), `firefox.zip` (Firefox 140+ / AMO con `browser_specific_settings.gecko` y `data_collection_permissions: { required: ["none"] }`) y `local.zip` (con simulador local).
+- [x] **GitHub Sponsor y perfil de autor:** añadido `.github/FUNDING.yml` (`ko_fi: stanyyergarcia`), sección destacada *Apoyar el proyecto en Ko-fi* en `README.md`, y datos actualizados de autoría (UNC, Cajamarca, Perú y correo `sgarciaa20_1@unc.edu.pe`).

@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Manual de ESSI Tools</title>
-  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/icon48.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/icon16.png">
+  <link rel="shortcut icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="icons/icon128.png">
   <link rel="stylesheet" href="manual.css">
 </head>
 <body>
@@ -21,7 +24,7 @@
           <img src="icons/icon48.png" alt="">
           <span>ESSI Tools</span>
         </a>
-        <span class="sb-ver">v3.0.0</span>
+        <span class="sb-ver">v3.0.1</span>
       </div>
       <div class="sb-search-wrap">
         <input type="search" id="toc-search" placeholder="Filtrar contenido..." aria-label="Filtrar contenido del manual">
@@ -100,7 +103,7 @@
     <main class="main">
       <article class="article">
         <h1 class="article-title">Manual de ESSI Tools</h1>
-        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome y Microsoft Edge orientada al sistema ESSI de EsSalud. Versión 3.0.0.</p>
+        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome, Microsoft Edge y Mozilla Firefox orientada al sistema ESSI de EsSalud. Versión 3.0.1.</p>
 
         <section class="doc-sec" id="introduccion">
           <h2>1. Introducción</h2>
@@ -120,15 +123,14 @@
           <h2>2. Instalación y primer uso</h2>
 
           <h3 id="inst-navegadores">Navegadores compatibles</h3>
-          <p>ESSI Tools funciona en navegadores basados en Chromium: Google Chrome, Microsoft Edge, Brave y Opera.</p>
+          <p>ESSI Tools funciona en navegadores basados en Chromium (Google Chrome, Microsoft Edge, Brave y Opera) y en <strong>Mozilla Firefox</strong> (versión 140 o superior) mediante su paquete específico.</p>
 
           <h3 id="inst-pasos">Pasos de instalación</h3>
           <ol>
-            <li>Descargar el paquete <code>essi-tools-v3.0.0.zip</code> desde la página de <a href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">publicaciones de GitHub</a>.</li>
+            <li>Descargar el paquete correspondiente desde las <a href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">publicaciones de GitHub</a>: <code>essi-tools-v3.0.1-local.zip</code> para Chrome, Edge, Brave u Opera, o <code>essi-tools-v3.0.1-firefox.zip</code> para Firefox.</li>
             <li>Descomprimir el archivo en una carpeta fija del equipo, por ejemplo en <em>Documentos</em>.</li>
-            <li>Abrir la dirección <code>chrome://extensions</code> en Chrome o <code>edge://extensions</code> en Edge.</li>
-            <li>Activar la opción <strong>Modo de desarrollador</strong>.</li>
-            <li>Pulsar <strong>Cargar descomprimida</strong> y seleccionar la carpeta que contiene el archivo <code>manifest.json</code>.</li>
+            <li><strong>En Chrome, Edge, Brave u Opera:</strong> abrir <code>chrome://extensions</code> o <code>edge://extensions</code>, activar <strong>Modo de desarrollador</strong>, pulsar <strong>Cargar descomprimida</strong> y seleccionar la carpeta que contiene <code>manifest.json</code>.</li>
+            <li><strong>En Firefox:</strong> abrir <code>about:debugging#/runtime/this-firefox</code>, pulsar <strong>Cargar complemento temporal</strong> y elegir el archivo <code>manifest.json</code> dentro del paquete de Firefox. Para instalación permanente se utiliza el paquete firmado desde Mozilla Add-ons.</li>
             <li>Fijar el icono de ESSI Tools en la barra del navegador para acceder a los ajustes globales, los temas y la sincronización.</li>
           </ol>
 
@@ -296,19 +298,20 @@
           <h2>11. Sobre el autor</h2>
           <div class="author-card">
             <h3>Stanyyer Garcia</h3>
-            <p><strong>Stanyyer Isai Garcia Aguilar</strong> es el autor y mantenedor de ESSI Tools. El proyecto surgió para reducir el tiempo invertido en tareas repetitivas de digitación en el sistema ESSI de EsSalud, con foco en la rapidez de uso en guardia, la privacidad de los pacientes y el funcionamiento directo en los navegadores de escritorio habituales.</p>
-            <p>El código fuente y las publicaciones oficiales se mantienen en GitHub de forma gratuita. Si la herramienta resulta útil en tu trabajo diario, puedes dejar un apoyo voluntario en Ko-fi o reportar mejoras desde el repositorio.</p>
+            <p><strong>Stanyyer Isai Garcia Aguilar</strong> es estudiante de Medicina en la <strong>Universidad Nacional de Cajamarca (UNC)</strong>, en Cajamarca, Perú, y autor de ESSI Tools. El proyecto surgió para reducir el tiempo invertido en tareas repetitivas de digitación en el sistema ESSI de EsSalud, priorizando la rapidez en guardia, la privacidad de los pacientes y la compatibilidad con navegadores de escritorio habituales.</p>
+            <p>El código fuente y las publicaciones oficiales se mantienen en GitHub de forma gratuita. Para consultas, reportes técnicos o sugerencias puedes escribir a <a href="mailto:sgarciaa20_1@unc.edu.pe">sgarciaa20_1@unc.edu.pe</a>. Si el proyecto te resulta útil, puedes apoyarlo de forma voluntaria en Ko-fi.</p>
             <div class="link-row">
-              <a class="btn-link primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi</a>
+              <a class="btn-link primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar el proyecto en Ko-fi</a>
               <a class="btn-link" href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>
               <a class="btn-link" href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">Descargar última versión</a>
+              <a class="btn-link" href="mailto:sgarciaa20_1@unc.edu.pe">sgarciaa20_1@unc.edu.pe</a>
             </div>
           </div>
         </section>
 
         <footer class="doc-footer">
-          <span>ESSI Tools v3.0.0 · by <a href="#about-me">Stanyyer Garcia</a></span>
-          <span><a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Ko-fi</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+          <span>ESSI Tools v3.0.1 · by <a href="#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
+          <span><a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar el proyecto en Ko-fi</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
         </footer>
       </article>
     </main>
