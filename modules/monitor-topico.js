@@ -56,8 +56,11 @@
     let seenMap = new Map(); // Map<key, lastSeenTs>
     let scanning = false;
     let booted = false;
+    let filterWatcherBound = false;
+    let wasAtendidosMode = false;
     let tableRoot = null;
     let lastNew = 0;
+    let pendingCount = 0;
     let logLines = [];
     let notifyQueue = Promise.resolve();
     let activeNtfyTopic = CFG.NTFY_TOPIC_DEFAULT;
@@ -83,51 +86,148 @@
       const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
       return `${ymd}-${code}`;
     };
-    function diagLog(ev, data = null) {
-      try {
-        if (typeof window.__ESSI_DIAG_PUSH === 'function') {
-          window.__ESSI_DIAG_PUSH('monitor', ev, data);
-        }
-      } catch {}
-    }
-
+    const KNOWN_TOPICOS_RE = /\b(TRIAJE|MEDICINA|PEDIATRIA|GINECOLOGIA|TRAUMATOLOGIA|CIRUGIA|SHOCK\s*TRAUMA|OBSERVACION|ENFERMERIA|OBSTETRICIA)\b/i;
     const findTopicoSelect = () => {
-      const direct = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD, select[id$="_TOPEMECOD"], select[name$="_TOPEMECOD"]');
+      const direct = document.querySelector(
+        'select[name*="TOPEME" i], select[id*="TOPEME" i], select[name*="TOPICO" i], select[id*="TOPICO" i]'
+      );
       if (direct) return direct;
-      const selects = Array.from(document.querySelectorAll('select'));
+      const selects = [...document.querySelectorAll('select')];
       for (const sel of selects) {
-        const row = sel.closest('tr, td, div');
-        if (row && /t[oó]pico\s*:/i.test(row.textContent || '')) return sel;
-        const opts = Array.from(sel.options || []).map(o => (o.textContent || '').toUpperCase());
-        if (opts.some(t => /PEDIATRIA|MEDICINA|SHOCK TRAUMA|TRIAJE|GINECOLOGIA/.test(t))) return sel;
+        const opts = [...sel.options].map(o => (o.textContent || '').trim());
+        if (opts.filter(t => KNOWN_TOPICOS_RE.test(t)).length >= 2) return sel;
+      }
+      for (const sel of selects) {
+        const td = sel.closest('td');
+        const prevTxt = td && td.previousElementSibling ? (td.previousElementSibling.textContent || '') : '';
+        if (/t[oó]pico/i.test(prevTxt)) return sel;
       }
       return null;
     };
-
-    const getTopicoMeta = () => {
-      const sel = findTopicoSelect();
-      if (!sel) return { code: '', label: 'General', slug: 'general' };
-      const opt = sel.selectedOptions && sel.selectedOptions[0];
-      const rawLabel = opt ? (opt.textContent || '').replace(/\s+/g, ' ').trim() : '';
-      const code = String(sel.value || '').trim();
-      if (!rawLabel || /^\[?\s*seleccionar\s*\]?$/i.test(rawLabel)) {
-        return { code, label: 'General', slug: 'general' };
-      }
-      const slug = rawLabel
+    const normalizeTopicoSlug = raw => {
+      const cleaned = String(raw || '')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 28) || 'general';
-      return { code, label: rawLabel, slug };
+        .replace(/^t_/, '')
+        .replace(/[^a-z0-9]+/g, '')
+        .slice(0, 18);
+      if (!cleaned || cleaned === 'default' || cleaned === 'seleccionar') return 'general';
+      return cleaned;
     };
+    const getTopicoInfo = () => {
+      const sel = findTopicoSelect();
+      if (sel && sel.selectedOptions && sel.selectedOptions[0]) {
+        const optTxt = norm(sel.selectedOptions[0].textContent || '');
+        if (optTxt && !/^\[?seleccionar\]?$/i.test(optTxt)) {
+          const slug = normalizeTopicoSlug(optTxt);
+          return { scope: `t_${slug}`, slug, label: optTxt };
+        }
+      }
+      const inp = document.querySelector('input[name="_TOPEMECOD"], #_TOPEMECOD');
+      const raw = inp ? String(inp.value || '').trim() : '';
+      const slug = normalizeTopicoSlug(raw);
+      return { scope: slug === 'general' ? 't_default' : `t_${slug}`, slug, label: slug === 'general' ? 'General' : slug.toUpperCase() };
+    };
+    const getTopicoScope = () => getTopicoInfo().scope;
 
-    const getTopicoScope = () => {
-      const meta = getTopicoMeta();
-      return meta.slug && meta.slug !== 'general' ? `t_${meta.slug}` : 't_default';
+    const plainUpper = s => norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const getRadioLabelText = (el) => {
+      if (!el) return '';
+      const bits = [];
+      if (el.labels && el.labels.length) {
+        for (const l of el.labels) bits.push(l.textContent || '');
+      }
+      if (el.id) {
+        for (const l of document.querySelectorAll('label[for]')) {
+          if (l.getAttribute('for') === el.id) bits.push(l.textContent || '');
+        }
+      }
+      const wrap = el.closest && el.closest('label');
+      if (wrap) bits.push(wrap.textContent || '');
+      if (el.getAttribute) {
+        for (const attr of ['aria-label', 'title', 'alt']) {
+          const v = el.getAttribute(attr);
+          if (v) bits.push(v);
+        }
+      }
+      let sib = el.nextSibling;
+      for (let i = 0; sib && i < 4; i++, sib = sib.nextSibling) {
+        if (sib.nodeType === 3) bits.push(sib.nodeValue || '');
+        else if (sib.nodeType === 1) {
+          if (sib.matches && sib.matches('input[type="radio"], input[type="checkbox"]')) break;
+          bits.push(sib.innerText || sib.textContent || '');
+          const img = sib.querySelector && sib.querySelector('img[alt]');
+          if (img) bits.push(img.getAttribute('alt') || '');
+        }
+      }
+      let txt = norm(bits.join(' '));
+      if (!txt && el.parentElement) {
+        const p = el.parentElement;
+        const next = p.nextElementSibling;
+        const sibTxt = next && next.tagName === 'TD' ? norm(next.innerText || next.textContent || '') : '';
+        const ownTxt = norm(p.innerText || p.textContent || '');
+        if (sibTxt && sibTxt.length <= 30) txt = sibTxt;
+        else if (ownTxt && ownTxt.length <= 60) txt = ownTxt;
+      }
+      return txt;
     };
+    const getTipoAtencionMode = () => {
+      const radios = [...document.querySelectorAll('input[type="radio"]')];
+      for (const r of radios) {
+        if (!r.checked) continue;
+        const t = plainUpper(getRadioLabelText(r));
+        if (/\bATENDID/.test(t)) return 'atendidos';
+        if (/\bPENDIENTE/.test(t)) return 'pendientes';
+      }
+      // Respaldo: radios GeneXus con valores A (Atendidos) / P (Pendientes)
+      const byName = new Map();
+      for (const r of radios) {
+        const g = r.name || '__single';
+        if (!byName.has(g)) byName.set(g, []);
+        byName.get(g).push(r);
+      }
+      for (const group of byName.values()) {
+        if (group.length < 2) continue;
+        const vals = group.map(r => plainUpper(r.value || ''));
+        if (!(vals.includes('A') && vals.includes('P'))) continue;
+        const checked = group.find(r => r.checked);
+        if (!checked) continue;
+        return plainUpper(checked.value || '') === 'A' ? 'atendidos' : 'pendientes';
+      }
+      return '';
+    };
+    const isAtendidosMode = () => getTipoAtencionMode() === 'atendidos';
     const scopedKey = base => `${base}_${getTopicoScope()}`;
+    const getQrMode = () => (lsGet('essi_ntfy_qr_mode', 'app') === 'web' ? 'web' : 'app');
+    const setQrMode = m => lsSet('essi_ntfy_qr_mode', m === 'web' ? 'web' : 'app');
+    const NTFY_LANDING_BASE = 'https://stanyyer.github.io/essi-tools/ntfy.html';
+    const buildNtfyQrUrl = (topic, topicoLabel, mode = getQrMode()) => {
+      const clean = String(topic || '').trim();
+      if (!clean) return '';
+      const disp = String(topicoLabel || 'Topico').replace(/\s+/g, ' ').trim().slice(0, 32);
+      if (mode === 'web') return `ntfy://ntfy.sh/${encodeURIComponent(clean)}?display_name=${encodeURIComponent('ESSI ' + disp)}`;
+      return `${NTFY_LANDING_BASE}#t=${encodeURIComponent(clean)}&n=${encodeURIComponent(disp)}`;
+    };
+    const syncDetectedTopicos = () => {
+      try {
+        const sel = findTopicoSelect();
+        if (!sel || !sel.options) return;
+        const list = [];
+        const seen = new Set();
+        for (const opt of sel.options) {
+          const label = norm(opt.textContent || '');
+          if (!label || /^\[?seleccionar\]?$/i.test(label)) continue;
+          const slug = normalizeTopicoSlug(label);
+          if (!slug || seen.has(slug)) continue;
+          seen.add(slug);
+          list.push({ slug, label });
+        }
+        if (list.length >= 2 && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+          chrome.storage.local.set({ ntfy_detected_topicos: list });
+        }
+      } catch {}
+    };
     const fmtTs = ts => {
       if (!ts) return '--:--';
       const d = new Date(ts);
@@ -193,15 +293,16 @@
     }
 
     function loadNtfyTopicFromStorage(forceRotate = false) {
+      const tInfo = getTopicoInfo();
       return new Promise(resolve => {
-        const meta = getTopicoMeta();
         try {
           if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
             chrome.runtime.sendMessage({
               type: 'SGSS_GET_SHIFT_TOPIC',
               forceRotate,
-              scopeSlug: meta.slug,
-              scopeLabel: meta.label
+              topicoScope: tInfo.slug,
+              topicoLabel: tInfo.label,
+              persistAsLast: true
             }, (res) => {
               const err = chrome.runtime.lastError;
               if (!err && res && res.ok) {
@@ -209,9 +310,8 @@
                 activeNtfyTopic = String(res.topic || '').trim();
                 activeShiftLabel = String(res.label || '');
                 if (res.rotated && prev && prev !== activeNtfyTopic) {
-                  addLog(`Nuevo canal · ${meta.label}`, 'warn');
+                  addLog(`Nuevo canal [${tInfo.label}]`, 'warn');
                 }
-                diagLog('ntfy_topic_loaded', { scopeSlug: meta.slug, scopeLabel: meta.label, rotated: Boolean(res.rotated) });
                 renderMonitorQR();
                 refreshHUD();
                 resolve(activeNtfyTopic);
@@ -237,11 +337,41 @@
         box.style.display = 'none';
         return;
       }
-      const meta = getTopicoMeta();
-      const url = `https://ntfy.sh/${activeNtfyTopic}`;
-      const scopeTag = meta.label && meta.label !== 'General' ? `${meta.label} · ` : '';
+      const tInfo = getTopicoInfo();
+      const mode = getQrMode();
+      const url = buildNtfyQrUrl(activeNtfyTopic, tInfo.label, mode);
+      const hint = mode === 'app'
+        ? 'Escanea con Android o iPhone para abrir la página del canal'
+        : 'Enlace directo para la app ntfy en Android';
       try {
-        box.innerHTML = `<div class="sgss-qr-svg">${window.EssiQR.toSvg(url, 136, 4)}</div><div class="sgss-qr-txt">${escapeHtml(scopeTag)}${escapeHtml(activeShiftLabel || 'Guardia actual')} · Rota 08:00/20:00</div>`;
+        box.innerHTML = `
+          <div style="font-size:10.5px;font-weight:800;color:#1e3a8a;margin-bottom:4px;">${escapeHtml(tInfo.label)}</div>
+          <div class="sgss-qr-svg">${window.EssiQR.toSvg(url, 136, 4)}</div>
+          <div style="display:flex;gap:4px;justify-content:center;margin-top:5px;">
+            <button type="button" class="sgss-qr-mode-btn${mode === 'app' ? ' is-active' : ''}" data-qrmode="app" style="padding:2px 6px;font-size:10px;border-radius:5px;border:1px solid #94a3b8;background:${mode === 'app' ? '#3b5bdb' : '#f8fafc'};color:${mode === 'app' ? '#fff' : '#1e293b'};cursor:pointer;font-weight:700;">Móvil</button>
+            <button type="button" class="sgss-qr-mode-btn${mode === 'web' ? ' is-active' : ''}" data-qrmode="web" style="padding:2px 6px;font-size:10px;border-radius:5px;border:1px solid #94a3b8;background:${mode === 'web' ? '#3b5bdb' : '#f8fafc'};color:${mode === 'web' ? '#fff' : '#1e293b'};cursor:pointer;font-weight:700;">Directo ntfy</button>
+            <button type="button" class="sgss-qr-copy-btn" style="padding:2px 6px;font-size:10px;border-radius:5px;border:1px solid #94a3b8;background:#f8fafc;color:#1e293b;cursor:pointer;font-weight:700;">Copiar canal</button>
+          </div>
+          <div class="sgss-qr-txt">${escapeHtml(activeShiftLabel || 'Guardia actual')} · Rota 08:00/20:00</div>
+          <div style="margin-top:2px;font-size:9.5px;color:#475569;">${escapeHtml(hint)}</div>
+        `;
+        box.querySelectorAll('.sgss-qr-mode-btn').forEach(btn => {
+          btn.onclick = () => {
+            setQrMode(btn.dataset.qrmode);
+            renderMonitorQR();
+          };
+        });
+        const copyBtn = box.querySelector('.sgss-qr-copy-btn');
+        if (copyBtn) {
+          copyBtn.onclick = () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(activeNtfyTopic).then(() => {
+                copyBtn.textContent = 'Copiado ✓';
+                setTimeout(() => { copyBtn.textContent = 'Copiar canal'; }, 1400);
+              }).catch(() => {});
+            }
+          };
+        }
         box.style.display = 'block';
       } catch {
         box.style.display = 'none';
@@ -251,15 +381,15 @@
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return;
-        if (changes.ntfy_topics_by_scope && changes.ntfy_topics_by_scope.newValue) {
-          const meta = getTopicoMeta();
-          const entry = changes.ntfy_topics_by_scope.newValue[meta.slug];
+        if (changes.ntfy_topics_by_scope) {
+          const map = changes.ntfy_topics_by_scope.newValue || {};
+          const slug = getTopicoInfo().slug;
+          const entry = map && map[slug];
           if (entry && entry.topic && entry.topic !== activeNtfyTopic) {
             activeNtfyTopic = String(entry.topic).trim();
-            if (entry.label) activeShiftLabel = String(entry.label);
             renderMonitorQR();
             refreshHUD();
-            addLog(`Canal actualizado · ${meta.label}`, 'info');
+            addLog(`Canal [${entry.label || slug}] actualizado`, 'info');
           }
         }
         if (changes.suite_skin && document.documentElement) {
@@ -362,14 +492,18 @@
     }
 
     const hasSeen = key => !!key && seenMap.has(key);
+    const getRowKeys = row => (row && row.key ? [row.key] : []);
+    const hasSeenRow = row => getRowKeys(row).some(hasSeen);
 
     function touchVisibleSeen(rows) {
       const ts = now();
       let touched = false;
       for (const row of rows) {
-        if (row.key && seenMap.has(row.key)) {
-          seenMap.set(row.key, ts);
-          touched = true;
+        for (const k of getRowKeys(row)) {
+          if (seenMap.has(k)) {
+            seenMap.set(k, ts);
+            touched = true;
+          }
         }
       }
       return touched;
@@ -474,9 +608,24 @@
       return inp ? norm(inp.value) : '';
     }
 
+    function getGridHeaderIndexes(root) {
+      const scope = (root && root.closest && root.closest('table')) || root;
+      if (!scope) return { estadoIdx: -1, atencIdx: -1 };
+      const trs = [...scope.querySelectorAll('tr')].slice(0, 8);
+      for (const tr of trs) {
+        const hs = [...tr.querySelectorAll('th,td')].map(td => plainUpper(td.innerText));
+        if (!hs.some(t => /\bESTADO\b|\bPRIORIDAD\b|APELLIDOS/.test(t))) continue;
+        const estadoIdx = hs.findIndex(t => /^ESTADO\b/.test(t));
+        const atencIdx = hs.findIndex(t => /ATENCION MEDICA|CON ATENCION/.test(t));
+        if (estadoIdx >= 0 || atencIdx >= 0) return { estadoIdx, atencIdx };
+      }
+      return { estadoIdx: -1, atencIdx: -1 };
+    }
+
     function getAllPatientRows(forceRescan = false) {
       const root = locateTableRoot(forceRescan);
       if (!root) return [];
+      const hdrIdx = getGridHeaderIndexes(root);
       const trs = root.querySelectorAll('tr');
       const out = [];
       for (const tr of trs) {
@@ -514,10 +663,21 @@
 
         if (score < 5 || ingresoTs <= 0 || !nombre) continue;
 
+        const estadoIdx = hdrIdx.estadoIdx >= 0 ? hdrIdx.estadoIdx : 8;
+        const estadoVisible = norm(cells[estadoIdx] || '');
+        const gxEstadoTxt = norm(gxEstado || '');
+        const estadoTxt = estadoVisible || gxEstadoTxt;
+        const estadoNorm = plainUpper(estadoTxt);
+        // "EN TOPICO NO ATENDIDO" es pendiente: contiene ATENDIDO pero NO es atendido
+        const atendido = /\bATENDID/.test(estadoNorm) && !/\bNO\s+ATENDID/.test(estadoNorm);
+
         // Clave única: priorizar Acto Médico (único incluso para RN, CE, Pasaporte o sin DNI)
-        const key = gxActoMed
-          ? `ACT:${gxActoMed}`
-          : `${docId || (actoMed ? `ACT:${actoMed}` : `NOM:${lnorm(nombre)}`)}__${ingreso}`;
+        // Guardar claves alternas (documento y nombre) para reconocer al mismo paciente aunque
+        // SGSS muestre u oculte el Acto Médico al cambiar entre Atendidos y Pendientes.
+        const actoNorm = norm(gxActoMed) || (/^[A-Za-z0-9-]{4,}$/.test(norm(cells[5])) ? norm(cells[5]) : '');
+        const key = actoNorm
+          ? `ACT:${actoNorm}`
+          : (docId ? `${docId}__${ingreso}` : (nombre ? `NOM:${lnorm(nombre)}__${ingreso}` : ''));
 
         out.push({
           tr,
@@ -530,7 +690,8 @@
           hcl: actoMed,
           topico: gxTopico || cells[6] || '',
           prioridad: gxPrioridad || cells[7] || '',
-          estado: gxEstado || cells[8] || '',
+          estado: estadoTxt,
+          atendido,
           hasLabReady: Boolean(tr.querySelector('a[onclick*="VERRESULTADO"]')),
           ingresoTs,
           key,
@@ -552,13 +713,26 @@
 
     function rolloverDailyIfNeeded(rows) {
       const slot = getCurrentShiftSlot();
-      if (getStartDay() === slot) return;
-      const anchorTs = Math.max(getStartTs(), computeAnchorTimestamp(rows));
+      const slotChanged = Boolean(getStartDay()) && getStartDay() !== slot;
+      const savedAt = getStartSavedAt();
+      const aged = savedAt > 0 && (now() - savedAt) > CFG.START_MAX_AGE_MS;
+      if (!slotChanged && !aged) return false;
+      // Nuevo turno: la base y los vistos se reinician de verdad
+      clearSeen();
+      const list = Array.isArray(rows) ? rows : [];
+      const keys = [...new Set(list.filter(r => r && r.key && !r.atendido).map(r => r.key))];
+      if (keys.length > 0) rememberMany(keys, keys);
+      const anchorTs = computeAnchorTimestamp(list);
       setStartTs(anchorTs);
       setStartDay(slot);
       setStartSavedAt(now());
-      persistSeen((rows || []).map(r => r.key));
-      addLog(`Cambio de turno aplicado · ${slot}`, 'info');
+      setCalibrated(list.length > 0);
+      lastNew = 0;
+      addLog(
+        `Cambio de turno: base reiniciada ${fmtTs(now())} · ${keys.length} pac.`,
+        'warn'
+      );
+      return true;
     }
 
     let audioUnlockBound = false;
@@ -723,7 +897,7 @@
             <div class="meta"><div class="count">${CFG.REFRESH_SEC}s</div><div class="status" aria-live="polite">Iniciando...</div><div class="badge" style="background:rgba(31,41,55,.55)">Sin nuevos</div></div>
           </div>
           <div class="bar-wrap"><div class="bar"></div></div>
-          <div class="subline"><span>Base: <span class="start-hhmm">--:--</span></span><span>Vistos: <span class="seen-count">0</span></span></div>
+          <div class="subline"><span title="Hora en que se reinició la base (cambio de turno o Reset)">Base: <span class="start-hhmm">--:--</span></span><span>Vistos: <span class="seen-count">0</span></span></div>
           <div class="ntfy-row" title="Clic para activar o pausar alertas al celular"><span class="ntfy-topic-label"></span><span class="ntfy-state">ON</span></div>
           <div class="sgss-qr-box"></div>
           <div class="sgss-log"></div>
@@ -775,6 +949,12 @@
       };
       p.querySelector('.btn-test').onclick = () => sendTestNtfy();
       p.querySelector('.btn-reset').onclick = () => {
+        if (isAtendidosMode()) {
+          lastNew = 0;
+          addLog('Modo Atendidos: monitor inactivo · no se resetea', 'warn');
+          refreshHUD('Atendidos · en espera');
+          return;
+        }
         const rows = getAllPatientRows(true);
         const anchorTs = computeAnchorTimestamp(rows);
         setStartTs(anchorTs);
@@ -782,14 +962,15 @@
         setStartSavedAt(now());
         setCalibrated(rows.length > 0);
         clearSeen();
+        updatePendingCount(rows);
         if (rows.length > 0) {
-          const keys = rows.map(r => r.key);
+          const keys = [...new Set(rows.flatMap(getRowKeys))];
           rememberMany(keys, keys);
         }
         lastNew = 0;
         addLog(
           rows.length > 0
-            ? `Base reseteada ${fmtTs(anchorTs)} · ${rows.length} pac.`
+            ? `Base reseteada ${fmtTs(now())} · ${rows.length} pac.`
             : 'Base reseteada · tabla vacía, calibrará luego',
           'warn'
         );
@@ -820,18 +1001,17 @@
       const ob = document.getElementById(UI.OPEN_ID);
       if (!p || !ob) return;
       const enabled = getEnabled();
-      const st = status !== undefined ? status : (enabled ? (lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando') : 'Pausado');
-      p.querySelector('.count').textContent = `${countdown}s`;
+      const atMode = isAtendidosMode();
+      let st = status !== undefined ? status : (enabled ? (lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando') : 'Pausado');
+      if (atMode && enabled) st = 'Atendidos · en espera';
+      p.querySelector('.count').textContent = atMode ? '--' : `${countdown}s`;
       p.querySelector('.status').textContent = st;
       p.querySelector('.btn-toggle').textContent = enabled ? 'Pausar' : 'Reanudar';
       p.querySelector('.btn-audio').textContent = getAudioEnabled() ? 'Mutear' : 'Quitar mute';
-      p.querySelector('.start-hhmm').textContent = getStartTs() ? fmtTs(getStartTs()) : '--:--';
-      p.querySelector('.seen-count').textContent = String(seenMap.size);
-      const hdrTitle = p.querySelector('.hdr-row span');
-      if (hdrTitle) {
-        const meta = getTopicoMeta();
-        hdrTitle.textContent = (meta.label && meta.label !== 'General') ? `MONITOR · ${meta.label}` : 'MONITOR DE TÓPICO';
-      }
+      p.querySelector('.start-hhmm').textContent = getStartSavedAt()
+        ? fmtTs(getStartSavedAt())
+        : (getStartTs() ? fmtTs(getStartTs()) : '--:--');
+      p.querySelector('.seen-count').textContent = String(pendingCount);
       const topicEl = p.querySelector('.ntfy-topic-label');
       if (topicEl) {
         topicEl.textContent = activeNtfyTopic ? activeNtfyTopic : 'Generando canal...';
@@ -843,7 +1023,10 @@
         ntfyState.style.color = active ? '#34d399' : (getNtfyEnabled() ? '#fbbf24' : '#f87171');
       }
       const badge = p.querySelector('.badge');
-      if (!enabled) {
+      if (atMode) {
+        badge.textContent = 'En espera';
+        badge.style.background = 'rgba(107,114,128,.55)';
+      } else if (!enabled) {
         badge.textContent = 'Pausado';
         badge.style.background = 'rgba(107,114,128,.55)';
       } else if (lastNew > 0) {
@@ -880,16 +1063,16 @@
         if (cb) cb(false);
         return;
       }
+      const tInfo = getTopicoInfo();
       notifyQueue = notifyQueue.then(() => new Promise(resolve => {
         try {
-          const meta = getTopicoMeta();
           const topic = String(activeNtfyTopic || '').trim();
           if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
             chrome.runtime.sendMessage({
               type: 'SGSS_SEND_NTFY',
               topic,
-              scopeSlug: meta.slug,
-              scopeLabel: meta.label,
+              topicoScope: tInfo.slug,
+              topicoLabel: tInfo.label,
               title,
               body
             }, (r) => {
@@ -901,10 +1084,9 @@
                 refreshHUD();
               }
               addLog(
-                ok ? `ntfy OK ${r.status || 200}` : `ntfy ERROR ${(err && err.message) || (r && (r.status || r.error)) || 'red'}`,
+                ok ? `ntfy [${tInfo.label}] OK ${r.status || 200}` : `ntfy ERROR ${(err && err.message) || (r && (r.status || r.error)) || 'red'}`,
                 ok ? 'ok' : 'err'
               );
-              diagLog('ntfy_send', { scopeSlug: meta.slug, ok, status: r && r.status });
               if (cb) cb(ok);
               resolve();
             });
@@ -924,40 +1106,42 @@
     // CERO PII: Jamás envía nombres, iniciales, DNI/CE ni HCL fuera del navegador
     function notifyNewPatients(nuevos, allRows) {
       const count = nuevos.length;
-      const meta = getTopicoMeta();
-      const scopeTag = (meta.label && meta.label !== 'General') ? ` [${meta.label}]` : '';
-      const enEspera = (allRows || []).filter(r => /pendiente|espera/i.test(r.estado)).length || (allRows ? allRows.length : count);
+      const tInfo = getTopicoInfo();
+      const tag = tInfo.label && tInfo.label !== 'General' ? `[${tInfo.label}] ` : '';
+      const pendientes = (allRows || []).filter(r => !r.atendido);
+      const enEspera = pendientes.filter(r => /pendiente|espera/i.test(r.estado)).length || pendientes.length || count;
       const title = count === 1
-        ? `ESSI${scopeTag}: Nuevo paciente en Topico`
-        : `ESSI${scopeTag}: ${count} nuevos pacientes en Topico`;
+        ? `ESSI ${tag}Nuevo paciente en Topico`
+        : `ESSI ${tag}${count} nuevos pacientes`;
       const body = [
         count === 1
-          ? `Nuevo paciente en ${meta.label || 'Topico'} · En espera: ${enEspera}`
-          : `${count} nuevos pacientes en ${meta.label || 'Topico'} · En espera: ${enEspera}`,
+          ? `Nuevo paciente en ${tInfo.label || 'Topico'} · En espera: ${enEspera}`
+          : `${count} nuevos pacientes en ${tInfo.label || 'Topico'} · En espera: ${enEspera}`,
         `Total en lista: ${allRows ? allRows.length : count}`,
         `Hora alerta: ${hhmmss()}`
       ].join('\n');
 
       // Respaldo offline inmediato (notificación local del sistema operativo)
       sendLocalNotification(title, body);
-      // Notificación remota sin PII (si el tópico está configurado y activo)
+      // Notificación remota sin PII dirigida exclusivamente al canal de este Tópico
       sendNtfy(title, body);
     }
 
     function sendTestNtfy() {
-      const meta = getTopicoMeta();
-      const scopeTag = (meta.label && meta.label !== 'General') ? ` [${meta.label}]` : '';
-      const title = `ESSI${scopeTag} Prueba Monitor`;
-      const body = `Prueba operativa · ${meta.label || 'Topico'}\nSin datos de pacientes\nHora: ${hhmmss()}`;
-      addLog(`Enviando prueba (${meta.label})...`, 'info');
+      const tInfo = getTopicoInfo();
+      const title = `ESSI [${tInfo.label || 'Topico'}] Prueba Monitor`;
+      const body = `Prueba operativa del canal de ${tInfo.label || 'Topico'}\nSin datos de pacientes\nHora: ${hhmmss()}`;
+      addLog(`Enviando prueba [${tInfo.label}]...`, 'info');
       sendLocalNotification(title, body);
       sendNtfy(title, body, ok => refreshHUD(ok ? 'Prueba enviada' : 'Sin respuesta ntfy'));
     }
 
     function seedSeenFromCurrent() {
+      if (isAtendidosMode()) return [];
       const rows = getAllPatientRows(true);
+      updatePendingCount(rows);
       if (rows.length > 0) {
-        const keys = rows.map(r => r.key);
+        const keys = [...new Set(rows.flatMap(getRowKeys))];
         rememberMany(keys, keys);
       }
       refreshHUD();
@@ -982,7 +1166,17 @@
     }
 
     // Evalúa las filas actuales contra seenMap (usado en doScan y tras recarga completa)
+    function updatePendingCount(rows) {
+      pendingCount = (Array.isArray(rows) ? rows : []).filter(r => r && r.key && !r.atendido).length;
+    }
+
     function evaluateRows(rows, source = 'scan') {
+      updatePendingCount(rows);
+      if (isAtendidosMode()) {
+        lastNew = 0;
+        refreshHUD('Atendidos · en espera');
+        return 0;
+      }
       if (!rows.length) {
         lastNew = 0;
         rolloverDailyIfNeeded([]);
@@ -991,8 +1185,14 @@
         return 0;
       }
 
-      const visibleKeys = rows.map(r => r.key);
+      const visibleKeys = [...new Set(rows.flatMap(getRowKeys))];
       touchVisibleSeen(rows);
+
+      // Los pacientes ya atendidos nunca deben sonar como ingresos nuevos
+      const atendidosRows = rows.filter(r => r.atendido);
+      if (atendidosRows.length) {
+        rememberMany(atendidosRows.flatMap(getRowKeys), visibleKeys);
+      }
 
       // Si el monitor arrancó con la tabla vacía, calibra el reloj base con la primera carga real del servidor
       if (!isCalibrated()) {
@@ -1008,10 +1208,10 @@
       // no visto previamente en esta guardia es un ingreso nuevo (incluso si esperó >20 min en Triaje).
       const cutoff24h = now() - CFG.SEEN_TTL_MS;
       const candidates = rows
-        .filter(r => Boolean(r.key) && (r.ingresoTs <= 0 || r.ingresoTs >= cutoff24h))
+        .filter(r => !r.atendido && Boolean(r.key) && (r.ingresoTs <= 0 || r.ingresoTs >= cutoff24h))
         .sort((a, b) => (a.ingresoTs || 0) - (b.ingresoTs || 0));
 
-      const nuevos = candidates.filter(r => !hasSeen(r.key));
+      const nuevos = candidates.filter(r => !hasSeenRow(r));
 
       if (!nuevos.length) {
         persistSeen(visibleKeys);
@@ -1022,7 +1222,7 @@
         return 0;
       }
 
-      rememberMany(nuevos.map(r => r.key), visibleKeys);
+      rememberMany(nuevos.flatMap(getRowKeys), visibleKeys);
       lastNew = nuevos.length;
 
       for (const row of nuevos) {
@@ -1087,6 +1287,12 @@
         return;
       }
       if (!getEnabled() && !manual) return;
+      if (isAtendidosMode()) {
+        lastNew = 0;
+        refreshHUD('Atendidos · en espera');
+        if (manual) addLog('Modo Atendidos: monitor en espera', 'info');
+        return;
+      }
 
       const btn = getBtn();
       if (!btn) {
@@ -1132,6 +1338,14 @@
           refreshHUD('Pausado');
           return;
         }
+        if (isAtendidosMode()) {
+          refreshHUD('Atendidos · en espera');
+          return;
+        }
+        if (getStartDay() && getStartDay() !== getCurrentShiftSlot()) {
+          rolloverDailyIfNeeded(getAllPatientRows(true));
+          refreshHUD('Base reiniciada');
+        }
         countdown--;
         if (countdown < 0) countdown = CFG.REFRESH_SEC;
         refreshHUD();
@@ -1142,7 +1356,7 @@
       if (cycleTimer) clearTimeout(cycleTimer);
       cycleTimer = setTimeout(async () => {
         cycleTimer = null;
-        if (getEnabled()) {
+        if (getEnabled() && !isAtendidosMode()) {
           countdown = CFG.REFRESH_SEC;
           await doScan(false);
         }
@@ -1164,6 +1378,12 @@
     }
 
     function initScopeSession(wasPendingReload = false) {
+      if (isAtendidosMode()) {
+        lastNew = 0;
+        addLog('Modo Atendidos: monitor en espera (no vigila)', 'warn');
+        refreshHUD('Atendidos · en espera');
+        return;
+      }
       loadSeen();
       const expired = isBaseExpired();
       const hasExistingSession = !expired || (wasPendingReload && getStartTs() > 0);
@@ -1177,7 +1397,7 @@
         setStartSavedAt(now());
         setCalibrated(initialRows.length > 0);
 
-        addLog(`Base turno: ${fmtTs(anchorTs)}`, 'ok');
+        addLog(`Base fijada ${fmtTs(now())} · ref. ${fmtTs(anchorTs)}`, 'ok');
         addLog(
           initialRows.length > 0
             ? `Pacientes iniciales: ${initialRows.length}`
@@ -1187,11 +1407,44 @@
       } else {
         const currentRows = getAllPatientRows(true);
         addLog(
-          wasPendingReload ? 'Recarga #IMAGE3 detectada: evaluando...' : `Base activa ${fmtTs(getStartTs())}: verificando...`,
+          wasPendingReload ? 'Recarga #IMAGE3 detectada: evaluando...' : `Base activa desde ${fmtTs(getStartSavedAt() || getStartTs())}: verificando...`,
           'info'
         );
         evaluateRows(currentRows, wasPendingReload ? 'post-reload' : 'boot-check');
       }
+    }
+
+    function bindFilterWatcher() {
+      if (filterWatcherBound) return;
+      filterWatcherBound = true;
+      const onMaybeChanged = () => {
+        setTimeout(() => {
+          const at = isAtendidosMode();
+          if (at === wasAtendidosMode) return;
+          wasAtendidosMode = at;
+          if (at) {
+            lastNew = 0;
+            clearHighlights();
+            addLog('Tipo de Atención: Atendidos · monitor en espera', 'warn');
+            refreshHUD('Atendidos · en espera');
+          } else {
+            addLog('Tipo de Atención: Pendientes · monitor activo', 'ok');
+            initScopeSession(false);
+            countdown = CFG.REFRESH_SEC;
+            refreshHUD();
+          }
+        }, 600);
+      };
+      document.addEventListener('change', (e) => {
+        if (e.target && e.target.type === 'radio') onMaybeChanged();
+      }, true);
+      document.addEventListener('click', (e) => {
+        const t = e.target;
+        if (!t) return;
+        if (t.type === 'radio') return onMaybeChanged();
+        const lab = t.closest ? t.closest('label') : null;
+        if (lab && /ATENDID|PENDIENTE/i.test(plainUpper(lab.innerText || lab.textContent || ''))) onMaybeChanged();
+      }, true);
     }
 
     async function boot() {
@@ -1209,12 +1462,11 @@
         return;
       }
 
+      syncDetectedTopicos();
       await loadNtfyTopicFromStorage();
       buildHUD();
       ensureAudio();
-      const bootMeta = getTopicoMeta();
-      addLog(`Monitor v2.9 · ${bootMeta.label}`, 'info');
-      diagLog('boot', { scopeSlug: bootMeta.slug, scopeLabel: bootMeta.label, rows: getAllPatientRows(true).length });
+      addLog(`Monitor v3.0 listo · ${getTopicoInfo().label}`, 'info');
 
       const topSel = findTopicoSelect();
       if (topSel) {
@@ -1222,11 +1474,12 @@
           setTimeout(async () => {
             await loadNtfyTopicFromStorage(false);
             initScopeSession(false);
-            refreshHUD();
           }, 300);
         });
       }
 
+      wasAtendidosMode = isAtendidosMode();
+      bindFilterWatcher();
       const wasPendingReload = consumePendingScan();
       initScopeSession(wasPendingReload);
 
@@ -1234,7 +1487,7 @@
       startCountdown();
       scheduleNextCycle(CFG.REFRESH_SEC);
       refreshHUD(lastNew > 0 ? `Nuevos: ${lastNew}` : 'Vigilando');
-      addLog('Monitor activo', 'ok');
+      addLog(isAtendidosMode() ? 'Monitor en espera · Atendidos' : 'Monitor activo', isAtendidosMode() ? 'warn' : 'ok');
     }
 
     boot();

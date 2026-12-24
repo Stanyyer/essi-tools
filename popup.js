@@ -3,13 +3,13 @@
 
   const MODULE_KEYS = ['mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor'];
   const APPEAR_KEYS = ['suite_skin', 'suite_icon_mode', 'suite_muted'];
-  const HUD_KEYS = ['hud_service', 'hud_exam_mode', 'hud_custom_templates'];
-  const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'ntfy_topics_by_scope', 'ntfy_active_scope', 'sgss_presets_backup', 'essi_welcome_dismissed'];
+  const HUD_KEYS = ['hud_service', 'hud_exam_mode', 'hud_custom_templates', 'hud_custom_snippets'];
+  const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'ntfy_topics_by_scope', 'ntfy_detected_topicos', 'ntfy_last_topico_slug', 'ntfy_last_topico_label', 'ntfy_qr_mode', 'sgss_presets_backup', 'essi_welcome_dismissed', 'cloud_sync_enabled', 'cloud_sync_ts', 'cloud_sync_bytes'];
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
   const VALID_ICONS = ['noto', 'fluent'];
   const VALID_HUD_SERVICES = ['emergencia', 'medicina', 'cirugia', 'posoperado', 'ginecologia', 'obstetricia', 'pediatria', 'neonatologia', 'hospitalizacion'];
 
-  const elScopeSelect = document.getElementById('ntfy_scope_select');
+  const elTopicoSelect = document.getElementById('ntfy_topico_select');
   const elTopic = document.getElementById('ntfy_topic');
   const elShiftBadge = document.getElementById('shift_badge');
   const elBtnQr = document.getElementById('btn_qr_ntfy');
@@ -19,19 +19,24 @@
   const elQrPanel = document.getElementById('ntfy_qr_panel');
   const elQrSvg = document.getElementById('ntfy_qr_svg');
   const elQrUrl = document.getElementById('ntfy_qr_url');
+  const elQrCaption = document.getElementById('ntfy_qr_caption');
+  const elBtnQrModeApp = document.getElementById('btn_qr_mode_app');
+  const elBtnQrModeWeb = document.getElementById('btn_qr_mode_web');
   const elNtfyStatus = document.getElementById('ntfy_status');
   const elBtnExport = document.getElementById('btn_export_json');
   const elBtnImport = document.getElementById('btn_import_json');
-  const elBtnDiagDownload = document.getElementById('btn_diag_download');
-  const elBtnDiagCopy = document.getElementById('btn_diag_copy');
   const elFileImport = document.getElementById('file_import_json');
   const elJsonStatus = document.getElementById('json_status');
   const elWelcomeCard = document.getElementById('welcome_card');
   const elBtnWelcomeOk = document.getElementById('btn_welcome_ok');
+  const elCloudToggle = document.getElementById('cloud_sync_enabled');
+  const elBtnCloudSync = document.getElementById('btn_cloud_sync_now');
+  const elCloudStatus = document.getElementById('cloud_status');
+  const elBtnOpenManual = document.getElementById('btn_open_manual');
+  const elBtnOpenAbout = document.getElementById('btn_open_about');
+  const NTFY_LANDING_BASE = 'https://stanyyer.github.io/essi-tools/ntfy.html';
 
-  let currentScopeSlug = 'general';
-  let currentScopeLabel = 'General';
-  let knownScopesMap = {};
+  let activeQrMode = 'app';
 
   function setStatus(el, msg, type = '') {
     if (!el) return;
@@ -49,6 +54,38 @@
     return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
   }
 
+  function getSelectedTopico() {
+    if (!elTopicoSelect) return { slug: 'general', label: 'General' };
+    const slug = String(elTopicoSelect.value || 'general').trim() || 'general';
+    const opt = elTopicoSelect.selectedOptions && elTopicoSelect.selectedOptions[0];
+    const label = opt ? String(opt.textContent || slug).trim() : slug;
+    return { slug, label };
+  }
+
+  function ensureTopicoOption(slug, label) {
+    if (!elTopicoSelect || !slug) return;
+    const exists = [...elTopicoSelect.options].some(o => o.value === slug);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = slug;
+      opt.textContent = label || slug.toUpperCase();
+      elTopicoSelect.insertBefore(opt, elTopicoSelect.firstChild);
+    }
+  }
+
+  function syncQrModeButtons() {
+    if (elBtnQrModeApp) elBtnQrModeApp.classList.toggle('active', activeQrMode === 'app');
+    if (elBtnQrModeWeb) elBtnQrModeWeb.classList.toggle('active', activeQrMode === 'web');
+  }
+
+  function buildQrUrl(topic, topicoLabel, mode) {
+    const clean = String(topic || '').trim();
+    if (!clean) return '';
+    const disp = String(topicoLabel || 'Topico').replace(/\s+/g, ' ').trim().slice(0, 32);
+    if (mode === 'web') return `ntfy://ntfy.sh/${encodeURIComponent(clean)}?display_name=${encodeURIComponent('ESSI ' + disp)}`;
+    return `${NTFY_LANDING_BASE}#t=${encodeURIComponent(clean)}&n=${encodeURIComponent(disp)}`;
+  }
+
   function renderQrForTopic(topic, forceOpen = false) {
     if (!elQrPanel || !elQrSvg || !elQrUrl) return;
     const clean = String(topic || '').trim();
@@ -58,11 +95,18 @@
       elQrUrl.textContent = '';
       return;
     }
-    const url = `https://ntfy.sh/${clean}`;
+    const { label } = getSelectedTopico();
+    syncQrModeButtons();
+    const url = buildQrUrl(clean, label, activeQrMode);
     if (window.EssiQR && typeof window.EssiQR.toSvg === 'function') {
       try {
         elQrSvg.innerHTML = window.EssiQR.toSvg(url, 152, 4);
-        elQrUrl.textContent = url;
+        elQrUrl.textContent = `Canal (${label}): ${clean}`;
+        if (elQrCaption) {
+          elQrCaption.innerHTML = activeQrMode === 'app'
+            ? 'Escanea con Android o iPhone para abrir la página del canal en <b>ntfy</b>.'
+            : 'Enlace directo para la app <b>ntfy</b> en Android. En iPhone usa <b>Móvil</b> o <b>Copiar</b>.';
+        }
         if (forceOpen) elQrPanel.classList.add('open');
       } catch (e) {
         setStatus(elNtfyStatus, `Error generando QR: ${e.message || e}`, 'err');
@@ -96,91 +140,147 @@
     });
   }
 
-  function renderScopeSelect(scopesMap, activeSlug, activeLabel) {
-    if (!elScopeSelect) return;
-    knownScopesMap = (scopesMap && typeof scopesMap === 'object') ? { ...scopesMap } : {};
-    const entries = Object.values(knownScopesMap).filter(e => e && e.scopeSlug);
-    if (activeSlug && !knownScopesMap[activeSlug]) {
-      entries.push({ scopeSlug: activeSlug, scopeLabel: activeLabel || activeSlug });
-    }
-    const nonGeneral = entries.filter(e => e.scopeSlug !== 'general');
-    if (nonGeneral.length === 0) {
-      elScopeSelect.style.display = 'none';
-      return;
-    }
-    entries.sort((a, b) => {
-      if (a.scopeSlug === 'general') return 1;
-      if (b.scopeSlug === 'general') return -1;
-      return String(a.scopeLabel || a.scopeSlug).localeCompare(String(b.scopeLabel || b.scopeSlug));
-    });
-    elScopeSelect.innerHTML = '';
-    entries.forEach(entry => {
-      const opt = document.createElement('option');
-      opt.value = entry.scopeSlug;
-      opt.textContent = `Tópico: ${entry.scopeLabel || entry.scopeSlug}`;
-      if (entry.scopeSlug === activeSlug) opt.selected = true;
-      elScopeSelect.appendChild(opt);
-    });
-    elScopeSelect.style.display = 'block';
-  }
-
-  function refreshShiftTopic(forceRotate = false, openQr = false, scopeSlugOverride = null, scopeLabelOverride = null) {
-    const reqSlug = scopeSlugOverride !== null ? scopeSlugOverride : currentScopeSlug;
-    const reqLabel = scopeLabelOverride !== null ? scopeLabelOverride : currentScopeLabel;
+  function refreshShiftTopic(forceRotate = false, openQr = false, useSelected = true) {
+    const sel = useSelected ? getSelectedTopico() : { slug: '', label: '' };
     chrome.runtime.sendMessage({
       type: 'SGSS_GET_SHIFT_TOPIC',
       forceRotate,
-      scopeSlug: reqSlug,
-      scopeLabel: reqLabel
+      topicoScope: sel.slug,
+      topicoLabel: sel.label,
+      persistAsLast: useSelected
     }, (res) => {
       const err = chrome.runtime.lastError;
       if (err || !res || !res.ok) return;
-      currentScopeSlug = res.scopeSlug || reqSlug || 'general';
-      currentScopeLabel = res.scopeLabel || reqLabel || 'General';
+      if (res.topicsMap && typeof res.topicsMap === 'object') {
+        Object.entries(res.topicsMap).forEach(([k, v]) => ensureTopicoOption(k, v && v.label));
+      }
+      if (res.topicoSlug && elTopicoSelect) {
+        ensureTopicoOption(res.topicoSlug, res.topicoLabel);
+        elTopicoSelect.value = res.topicoSlug;
+      }
       if (elTopic) elTopic.value = res.topic || '';
       if (elShiftBadge && res.label) elShiftBadge.textContent = res.label;
-      renderScopeSelect(res.scopes, currentScopeSlug, currentScopeLabel);
       if (openQr || (elQrPanel && elQrPanel.classList.contains('open'))) {
         renderQrForTopic(res.topic, openQr);
       }
       if (forceRotate) {
-        setStatus(elNtfyStatus, `Canal rotado para ${currentScopeLabel}. Escanea el nuevo QR.`, 'ok');
+        setStatus(elNtfyStatus, `Canal rotado para ${res.topicoLabel || 'tópico'}. Escanea el nuevo QR.`, 'ok');
       } else if (res.rotated) {
-        setStatus(elNtfyStatus, `Canal listo para ${currentScopeLabel}.`, 'ok');
+        setStatus(elNtfyStatus, `Canal listo para ${res.topicoLabel || 'tópico'}.`, 'ok');
       }
     });
   }
 
   function loadInitialState() {
-    chrome.storage.local.get(STORAGE_KEYS, async (res) => {
+    chrome.storage.local.get(STORAGE_KEYS, (res) => {
       const data = res || {};
       MODULE_KEYS.forEach((k) => {
         const el = document.getElementById(k);
         if (el) el.checked = data[k] !== false;
       });
       syncAppearanceButtons(data.suite_skin || 'light', data.suite_icon_mode || 'noto', data.suite_muted || '0');
-      if (elWelcomeCard) elWelcomeCard.classList.toggle('open', data.essi_welcome_dismissed !== true);
-
-      // Priorizar el tópico abierto en la pestaña activa de ESSI, o el último tópico activo guardado
-      const tabTop = await sendMessageToActiveTab({ type: 'SGSS_GET_ACTIVE_TOPICO' });
-      if (tabTop && tabTop.ok && tabTop.topico && tabTop.topico.slug && tabTop.topico.slug !== 'general') {
-        currentScopeSlug = tabTop.topico.slug;
-        currentScopeLabel = tabTop.topico.label || tabTop.topico.slug;
-      } else if (data.ntfy_active_scope && data.ntfy_active_scope.scopeSlug) {
-        currentScopeSlug = data.ntfy_active_scope.scopeSlug;
-        currentScopeLabel = data.ntfy_active_scope.scopeLabel || currentScopeSlug;
+      activeQrMode = data.ntfy_qr_mode === 'web' ? 'web' : 'app';
+      syncQrModeButtons();
+      if (Array.isArray(data.ntfy_detected_topicos)) {
+        data.ntfy_detected_topicos.forEach(item => {
+          if (item && item.slug && item.label) ensureTopicoOption(item.slug, item.label);
+        });
       }
-      refreshShiftTopic(false, false, currentScopeSlug, currentScopeLabel);
+      if (data.ntfy_topics_by_scope && typeof data.ntfy_topics_by_scope === 'object') {
+        Object.entries(data.ntfy_topics_by_scope).forEach(([k, v]) => ensureTopicoOption(k, v && v.label));
+      }
+      if (data.ntfy_last_topico_slug && elTopicoSelect) {
+        ensureTopicoOption(data.ntfy_last_topico_slug, data.ntfy_last_topico_label);
+        elTopicoSelect.value = data.ntfy_last_topico_slug;
+      }
+      if (elCloudToggle) elCloudToggle.checked = data.cloud_sync_enabled !== false;
+      refreshCloudStatusText(data.cloud_sync_enabled !== false, Number(data.cloud_sync_ts) || 0, Number(data.cloud_sync_bytes) || 0);
+      if (elWelcomeCard) elWelcomeCard.classList.toggle('open', data.essi_welcome_dismissed !== true);
+      refreshShiftTopic(false, false, Boolean(data.ntfy_last_topico_slug));
     });
   }
 
-  if (elScopeSelect) {
-    elScopeSelect.addEventListener('change', () => {
-      const slug = elScopeSelect.value || 'general';
-      const entry = knownScopesMap[slug];
-      currentScopeSlug = slug;
-      currentScopeLabel = (entry && entry.scopeLabel) || slug;
-      refreshShiftTopic(false, Boolean(elQrPanel && elQrPanel.classList.contains('open')), currentScopeSlug, currentScopeLabel);
+  function refreshCloudStatusText(enabled, ts, bytes) {
+    if (!elCloudStatus) return;
+    if (!enabled) {
+      setStatus(elCloudStatus, 'Sincronización desactivada · solo local.', '');
+      return;
+    }
+    if (ts > 0) {
+      const d = new Date(ts);
+      const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const kb = (Math.max(0, bytes) / 1024).toFixed(1);
+      setStatus(elCloudStatus, `Nube: sincronizado ${hm} · ${kb} KB / 90 KB`, 'ok');
+    } else {
+      setStatus(elCloudStatus, 'Nube lista · usa tu cuenta de Chrome o Edge.', '');
+    }
+  }
+
+  if (elCloudToggle) {
+    elCloudToggle.addEventListener('change', () => {
+      const enabled = elCloudToggle.checked;
+      chrome.storage.local.set({ cloud_sync_enabled: enabled }, () => {
+        if (enabled) {
+          setStatus(elCloudStatus, 'Sincronizando...', 'warn');
+          chrome.runtime.sendMessage({ type: 'SGSS_CLOUD_PULL', force: false }, (pullRes) => {
+            if (pullRes && pullRes.applied) {
+              refreshCloudStatusText(true, pullRes.ts, pullRes.bytes);
+            } else {
+              chrome.runtime.sendMessage({ type: 'SGSS_CLOUD_PUSH', force: true }, (pushRes) => {
+                if (pushRes && pushRes.ok) refreshCloudStatusText(true, pushRes.ts, pushRes.bytes);
+                else setStatus(elCloudStatus, (pushRes && pushRes.error) || 'No se pudo sincronizar.', 'err');
+              });
+            }
+          });
+        } else {
+          refreshCloudStatusText(false, 0, 0);
+        }
+      });
+    });
+  }
+
+  if (elBtnCloudSync) {
+    elBtnCloudSync.addEventListener('click', async () => {
+      elBtnCloudSync.disabled = true;
+      setStatus(elCloudStatus, 'Sincronizando con tu cuenta...', 'warn');
+      const tabResp = await sendMessageToActiveTab({ type: 'SGSS_EXPORT_PAGE_PRESETS' });
+      const livePaquetes = (tabResp && tabResp.ok && tabResp.paquetes) ? tabResp.paquetes : null;
+      if (livePaquetes) {
+        await new Promise(resolve => chrome.storage.local.set({ sgss_presets_backup: livePaquetes }, resolve));
+        chrome.runtime.sendMessage({ type: 'SGSS_CLOUD_PUSH', force: true, paquetes: livePaquetes }, (res) => {
+          elBtnCloudSync.disabled = false;
+          if (res && res.ok) refreshCloudStatusText(true, res.ts, res.bytes);
+          else setStatus(elCloudStatus, (res && res.error) || 'No se pudo subir a la nube.', 'err');
+        });
+        return;
+      }
+      chrome.runtime.sendMessage({ type: 'SGSS_CLOUD_PULL', force: true }, (pullRes) => {
+        elBtnCloudSync.disabled = false;
+        if (pullRes && pullRes.applied) {
+          loadInitialState();
+          refreshCloudStatusText(true, pullRes.ts, pullRes.bytes);
+        } else if (pullRes && pullRes.empty) {
+          chrome.runtime.sendMessage({ type: 'SGSS_CLOUD_PUSH', force: true }, (pushRes) => {
+            if (pushRes && pushRes.ok) refreshCloudStatusText(true, pushRes.ts, pushRes.bytes);
+            else setStatus(elCloudStatus, (pushRes && pushRes.error) || 'Sin datos aún en la nube.', 'warn');
+          });
+        } else if (pullRes && pullRes.ok) {
+          refreshCloudStatusText(true, pullRes.ts, pullRes.bytes);
+        } else {
+          setStatus(elCloudStatus, (pullRes && pullRes.error) || 'Error al sincronizar.', 'err');
+        }
+      });
+    });
+  }
+
+  if (elBtnOpenManual) {
+    elBtnOpenManual.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: '' });
+    });
+  }
+  if (elBtnOpenAbout) {
+    elBtnOpenAbout.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
     });
   }
 
@@ -188,6 +288,29 @@
     elBtnWelcomeOk.addEventListener('click', () => {
       if (elWelcomeCard) elWelcomeCard.classList.remove('open');
       chrome.storage.local.set({ essi_welcome_dismissed: true });
+    });
+  }
+
+  if (elTopicoSelect) {
+    elTopicoSelect.addEventListener('change', () => {
+      setStatus(elNtfyStatus, '');
+      refreshShiftTopic(false, elQrPanel && elQrPanel.classList.contains('open'), true);
+    });
+  }
+
+  if (elBtnQrModeApp) {
+    elBtnQrModeApp.addEventListener('click', () => {
+      activeQrMode = 'app';
+      chrome.storage.local.set({ ntfy_qr_mode: 'app' });
+      if (elTopic && elTopic.value.trim()) renderQrForTopic(elTopic.value.trim(), true);
+    });
+  }
+
+  if (elBtnQrModeWeb) {
+    elBtnQrModeWeb.addEventListener('click', () => {
+      activeQrMode = 'web';
+      chrome.storage.local.set({ ntfy_qr_mode: 'web' });
+      if (elTopic && elTopic.value.trim()) renderQrForTopic(elTopic.value.trim(), true);
     });
   }
 
@@ -200,12 +323,11 @@
           syncAppearanceButtons(d.suite_skin || 'light', d.suite_icon_mode || 'noto', d.suite_muted || '0');
         });
       }
-      if (changes.ntfy_topics_by_scope && changes.ntfy_topics_by_scope.newValue) {
-        const map = changes.ntfy_topics_by_scope.newValue;
-        const entry = map[currentScopeSlug];
-        renderScopeSelect(map, currentScopeSlug, (entry && entry.scopeLabel) || currentScopeLabel);
-        if (entry && entry.topic && elTopic) {
-          elTopic.value = String(entry.topic);
+      if (changes.ntfy_topics_by_scope && elTopic) {
+        const map = changes.ntfy_topics_by_scope.newValue || {};
+        const { slug } = getSelectedTopico();
+        if (map[slug] && map[slug].topic) {
+          elTopic.value = String(map[slug].topic);
           if (elQrPanel && elQrPanel.classList.contains('open')) {
             renderQrForTopic(elTopic.value, false);
           }
@@ -257,7 +379,7 @@
       if (elTopic && elTopic.value.trim()) {
         renderQrForTopic(elTopic.value.trim(), true);
       } else {
-        refreshShiftTopic(false, true);
+        refreshShiftTopic(false, true, true);
       }
     });
   }
@@ -266,42 +388,35 @@
     elBtnCopy.addEventListener('click', async () => {
       const t = String(elTopic && elTopic.value || '').trim();
       if (!t) return;
-      const url = `https://ntfy.sh/${t}`;
       try {
-        await navigator.clipboard.writeText(url);
-        setStatus(elNtfyStatus, 'Enlace copiado al portapapeles.', 'ok');
+        await navigator.clipboard.writeText(t);
+        setStatus(elNtfyStatus, 'Nombre de canal copiado (pégalo en la app ntfy).', 'ok');
       } catch {
-        setStatus(elNtfyStatus, url, 'warn');
+        setStatus(elNtfyStatus, t, 'warn');
       }
     });
   }
 
   if (elBtnRotate) {
     elBtnRotate.addEventListener('click', () => {
-      refreshShiftTopic(true, true);
+      refreshShiftTopic(true, true, true);
     });
   }
 
   if (elBtnTest) {
     elBtnTest.addEventListener('click', () => {
       elBtnTest.disabled = true;
-      setStatus(elNtfyStatus, 'Enviando prueba...', 'warn');
+      const { slug, label } = getSelectedTopico();
+      setStatus(elNtfyStatus, `Enviando prueba a ${label}...`, 'warn');
 
-      const scopeTag = (currentScopeLabel && currentScopeLabel !== 'General') ? ` [${currentScopeLabel}]` : '';
-      const title = `ESSI${scopeTag} Prueba Monitor`;
-      const body = `Prueba operativa · ${currentScopeLabel || 'Topico'}\nSin datos de pacientes\nHora: ${hhmmss()}`;
+      const title = `ESSI [${label}] Prueba Monitor`;
+      const body = `Prueba operativa del canal de ${label}\nSin datos de pacientes\nHora: ${hhmmss()}`;
 
       chrome.runtime.sendMessage({ type: 'SGSS_NOTIFY_LOCAL', title, body }, () => {
         void chrome.runtime.lastError;
       });
 
-      chrome.runtime.sendMessage({
-        type: 'SGSS_SEND_NTFY',
-        scopeSlug: currentScopeSlug,
-        scopeLabel: currentScopeLabel,
-        title,
-        body
-      }, (r) => {
+      chrome.runtime.sendMessage({ type: 'SGSS_SEND_NTFY', topicoScope: slug, topicoLabel: label, title, body }, (r) => {
         elBtnTest.disabled = false;
         const err = chrome.runtime.lastError;
         if (err) {
@@ -310,7 +425,7 @@
         }
         if (r && r.topic && elTopic) elTopic.value = r.topic;
         if (r && r.ok) {
-          setStatus(elNtfyStatus, `Enviado (HTTP ${r.status || 200}).`, 'ok');
+          setStatus(elNtfyStatus, `Enviado a ${label} (HTTP ${r.status || 200}).`, 'ok');
         } else {
           setStatus(elNtfyStatus, `Sin respuesta ntfy: ${(r && (r.error || `HTTP ${r.status}`)) || 'red/proxy'}`, 'err');
         }
@@ -339,7 +454,7 @@
         // No exporta el canal ntfy de guardia para mantener privacidad entre turnos
         const backup = {
           schema: 'essi-tools-backup',
-          version: 4,
+          version: 5,
           exportedAt: new Date().toISOString(),
           config: {
             mod_receta: data.mod_receta !== false,
@@ -354,6 +469,7 @@
             hud_exam_mode: data.hud_exam_mode === 'completo' ? 'completo' : 'resumido'
           },
           hud_templates: (data.hud_custom_templates && typeof data.hud_custom_templates === 'object') ? data.hud_custom_templates : {},
+          hud_snippets: Array.isArray(data.hud_custom_snippets) ? data.hud_custom_snippets : [],
           paquetes
         };
 
@@ -400,6 +516,9 @@
       if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;
       if (parsed.hud_templates && typeof parsed.hud_templates === 'object' && !Array.isArray(parsed.hud_templates)) {
         toSave.hud_custom_templates = parsed.hud_templates;
+      }
+      if (Array.isArray(parsed.hud_snippets)) {
+        toSave.hud_custom_snippets = parsed.hud_snippets;
       }
 
       // Aceptar tanto esquema v4 ({ paquetes: { receta, laboratorio } }) como respaldo plano de Auto-Receta ({ paquetes: { PACK: [...] } })
@@ -489,77 +608,6 @@
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       await processBackupFile(file);
     });
-  }
-
-  function buildDiagLogText(bgData, snapshot) {
-    const lines = [];
-    lines.push('============================================================');
-    lines.push('ESSI TOOLS · DIAGNÓSTICO TÉCNICO (SIN DATOS DE PACIENTES)');
-    lines.push(`Versión: ${bgData.version || '?'} | Fecha: ${bgData.generatedAt || new Date().toISOString()}`);
-    lines.push('============================================================');
-    lines.push('');
-    lines.push('[CONFIGURACIÓN]');
-    lines.push(JSON.stringify(bgData.config || {}, null, 2));
-    if (snapshot) {
-      lines.push('');
-      lines.push('[PANTALLA ACTIVA (SNAPSHOT DOM SIN PII)]');
-      lines.push(JSON.stringify(snapshot, null, 2));
-    }
-    lines.push('');
-    lines.push(`[EVENTOS RECIENTES (${(bgData.logs || []).length})]`);
-    for (const item of (bgData.logs || [])) {
-      const dataStr = item.data !== null && item.data !== undefined ? ` | ${JSON.stringify(item.data)}` : '';
-      lines.push(`${item.ts} [${item.mod}] ${item.ev} (${item.path || '-'})${dataStr}`);
-    }
-    return lines.join('\n') + '\n';
-  }
-
-  async function collectAndExportDiag(mode) {
-    setStatus(elJsonStatus, 'Generando diagnóstico .log...', 'warn');
-    const bgData = await new Promise(resolve => {
-      chrome.runtime.sendMessage({ type: 'SGSS_DIAG_GET' }, (res) => {
-        if (chrome.runtime.lastError || !res || !res.ok) return resolve(null);
-        resolve(res);
-      });
-    });
-    if (!bgData) {
-      setStatus(elJsonStatus, 'No se pudo leer el registro técnico.', 'err');
-      return;
-    }
-    const snapResp = await sendMessageToActiveTab({ type: 'SGSS_CAPTURE_DIAG_SNAPSHOT' });
-    const snapshot = (snapResp && snapResp.ok && snapResp.snapshot) ? snapResp.snapshot : null;
-    const text = buildDiagLogText(bgData, snapshot);
-
-    if (mode === 'copy') {
-      try {
-        await navigator.clipboard.writeText(text);
-        setStatus(elJsonStatus, `Diagnóstico copiado (${(bgData.logs || []).length} eventos${snapshot ? ' + pantalla' : ''}).`, 'ok');
-      } catch {
-        setStatus(elJsonStatus, 'No se pudo copiar; usa Descargar .log.', 'warn');
-      }
-      return;
-    }
-
-    const d = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const fname = `essi-tools-diag-${formatDateFile()}-${pad(d.getHours())}${pad(d.getMinutes())}.log`;
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fname;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setStatus(elJsonStatus, `Archivo .log descargado (${(bgData.logs || []).length} eventos${snapshot ? ' + pantalla' : ''}).`, 'ok');
-  }
-
-  if (elBtnDiagDownload) {
-    elBtnDiagDownload.addEventListener('click', () => collectAndExportDiag('download'));
-  }
-  if (elBtnDiagCopy) {
-    elBtnDiagCopy.addEventListener('click', () => collectAndExportDiag('copy'));
   }
 
   loadInitialState();

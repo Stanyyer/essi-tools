@@ -233,192 +233,25 @@
     return applied;
   }
 
-  // =========================================================================
-  // DIAGNÓSTICO UNIFICADO (.log SIN PII) Y DETECCIÓN DE TÓPICO ACTIVO
-  // =========================================================================
-  function findTopicoSelectOnPage() {
-    const direct = document.querySelector('select[name="_TOPEMECOD"], #_TOPEMECOD, select[id$="_TOPEMECOD"], select[name$="_TOPEMECOD"]');
-    if (direct) return direct;
-    const selects = Array.from(document.querySelectorAll('select'));
-    for (const sel of selects) {
-      const row = sel.closest('tr, td, div');
-      const rowTxt = row ? (row.textContent || '') : '';
-      if (/t[oó]pico\s*:/i.test(rowTxt)) return sel;
-      const opts = Array.from(sel.options || []).map(o => (o.textContent || '').toUpperCase());
-      if (opts.some(t => /PEDIATRIA|MEDICINA|SHOCK TRAUMA|TRIAJE|GINECOLOGIA/.test(t))) return sel;
-    }
-    return null;
-  }
-
-  function readActiveTopicoFromPage() {
-    const sel = findTopicoSelectOnPage();
-    if (!sel) return null;
-    const opt = sel.selectedOptions && sel.selectedOptions[0];
-    const label = opt ? (opt.textContent || '').replace(/\s+/g, ' ').trim() : '';
-    const code = String(sel.value || '').trim();
-    if (!label || /^\[?\s*seleccionar\s*\]?$/i.test(label)) {
-      return { code: '', label: 'General', slug: 'general', selectId: sel.id || '', selectName: sel.name || '' };
-    }
-    const slug = label
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'general';
-    return { code, label, slug, selectId: sel.id || '', selectName: sel.name || '' };
-  }
-
-  function diagPush(mod, ev, data = null) {
-    try {
-      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-        chrome.runtime.sendMessage({
-          type: 'SGSS_DIAG_PUSH',
-          mod: String(mod || 'suite'),
-          ev: String(ev || 'event'),
-          path: String(location.pathname || ''),
-          data
-        }, () => { void chrome.runtime.lastError; });
-      }
-    } catch {}
-  }
-  window.__ESSI_DIAG_PUSH = diagPush;
-
-  function captureSanitizedDomSnapshot() {
-    const isVis = el => {
-      if (!el) return false;
-      try {
-        const st = window.getComputedStyle(el);
-        return st.display !== 'none' && st.visibility !== 'hidden' && el.offsetParent !== null;
-      } catch { return false; }
-    };
-    const safeTxt = s => String(s || '')
-      .replace(/\s+/g, ' ')
-      .replace(/\b\d{8,}\b/g, '[NUM]')
-      .trim()
-      .slice(0, 180);
-
-    const errViewers = Array.from(document.querySelectorAll('.ErrorViewer, #gxErrorViewer, span[id*="ERROR"], div[id*="Error"]'))
-      .filter(isVis)
-      .map(el => ({ id: el.id || '', cls: String(el.className || '').slice(0, 40), text: safeTxt(el.innerText || el.textContent) }))
-      .filter(x => x.text);
-
-    const keyFields = Array.from(document.querySelectorAll(
-      'input[id*="MATCOD"], input[id*="CPSCOD"], input[id*="SOLEX"], select[id*="SOLEX"], select[name*="TOPEME"], #IMAGE3, img[id*="BUSDES"], input[name*="BTN"], input[type="button"], input[type="submit"], button[id*="BTN"]'
-    )).slice(0, 45).map(el => ({
-      tag: el.tagName,
-      id: el.id || '',
-      name: el.name || '',
-      type: el.type || '',
-      val: (el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit'))
-        ? safeTxt(el.value)
-        : (/(CPSCOD|MATCOD|TIPEXA|TOPEME)/i.test((el.id || '') + (el.name || '')) ? safeTxt(el.value) : (el.value ? '[HAS_VAL]' : '')),
-      vis: isVis(el),
-      dis: Boolean(el.disabled)
-    }));
-
-    const tables = Array.from(document.querySelectorAll('table[id*="GRILLA"], table[id*="GRID"], table.Grid, table.WorkWith'))
-      .slice(0, 12)
-      .map(t => ({ id: t.id || '', cls: String(t.className || '').slice(0, 40), rows: t.querySelectorAll('tr').length, vis: isVis(t) }));
-
-    const topicoSel = findTopicoSelectOnPage();
-    const topicoInfo = topicoSel ? {
-      id: topicoSel.id || '',
-      name: topicoSel.name || '',
-      cls: String(topicoSel.className || '').slice(0, 40),
-      selected: readActiveTopicoFromPage(),
-      optionsCount: topicoSel.options ? topicoSel.options.length : 0,
-      options: Array.from(topicoSel.options || []).slice(0, 20).map(o => ({ v: String(o.value || ''), t: safeTxt(o.textContent) }))
-    } : null;
-
-    const headers = Array.from(document.querySelectorAll('.sgss-section-header, .Title, .SectionTitle, span[id*="TITULO"], span[id*="SUBTITULO"]'))
-      .filter(isVis)
-      .map(el => safeTxt(el.innerText || el.textContent))
-      .filter(Boolean)
-      .slice(0, 10);
-
-    return {
-      pathname: String(location.pathname || ''),
-      viewport: `${window.innerWidth}x${window.innerHeight}`,
-      skin: document.documentElement ? (document.documentElement.getAttribute('data-ar-skin') || '') : '',
-      headers,
-      errorViewers: errViewers,
-      topicoSelect: topicoInfo,
-      tables,
-      keyFields,
-      mountedPanels: {
-        receta: Boolean(document.getElementById('ar-panel')),
-        lab: Boolean(document.getElementById('al-panel')),
-        hud: Boolean(document.getElementById('ess-glass-hud')),
-        monitor: Boolean(document.getElementById('sgss-hud-v22'))
-      }
-    };
-  }
-
-  function formatDiagLogText(bgData, snapshot) {
-    const lines = [];
-    lines.push('============================================================');
-    lines.push(`ESSI TOOLS · DIAGNÓSTICO TÉCNICO (SIN DATOS DE PACIENTES)`);
-    lines.push(`Versión: ${bgData.version || '?'} | Fecha: ${bgData.generatedAt || new Date().toISOString()}`);
-    lines.push('============================================================');
-    lines.push('');
-    lines.push('[CONFIGURACIÓN]');
-    lines.push(JSON.stringify(bgData.config || {}, null, 2));
-    if (snapshot) {
-      lines.push('');
-      lines.push('[PANTALLA ACTIVA (SNAPSHOT DOM SIN PII)]');
-      lines.push(JSON.stringify(snapshot, null, 2));
-    }
-    lines.push('');
-    lines.push(`[EVENTOS RECIENTES (${(bgData.logs || []).length})]`);
-    for (const item of (bgData.logs || [])) {
-      const dataStr = item.data !== null && item.data !== undefined ? ` | ${JSON.stringify(item.data)}` : '';
-      lines.push(`${item.ts} [${item.mod}] ${item.ev} (${item.path || '-'})${dataStr}`);
-    }
-    return lines.join('\n') + '\n';
-  }
-
-  window.__ESSI_EXPORT_DIAG_LOG = function exportDiagLogFromPage(downloadFile = true) {
-    return new Promise(resolve => {
-      try {
-        if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
-          resolve({ ok: false, text: '' });
-          return;
-        }
-        chrome.runtime.sendMessage({ type: 'SGSS_DIAG_GET' }, async (res) => {
-          const err = chrome.runtime.lastError;
-          if (err || !res || !res.ok) {
-            resolve({ ok: false, text: '' });
-            return;
+  if (IS_TOP_FRAME) {
+    let dirtyTimer = null;
+    window.addEventListener('sgss-presets-dirty', () => {
+      if (dirtyTimer) clearTimeout(dirtyTimer);
+      dirtyTimer = setTimeout(() => {
+        dirtyTimer = null;
+        try {
+          const paquetes = readPagePresets();
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+            chrome.storage.local.set({ sgss_presets_backup: paquetes }, () => {
+              if (chrome.runtime && chrome.runtime.sendMessage) {
+                chrome.runtime.sendMessage({ type: 'SGSS_CLOUD_PUSH', paquetes });
+              }
+            });
           }
-          const snap = captureSanitizedDomSnapshot();
-          const text = formatDiagLogText(res, snap);
-          let copied = false;
-          try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              await navigator.clipboard.writeText(text);
-              copied = true;
-            }
-          } catch {}
-          if (downloadFile) {
-            try {
-              const d = new Date();
-              const pad = n => String(n).padStart(2, '0');
-              const fname = `essi-tools-diag-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.log`;
-              const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = fname;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-            } catch {}
-          }
-          resolve({ ok: true, copied, text });
-        });
-      } catch {
-        resolve({ ok: false, text: '' });
-      }
+        } catch {}
+      }, 1500);
     });
-  };
+  }
 
   if (IS_TOP_FRAME && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -436,14 +269,6 @@
         const ok = applyPagePresets(msg.paquetes);
         if (ok) window.dispatchEvent(new CustomEvent('sgss-presets-imported'));
         sendResponse({ ok });
-        return;
-      }
-      if (msg.type === 'SGSS_CAPTURE_DIAG_SNAPSHOT') {
-        sendResponse({ ok: true, snapshot: captureSanitizedDomSnapshot() });
-        return;
-      }
-      if (msg.type === 'SGSS_GET_ACTIVE_TOPICO') {
-        sendResponse({ ok: true, topico: readActiveTopicoFromPage() });
         return;
       }
     });

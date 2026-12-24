@@ -1,12 +1,268 @@
 // ESSI Tools — Service Worker (MV3)
-// Alertas ntfy.sh únicas por Tópico y guardia (08:00 / 20:00), filtro cero PII y log de diagnóstico sin PII.
+// Alertas ntfy.sh aisladas por Tópico con rotación automática por guardia (08:00 / 20:00),
+// sincronización en la nube vía chrome.storage.sync (cero PII, sin canales ntfy) y apertura del manual biblioteca.
 
 const TOPIC_RE = /^[A-Za-z0-9._-]{4,128}$/;
 const PII_LINE_RE = /^\s*(paciente|nombre|apellidos|dni|doc|documento|hcl|historia(\s*cl[ií]nica)?|edad)\s*:/i;
-const MAX_DIAG_ENTRIES = 260;
+
+const SYNC_CFG_KEY = 'essi_sync_cfg_v1';
+const SYNC_META_KEY = 'essi_sync_meta_v1';
+const SYNC_CHUNK_PREFIX = 'essi_sync_c_';
+const SYNC_CHUNK_MAX_BYTES = 5800;
+const SYNC_TOTAL_MAX_BYTES = 92000;
+const SYNC_LOCAL_WATCH_KEYS = [
+  'mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor',
+  'suite_skin', 'suite_icon_mode', 'suite_muted',
+  'hud_service', 'hud_exam_mode', 'hud_custom_templates', 'hud_custom_snippets',
+  'sgss_presets_backup'
+];
+let syncPushTimer = null;
+let syncApplyingFromCloud = false;
+let lastAppliedCloudTs = 0;
+let lastSyncError = '';
+
+function utf8ByteLength(str) {
+  try { return new TextEncoder().encode(str).length; } catch { return str.length * 2; }
+}
+
+function splitUtf8Safe(str, maxBytes) {
+  const chunks = [];
+  let current = '';
+  let currentBytes = 0;
+  for (const ch of str) {
+    const cb = utf8ByteLength(ch);
+    if (currentBytes + cb > maxBytes && current) {
+      chunks.push(current);
+      current = ch;
+      currentBytes = cb;
+    } else {
+      current += ch;
+      currentBytes += cb;
+    }
+  }
+  if (current || !chunks.length) chunks.push(current);
+  return chunks;
+}
+
+function hasSyncStorage() {
+  return Boolean(typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync);
+}
+
+function pushToCloud(force = false, overridePaquetes = null) {
+  if (!hasSyncStorage()) return Promise.resolve({ ok: false, error: 'sync_unavailable' });
+  return new Promise(resolve => {
+    chrome.storage.local.get([...SYNC_LOCAL_WATCH_KEYS, 'cloud_sync_enabled', 'cloud_sync_ts'], (res) => {
+      const data = res || {};
+      if (!force && data.cloud_sync_enabled === false) {
+        resolve({ ok: false, skipped: true });
+        return;
+      }
+      const ts = Date.now();
+      const cfg = {
+        mod_receta: data.mod_receta !== false,
+        mod_lab: data.mod_lab !== false,
+        mod_img: data.mod_img !== false,
+        mod_hud: data.mod_hud !== false,
+        mod_monitor: data.mod_monitor !== false,
+        suite_skin: String(data.suite_skin || 'light'),
+        suite_icon_mode: String(data.suite_icon_mode || 'noto'),
+        suite_muted: data.suite_muted === '1' ? '1' : '0',
+        hud_service: String(data.hud_service || 'emergencia'),
+        hud_exam_mode: data.hud_exam_mode === 'completo' ? 'completo' : 'resumido',
+        ts
+      };
+      const payloadObj = {
+        paquetes: overridePaquetes || data.sgss_presets_backup || null,
+        hud_custom_templates: (data.hud_custom_templates && typeof data.hud_custom_templates === 'object') ? data.hud_custom_templates : {},
+        hud_custom_snippets: Array.isArray(data.hud_custom_snippets) ? data.hud_custom_snippets : []
+      };
+      const rawJson = JSON.stringify(payloadObj);
+      const totalBytes = utf8ByteLength(rawJson) + utf8ByteLength(JSON.stringify(cfg));
+      if (totalBytes > SYNC_TOTAL_MAX_BYTES) {
+        lastSyncError = `Tamaño excesivo (${Math.round(totalBytes / 1024)} KB / máx 90 KB)`;
+        resolve({ ok: false, error: lastSyncError, bytes: totalBytes, maxBytes: SYNC_TOTAL_MAX_BYTES });
+        return;
+      }
+      const chunks = splitUtf8Safe(rawJson, SYNC_CHUNK_MAX_BYTES);
+      chrome.storage.sync.get([SYNC_META_KEY], (metaRes) => {
+        const prevMeta = (metaRes && metaRes[SYNC_META_KEY]) || {};
+        const prevCount = Number(prevMeta.chunks) || 0;
+        const toSet = {
+          [SYNC_CFG_KEY]: cfg,
+          [SYNC_META_KEY]: { v: 1, ts, chunks: chunks.length, bytes: totalBytes }
+        };
+        chunks.forEach((c, i) => { toSet[`${SYNC_CHUNK_PREFIX}${i}`] = c; });
+        const toRemove = [];
+        for (let i = chunks.length; i < prevCount; i++) {
+          toRemove.push(`${SYNC_CHUNK_PREFIX}${i}`);
+        }
+        chrome.storage.sync.set(toSet, () => {
+          const err = chrome.runtime.lastError;
+          if (err) {
+            lastSyncError = err.message || 'Error guardando en sync';
+            resolve({ ok: false, error: lastSyncError });
+            return;
+          }
+          const finish = () => {
+            lastSyncError = '';
+            lastAppliedCloudTs = ts;
+            chrome.storage.local.set({ cloud_sync_ts: ts, cloud_sync_bytes: totalBytes }, () => {
+              resolve({ ok: true, ts, bytes: totalBytes, maxBytes: SYNC_TOTAL_MAX_BYTES, chunks: chunks.length });
+            });
+          };
+          if (toRemove.length) chrome.storage.sync.remove(toRemove, finish);
+          else finish();
+        });
+      });
+    });
+  });
+}
+
+function pullFromCloud(force = false) {
+  if (!hasSyncStorage()) return Promise.resolve({ ok: false, error: 'sync_unavailable' });
+  return new Promise(resolve => {
+    chrome.storage.local.get(['cloud_sync_enabled', 'cloud_sync_ts'], (localRes) => {
+      const ldata = localRes || {};
+      if (!force && ldata.cloud_sync_enabled === false) {
+        resolve({ ok: false, skipped: true });
+        return;
+      }
+      const localTs = Number(ldata.cloud_sync_ts) || 0;
+      chrome.storage.sync.get([SYNC_CFG_KEY, SYNC_META_KEY], (metaRes) => {
+        const err1 = chrome.runtime.lastError;
+        if (err1) { resolve({ ok: false, error: err1.message }); return; }
+        const cfg = metaRes && metaRes[SYNC_CFG_KEY];
+        const meta = metaRes && metaRes[SYNC_META_KEY];
+        if (!meta || !meta.ts) {
+          resolve({ ok: true, empty: true });
+          return;
+        }
+        const cloudTs = Number(meta.ts) || 0;
+        if (!force && (cloudTs <= localTs || cloudTs <= lastAppliedCloudTs)) {
+          resolve({ ok: true, upToDate: true, ts: cloudTs, bytes: Number(meta.bytes) || 0 });
+          return;
+        }
+        const count = Number(meta.chunks) || 0;
+        const keys = [];
+        for (let i = 0; i < count; i++) keys.push(`${SYNC_CHUNK_PREFIX}${i}`);
+        chrome.storage.sync.get(keys, (chunkRes) => {
+          const err2 = chrome.runtime.lastError;
+          if (err2) { resolve({ ok: false, error: err2.message }); return; }
+          let joined = '';
+          for (let i = 0; i < count; i++) {
+            const part = chunkRes && chunkRes[`${SYNC_CHUNK_PREFIX}${i}`];
+            if (typeof part !== 'string') {
+              resolve({ ok: false, error: 'Fragmento de sincronización incompleto' });
+              return;
+            }
+            joined += part;
+          }
+          let payload = null;
+          try { payload = JSON.parse(joined); } catch {
+            resolve({ ok: false, error: 'Datos de nube corruptos' });
+            return;
+          }
+          const toSave = {
+            cloud_sync_ts: cloudTs,
+            cloud_sync_bytes: Number(meta.bytes) || 0
+          };
+          if (cfg && typeof cfg === 'object') {
+            ['mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor'].forEach(k => {
+              if (typeof cfg[k] === 'boolean') toSave[k] = cfg[k];
+            });
+            if (['light', 'studio', 'teal', 'win95'].includes(cfg.suite_skin)) toSave.suite_skin = cfg.suite_skin;
+            if (['noto', 'fluent'].includes(cfg.suite_icon_mode)) toSave.suite_icon_mode = cfg.suite_icon_mode;
+            if (cfg.suite_muted === '0' || cfg.suite_muted === '1') toSave.suite_muted = cfg.suite_muted;
+            if (cfg.hud_service) toSave.hud_service = String(cfg.hud_service);
+            if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;
+          }
+          if (payload && typeof payload === 'object') {
+            if (payload.hud_custom_templates && typeof payload.hud_custom_templates === 'object' && !Array.isArray(payload.hud_custom_templates)) {
+              toSave.hud_custom_templates = payload.hud_custom_templates;
+            }
+            if (Array.isArray(payload.hud_custom_snippets)) {
+              toSave.hud_custom_snippets = payload.hud_custom_snippets;
+            }
+            if (payload.paquetes && typeof payload.paquetes === 'object') {
+              toSave.sgss_presets_backup = payload.paquetes;
+              toSave.sgss_pending_import = { ts: cloudTs, paquetes: payload.paquetes };
+            }
+          }
+          syncApplyingFromCloud = true;
+          lastAppliedCloudTs = cloudTs;
+          lastSyncError = '';
+          chrome.storage.local.set(toSave, () => {
+            setTimeout(() => { syncApplyingFromCloud = false; }, 400);
+            resolve({ ok: true, applied: true, ts: cloudTs, bytes: Number(meta.bytes) || 0, maxBytes: SYNC_TOTAL_MAX_BYTES });
+          });
+        });
+      });
+    });
+  });
+}
+
+function scheduleCloudPush() {
+  if (syncApplyingFromCloud) return;
+  if (syncPushTimer) clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(() => {
+    syncPushTimer = null;
+    pushToCloud(false);
+  }, 2500);
+}
+
+function openManualTab(section) {
+  const cleanSection = String(section || '').replace(/[^a-z0-9_-]/gi, '');
+  const baseUrl = chrome.runtime.getURL('manual.html');
+  const targetUrl = cleanSection ? `${baseUrl}#${cleanSection}` : baseUrl;
+  return new Promise(resolve => {
+    if (!chrome.tabs || !chrome.tabs.create) {
+      resolve({ ok: false });
+      return;
+    }
+    chrome.tabs.query({ url: `${baseUrl}*` }, (tabs) => {
+      if (!chrome.runtime.lastError && tabs && tabs.length > 0) {
+        const t = tabs[0];
+        chrome.tabs.update(t.id, { url: targetUrl, active: true }, () => {
+          if (chrome.windows && t.windowId) {
+            chrome.windows.update(t.windowId, { focused: true }, () => resolve({ ok: true }));
+          } else {
+            resolve({ ok: true });
+          }
+        });
+        return;
+      }
+      chrome.tabs.create({ url: targetUrl }, () => {
+        resolve({ ok: !chrome.runtime.lastError });
+      });
+    });
+  });
+}
 
 function pad2(n) {
   return String(n).padStart(2, '0');
+}
+
+function normalizeTopicoSlug(raw) {
+  const cleaned = String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^t_/, '')
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 18);
+  if (!cleaned || cleaned === 'default' || cleaned === 'seleccionar') return 'general';
+  return cleaned;
+}
+
+function sanitizeTopicoLabel(raw, slug) {
+  const cleaned = String(raw || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+  if (!cleaned || /^\[?seleccionar\]?$/i.test(cleaned)) {
+    return slug === 'general' ? 'General' : slug.toUpperCase();
+  }
+  return cleaned;
 }
 
 function getCurrentShiftInfo(nowDate = new Date()) {
@@ -35,126 +291,107 @@ function getCurrentShiftInfo(nowDate = new Date()) {
   };
 }
 
-function normalizeScopeSlug(rawSlug, rawLabel) {
-  const src = String(rawSlug || rawLabel || '').trim();
-  const clean = src
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 28);
-  if (!clean || clean === 'seleccionar' || clean === 'default' || clean === 't-default') return 'general';
-  return clean;
-}
-
-function normalizeScopeLabel(rawLabel, scopeSlug) {
-  const clean = String(rawLabel || '')
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/\b\d{7,}\b/g, '')
-    .trim()
-    .slice(0, 40);
-  if (clean && !/^\[?\s*seleccionar\s*\]?$/i.test(clean)) return clean;
-  if (scopeSlug === 'general') return 'General';
-  return scopeSlug.replace(/-/g, ' ').toUpperCase();
-}
-
-function generateShiftTopic(shiftInfo, scopeSlug) {
+function generateShiftTopic(shiftInfo, topicoSlug = 'general') {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
   const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  const tag = scopeSlug && scopeSlug !== 'general' ? `${scopeSlug}-` : '';
-  return `essi-${shiftInfo.shortTag}-${tag}${hex}`;
+  const slug = normalizeTopicoSlug(topicoSlug);
+  return slug === 'general'
+    ? `essi-${shiftInfo.shortTag}-${hex}`
+    : `essi-${shiftInfo.shortTag}-${slug}-${hex}`;
 }
 
 const ensureShiftTopicInFlight = new Map();
 
-function ensureShiftTopic(forceRotate = false, rawScopeSlug = '', rawScopeLabel = '') {
-  const scopeSlug = normalizeScopeSlug(rawScopeSlug, rawScopeLabel);
-  const scopeLabel = normalizeScopeLabel(rawScopeLabel, scopeSlug);
-  const flightKey = scopeSlug;
-
-  if (!forceRotate && ensureShiftTopicInFlight.has(flightKey)) {
-    return ensureShiftTopicInFlight.get(flightKey);
+function ensureShiftTopic(forceRotate = false, rawScope = '', rawLabel = '', persistAsLast = false) {
+  const explicitSlug = rawScope ? normalizeTopicoSlug(rawScope) : '';
+  const inflightKey = explicitSlug || '__last__';
+  if (!forceRotate && ensureShiftTopicInFlight.has(inflightKey)) {
+    return ensureShiftTopicInFlight.get(inflightKey);
   }
 
   const info = getCurrentShiftInfo();
   const promise = new Promise(resolve => {
-    chrome.storage.local.get(['ntfy_topics_by_scope', 'ntfy_active_scope', 'ntfy_topic', 'ntfy_shift_slot'], (res) => {
-      const data = res || {};
-      const prevMap = (data.ntfy_topics_by_scope && typeof data.ntfy_topics_by_scope === 'object' && !Array.isArray(data.ntfy_topics_by_scope))
-        ? { ...data.ntfy_topics_by_scope }
-        : {};
+    chrome.storage.local.get(
+      ['ntfy_topic', 'ntfy_shift_slot', 'ntfy_topics_by_scope', 'ntfy_last_topico_slug', 'ntfy_last_topico_label'],
+      (res) => {
+        const data = res || {};
+        const currentSlot = String(data.ntfy_shift_slot || '').trim();
+        const slotChanged = currentSlot !== info.slot;
+        const topicsMap = (!slotChanged && data.ntfy_topics_by_scope && typeof data.ntfy_topics_by_scope === 'object')
+          ? Object.assign({}, data.ntfy_topics_by_scope)
+          : {};
 
-      // Limpiar canales vencidos de turnos anteriores para mantener privacidad y orden
-      const cleanMap = {};
-      for (const [k, entry] of Object.entries(prevMap)) {
-        if (entry && entry.slot === info.slot && entry.topic && TOPIC_RE.test(entry.topic)) {
-          cleanMap[k] = entry;
+        const slug = explicitSlug || normalizeTopicoSlug(data.ntfy_last_topico_slug || 'general');
+        const prevEntry = topicsMap[slug];
+        const label = rawLabel
+          ? sanitizeTopicoLabel(rawLabel, slug)
+          : (prevEntry && prevEntry.label)
+            ? prevEntry.label
+            : sanitizeTopicoLabel(data.ntfy_last_topico_label || '', slug);
+
+        const existingTopic = (prevEntry && typeof prevEntry.topic === 'string')
+          ? prevEntry.topic.trim()
+          : (!slotChanged && slug === 'general' ? String(data.ntfy_topic || '').trim() : '');
+
+        const needsRotate = forceRotate || slotChanged || !existingTopic || !TOPIC_RE.test(existingTopic);
+
+        if (!needsRotate) {
+          const patch = {};
+          if (!prevEntry || prevEntry.label !== label) {
+            topicsMap[slug] = { topic: existingTopic, label };
+            patch.ntfy_topics_by_scope = topicsMap;
+          }
+          if (persistAsLast && explicitSlug) {
+            patch.ntfy_last_topico_slug = slug;
+            patch.ntfy_last_topico_label = label;
+            patch.ntfy_topic = existingTopic;
+          }
+          const done = () => resolve({
+            topic: existingTopic,
+            slot: info.slot,
+            label: info.label,
+            rotated: false,
+            topicoSlug: slug,
+            topicoLabel: label,
+            topicsMap
+          });
+          if (Object.keys(patch).length > 0) chrome.storage.local.set(patch, done);
+          else done();
+          return;
         }
-      }
 
-      // Migrar canal legacy si corresponde al mismo turno y es general
-      if (scopeSlug === 'general' && !cleanMap.general && data.ntfy_topic && data.ntfy_shift_slot === info.slot && TOPIC_RE.test(data.ntfy_topic)) {
-        cleanMap.general = {
-          topic: String(data.ntfy_topic).trim(),
-          slot: info.slot,
-          label: info.label,
-          scopeSlug: 'general',
-          scopeLabel: 'General',
-          updatedAt: Date.now()
+        const nextTopic = generateShiftTopic(info, slug);
+        topicsMap[slug] = { topic: nextTopic, label };
+        const payload = {
+          ntfy_shift_slot: info.slot,
+          ntfy_topics_by_scope: topicsMap,
+          ntfy_topic: nextTopic
         };
-      }
-
-      const existing = cleanMap[scopeSlug];
-      const needsRotate = forceRotate || !existing || !existing.topic || !TOPIC_RE.test(existing.topic) || existing.slot !== info.slot;
-
-      let entry;
-      if (!needsRotate) {
-        entry = {
-          ...existing,
-          label: info.label,
-          scopeLabel: (rawScopeLabel && normalizeScopeLabel(rawScopeLabel, scopeSlug)) || existing.scopeLabel || scopeLabel
-        };
-        cleanMap[scopeSlug] = entry;
-      } else {
-        entry = {
-          topic: generateShiftTopic(info, scopeSlug),
-          slot: info.slot,
-          label: info.label,
-          scopeSlug,
-          scopeLabel,
-          updatedAt: Date.now()
-        };
-        cleanMap[scopeSlug] = entry;
-      }
-
-      const toSet = {
-        ntfy_topics_by_scope: cleanMap,
-        ntfy_active_scope: { scopeSlug: entry.scopeSlug, scopeLabel: entry.scopeLabel },
-        ntfy_topic: entry.topic,
-        ntfy_shift_slot: info.slot
-      };
-
-      chrome.storage.local.set(toSet, () => {
-        resolve({
-          topic: entry.topic,
-          slot: info.slot,
-          label: info.label,
-          rotated: needsRotate,
-          scopeSlug: entry.scopeSlug,
-          scopeLabel: entry.scopeLabel,
-          scopes: cleanMap
+        if (persistAsLast || explicitSlug || !data.ntfy_last_topico_slug) {
+          payload.ntfy_last_topico_slug = slug;
+          payload.ntfy_last_topico_label = label;
+        }
+        chrome.storage.local.set(payload, () => {
+          resolve({
+            topic: nextTopic,
+            slot: info.slot,
+            label: info.label,
+            rotated: true,
+            topicoSlug: slug,
+            topicoLabel: label,
+            topicsMap
+          });
         });
-      });
-    });
+      }
+    );
   }).finally(() => {
-    if (ensureShiftTopicInFlight.get(flightKey) === promise) {
-      ensureShiftTopicInFlight.delete(flightKey);
+    if (ensureShiftTopicInFlight.get(inflightKey) === promise) {
+      ensureShiftTopicInFlight.delete(inflightKey);
     }
   });
 
-  if (!forceRotate) ensureShiftTopicInFlight.set(flightKey, promise);
+  if (!forceRotate) ensureShiftTopicInFlight.set(inflightKey, promise);
   return promise;
 }
 
@@ -177,54 +414,6 @@ function sanitizeNtfyBody(body) {
     .map(line => line.replace(/\b\d{7,}\b/g, '[REDACTADO]').trim())
     .filter(Boolean);
   return safeLines.length ? safeLines.join('\n') : 'Nuevo paciente en Topico';
-}
-
-function sanitizeDiagValue(val, depth = 0) {
-  if (depth > 3) return '[...]';
-  if (val === null || val === undefined) return val;
-  if (typeof val === 'number' || typeof val === 'boolean') return val;
-  if (typeof val === 'string') {
-    return val
-      .replace(/\b\d{8,}\b/g, '[NUM_REDACTADO]')
-      .replace(/(apellidos\s*y\s*nombres|paciente|historia\s*cl[ií]nica|dni|autogenerado|celular)\s*:\s*[^\n\r|;,]+/gi, '$1: [REDACTADO]')
-      .slice(0, 260);
-  }
-  if (Array.isArray(val)) {
-    return val.slice(0, 25).map(v => sanitizeDiagValue(v, depth + 1));
-  }
-  if (typeof val === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(val).slice(0, 25)) {
-      if (/nombre|apellido|dni|hcl|historia|paciente|celular|doc/i.test(k) && !/cod|count|len|has|selector|tag|id|name/i.test(k)) {
-        out[k] = '[REDACTADO]';
-      } else {
-        out[k] = sanitizeDiagValue(v, depth + 1);
-      }
-    }
-    return out;
-  }
-  return String(val).slice(0, 120);
-}
-
-let diagWriteChain = Promise.resolve();
-
-function appendDiagEntry(entry) {
-  const safeEntry = {
-    ts: new Date().toISOString(),
-    mod: sanitizeDiagValue(String(entry.mod || 'suite').slice(0, 24)),
-    ev: sanitizeDiagValue(String(entry.ev || 'event').slice(0, 64)),
-    path: sanitizeDiagValue(String(entry.path || '').slice(0, 120)),
-    data: sanitizeDiagValue(entry.data || null)
-  };
-  diagWriteChain = diagWriteChain.then(() => new Promise(resolve => {
-    chrome.storage.local.get(['essi_diag_logs'], (res) => {
-      const list = Array.isArray(res && res.essi_diag_logs) ? res.essi_diag_logs : [];
-      list.push(safeEntry);
-      const trimmed = list.length > MAX_DIAG_ENTRIES ? list.slice(list.length - MAX_DIAG_ENTRIES) : list;
-      chrome.storage.local.set({ essi_diag_logs: trimmed }, resolve);
-    });
-  })).catch(() => {});
-  return diagWriteChain;
 }
 
 function sendNtfyRequest(topic, title, body, sendResponse, extraMeta = {}) {
@@ -261,15 +450,69 @@ function sendNtfyRequest(topic, title, body, sendResponse, extraMeta = {}) {
     });
 }
 
-chrome.runtime.onInstalled.addListener(() => { ensureShiftTopic(false, 'general', 'General'); });
-chrome.runtime.onStartup.addListener(() => { ensureShiftTopic(false, 'general', 'General'); });
+chrome.runtime.onInstalled.addListener(() => { ensureShiftTopic(false); pullFromCloud(false); });
+chrome.runtime.onStartup.addListener(() => { ensureShiftTopic(false); pullFromCloud(false); });
+
+if (chrome.storage && chrome.storage.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && (changes[SYNC_META_KEY] || changes[SYNC_CFG_KEY])) {
+      pullFromCloud(false);
+      return;
+    }
+    if (area === 'local' && !syncApplyingFromCloud) {
+      const relevant = SYNC_LOCAL_WATCH_KEYS.some(k => Object.prototype.hasOwnProperty.call(changes, k));
+      if (relevant) scheduleCloudPush();
+    }
+  });
+}
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !msg.type) return;
 
+  if (msg.type === 'SGSS_OPEN_MANUAL') {
+    openManualTab(msg.section || '').then(r => sendResponse(r));
+    return true;
+  }
+
+  if (msg.type === 'SGSS_CLOUD_PUSH') {
+    if (msg.paquetes) {
+      pushToCloud(Boolean(msg.force), msg.paquetes).then(r => sendResponse(r));
+    } else if (msg.force) {
+      pushToCloud(true).then(r => sendResponse(r));
+    } else {
+      scheduleCloudPush();
+      sendResponse({ ok: true, scheduled: true });
+    }
+    return true;
+  }
+
+  if (msg.type === 'SGSS_CLOUD_PULL') {
+    pullFromCloud(Boolean(msg.force)).then(r => sendResponse(r));
+    return true;
+  }
+
+  if (msg.type === 'SGSS_CLOUD_STATUS') {
+    chrome.storage.local.get(['cloud_sync_enabled', 'cloud_sync_ts', 'cloud_sync_bytes'], (res) => {
+      const d = res || {};
+      sendResponse({
+        ok: true,
+        enabled: d.cloud_sync_enabled !== false,
+        lastSyncTs: Number(d.cloud_sync_ts) || 0,
+        bytes: Number(d.cloud_sync_bytes) || 0,
+        maxBytes: SYNC_TOTAL_MAX_BYTES,
+        error: lastSyncError || ''
+      });
+    });
+    return true;
+  }
+
   if (msg.type === 'SGSS_GET_SHIFT_TOPIC') {
-    ensureShiftTopic(Boolean(msg.forceRotate), msg.scopeSlug || '', msg.scopeLabel || '')
-      .then(res => sendResponse({ ok: true, ...res }));
+    ensureShiftTopic(
+      Boolean(msg.forceRotate),
+      String(msg.topicoScope || ''),
+      String(msg.topicoLabel || ''),
+      Boolean(msg.persistAsLast)
+    ).then(res => sendResponse({ ok: true, ...res }));
     return true;
   }
 
@@ -287,50 +530,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'SGSS_SEND_NTFY') {
-    ensureShiftTopic(false, msg.scopeSlug || '', msg.scopeLabel || '').then(({ topic, rotated, label, scopeSlug, scopeLabel }) => {
-      sendNtfyRequest(topic, msg.title, msg.body, sendResponse, { rotated, shiftLabel: label, scopeSlug, scopeLabel });
-    });
-    return true;
-  }
-
-  if (msg.type === 'SGSS_DIAG_PUSH') {
-    appendDiagEntry({
-      mod: msg.mod,
-      ev: msg.ev,
-      path: msg.path || (sender && sender.tab && sender.tab.url ? (() => { try { return new URL(sender.tab.url).pathname; } catch { return ''; } })() : ''),
-      data: msg.data
-    }).then(() => sendResponse({ ok: true }));
-    return true;
-  }
-
-  if (msg.type === 'SGSS_DIAG_GET') {
-    chrome.storage.local.get(['essi_diag_logs', 'ntfy_topics_by_scope', 'ntfy_active_scope', 'suite_skin', 'suite_icon_mode', 'suite_muted', 'mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor'], (res) => {
-      const d = res || {};
-      const manifest = chrome.runtime.getManifest ? chrome.runtime.getManifest() : {};
-      sendResponse({
-        ok: true,
-        version: manifest.version || '2.9.0',
-        generatedAt: new Date().toISOString(),
-        config: {
-          suite_skin: d.suite_skin || 'light',
-          suite_icon_mode: d.suite_icon_mode || 'noto',
-          suite_muted: d.suite_muted || '0',
-          mod_receta: d.mod_receta !== false,
-          mod_lab: d.mod_lab !== false,
-          mod_img: d.mod_img !== false,
-          mod_hud: d.mod_hud !== false,
-          mod_monitor: d.mod_monitor !== false,
-          activeScope: d.ntfy_active_scope || null,
-          activeScopesCount: d.ntfy_topics_by_scope ? Object.keys(d.ntfy_topics_by_scope).length : 0
-        },
-        logs: Array.isArray(d.essi_diag_logs) ? d.essi_diag_logs : []
+    // Resolver el canal específico del Tópico vigente para el bloque de guardia (08:00 / 20:00)
+    ensureShiftTopic(
+      false,
+      String(msg.topicoScope || ''),
+      String(msg.topicoLabel || ''),
+      false
+    ).then(({ topic, rotated, label, topicoSlug, topicoLabel }) => {
+      sendNtfyRequest(topic, msg.title, msg.body, sendResponse, {
+        rotated,
+        shiftLabel: label,
+        topicoSlug,
+        topicoLabel
       });
     });
-    return true;
-  }
-
-  if (msg.type === 'SGSS_DIAG_CLEAR') {
-    chrome.storage.local.set({ essi_diag_logs: [] }, () => sendResponse({ ok: true }));
     return true;
   }
 });

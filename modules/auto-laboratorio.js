@@ -8,15 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.9.0';
-
-  function diagLog(ev, data = null) {
-    try {
-      if (typeof window.__ESSI_DIAG_PUSH === 'function') {
-        window.__ESSI_DIAG_PUSH('lab', ev, data);
-      }
-    } catch {}
-  }
+  const APP_VERSION = '3.0.0';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -242,7 +234,8 @@
     hist_stack: 'al_hist_stack_' + TID,
     hist_ptr: 'al_hist_ptr_' + TID,
     min: 'al_min',
-    editor: 'al_editor_' + TID
+    editor: 'al_editor_' + TID,
+    paciente: 'al_paciente_' + TID
   };
 
   const LS = {
@@ -265,7 +258,7 @@
   const SPEEDS = {
     turbo: { ms: 200, label: 'TURBO', badge: '▌▌▌ TURBO · Directo sin flecha (200ms)' },
     std:   { ms: 460, label: 'STD',   badge: '▌▌· ESTÁNDAR · Con flecha · precarga nombre (460ms)' },
-    audit: { ms: 860, label: 'AUDIT', badge: '▌·· PAUSADO · Con flecha · lento (860ms)' }
+    audit: { ms: 860, label: 'LENTO', badge: '▌·· LENTO · Con flecha (860ms)' }
   };
 
   const EMPTY_ROW = () => ({ codigo: '', indicacion: '', omitido: false });
@@ -341,8 +334,9 @@
     return SPEEDS[s] ? s : 'std';
   }
   function setSpeedMode(spd) {
-    if (!SPEEDS[spd]) return;
+    if (!SPEEDS[spd]) return false;
     localStorage.setItem(LS.SPEED, spd);
+    return true;
   }
   function getPauseMs() { return SPEEDS[getSpeedMode()].ms; }
   function getViewMode() { return localStorage.getItem(LS.VIEW_MODE) || 'name'; }
@@ -378,7 +372,6 @@
       basura: renderIconoOficial('🗑️', 14),
       copiar: renderIconoOficial('📋', 14),
       manual: renderIconoOficial('📖', 14),
-      bug: renderIconoOficial('🐞', 14),
       reset: renderIconoOficial('🔄', 14),
       sonido: renderIconoOficial('🔊', 14),
       silencio: renderIconoOficial('🔇', 14),
@@ -493,6 +486,8 @@
   };
 
   // Pesos clínicos prioritarios (95-100) para que los exámenes habituales de emergencia nunca pierdan contra rarezas de peso 50
+  const PESO_FRECUENTE_MIN = 80;
+
   const PESOS_PRIORITARIOS = {
     '85025': 100, '82947': 99, '82565': 99, '84520': 98, '81000': 99, '86140': 100, 'B0070': 98, 'B0024': 98,
     '82803': 97, '82803.01': 98, '84295': 96, '84132': 96, '82435': 95, 'B0044': 98,
@@ -606,6 +601,7 @@
       dic[codigo] = limpio;
     }
     localStorage.setItem(LS.DICCIONARIO, JSON.stringify(dic));
+    try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch {}
     rebuildSearchIndex();
   }
 
@@ -626,6 +622,22 @@
     } catch {}
   }
 
+  function getPackCodesSet() {
+    const set = new Set();
+    try {
+      const packs = getTodosLosPaquetes();
+      Object.keys(packs).forEach(k => {
+        const arr = packs[k];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(it => {
+          const c = String((it && it.codigo) || '').trim().toUpperCase();
+          if (c) set.add(c);
+        });
+      });
+    } catch {}
+    return set;
+  }
+
   function rebuildSearchIndex() {
     const custom = getDiccionarioCustom();
     const merged = { ...CATALOGO_AREA, ...custom };
@@ -636,8 +648,9 @@
       const basePeso = Math.max(PESOS_PRIORITARIOS[codigo] || 0, Number(meta.peso) || 50);
       const normNombre = normText(nombre);
       const normCorto = meta.corto ? normText(meta.corto) : '';
-      const aliasBlob = Array.isArray(meta.alias) && meta.alias.length ? normText(meta.alias.join(' ')) : '';
-      const firstWord = normNombre.split(/[\s,;(/-]+/)[0] || '';
+      const normAlias = Array.isArray(meta.alias) ? meta.alias.map(a => normText(a)).filter(Boolean) : [];
+      const aliasBlob = normAlias.join(' ');
+      const firstWord = normCorto.split(/[\s,;(/-]+/)[0] || normNombre.split(/[\s,;(/-]+/)[0] || '';
       const modalidad = IS_IMG ? (meta.modalidad || obtenerModalidadImagen(codigo, nombre).label) : '';
       const parts = [modalidad, normCorto, normNombre, aliasBlob].filter(Boolean);
       return {
@@ -646,6 +659,8 @@
         nombre: String(nombre || ''),
         corto: meta.corto || '',
         normNombre,
+        normCorto,
+        normAlias,
         searchBlob: parts.join(' '),
         firstWord,
         esPerfil,
@@ -759,9 +774,27 @@
     return codigo;
   }
 
-  function buscarEnCatalogo(rawQuery, limit = 12) {
+  function buscarEnCatalogoDetallado(rawQuery, limit = 12) {
     const q = normText(rawQuery);
-    if (!q) return [];
+    const usageFreq = getUsageFreqMap();
+    const packCodes = getPackCodesSet();
+    const totalCatalogo = SEARCH_INDEX.length;
+    const esFrecuente = item => Number(item.peso) >= PESO_FRECUENTE_MIN ||
+      (Number(usageFreq[item.codigo]) || 0) > 0 || packCodes.has(item.codigo);
+    const totalFrecuentes = SEARCH_INDEX.reduce((acc, it) => acc + (esFrecuente(it) ? 1 : 0), 0);
+
+    if (!q) {
+      const freqItems = SEARCH_INDEX.filter(esFrecuente);
+      const base = freqItems.length > 0 ? freqItems : SEARCH_INDEX;
+      const ordenados = base.slice().sort((a, b) => {
+        const fa = Number(usageFreq[a.codigo]) || 0;
+        const fb = Number(usageFreq[b.codigo]) || 0;
+        if (fb !== fa) return fb - fa;
+        if (b.peso !== a.peso) return b.peso - a.peso;
+        return (a.corto || a.nombre).length - (b.corto || b.nombre).length;
+      });
+      return { results: ordenados.slice(0, limit), scopeAplicado: freqItems.length > 0 ? 'freq' : 'fallback', totalCatalogo, totalFrecuentes };
+    }
 
     // Detectar intención explícita de contraste en Imagenología (con contraste vs sin contraste)
     const wantsWithContrast = IS_IMG && (/\bCON\s+(?:MATERIAL(?:ES)?\s+DE\s+)?CONTRASTE\b|\bC\/C\b|\bCC\b/.test(q));
@@ -772,7 +805,6 @@
       if (STOP_TOKENS.has(t)) return false;
       return t.length >= 2 || Boolean(ALIAS_CLINICOS[t]);
     });
-    const usageFreq = getUsageFreqMap();
     const results = [];
 
     for (const item of SEARCH_INDEX) {
@@ -798,6 +830,25 @@
         score += 390;
       } else if (item.normNombre.includes(q)) {
         score += 220;
+      }
+
+      // El nombre corto (CORTO) es la clave clínica más usada por el médico
+      if (item.normCorto) {
+        if (item.normCorto === q) score += 1050;
+        else if (item.normCorto.startsWith(q)) score += 620;
+        else if (q.length >= 3 && item.normCorto.includes(q)) score += 360;
+      }
+      // Alias exactos (ej: BHC, EGO, TAC CEREBRO)
+      if (item.normAlias && item.normAlias.length) {
+        let aliasExact = false, aliasStarts = false, aliasIncl = false;
+        for (const al of item.normAlias) {
+          if (al === q) { aliasExact = true; break; }
+          if (q.length >= 3 && al.startsWith(q)) aliasStarts = true;
+          else if (q.length >= 3 && al.includes(q)) aliasIncl = true;
+        }
+        if (aliasExact) score += 980;
+        else if (aliasStarts) score += 430;
+        else if (aliasIncl) score += 180;
       }
 
       if (tokens.length > 0) {
@@ -827,7 +878,7 @@
           score += 240 + boundaryBonus;
         } else if (tokens.length > 1 && matched >= Math.ceil(tokens.length * 0.7)) {
           score += 55 * matched;
-        } else if (!item.normCodigo.includes(q) && !item.normNombre.includes(q)) {
+        } else if (!item.normCodigo.includes(q) && !item.normNombre.includes(q) && !item.normCorto.includes(q)) {
           score = 0;
         }
       }
@@ -847,17 +898,34 @@
           }
         }
 
-        // Prioridad fuerte al peso clínico + aprendizaje por frecuencia de uso local del médico
+        // Peso clínico (frecuentes primero) + aprendizaje por uso local + códigos de tus paquetes
         const freqHits = Number(usageFreq[item.codigo]) || 0;
-        const freqBonus = freqHits > 0 ? Math.min(35, Math.round(Math.log2(freqHits + 1) * 8)) : 0;
-        score += item.peso * 2.4 + freqBonus;
-        score -= Math.min(28, item.normNombre.length * 0.08);
+        const freqBonus = freqHits > 0 ? Math.min(140, Math.round(Math.log2(freqHits + 1) * 16)) : 0;
+        const mioBonus = packCodes.has(item.codigo) ? 60 : 0;
+        score += item.peso * 5 + freqBonus + mioBonus;
+        score -= Math.min(42, item.normNombre.length * 0.06);
         results.push({ ...item, score });
       }
     }
 
-    results.sort((a, b) => b.score - a.score || a.normNombre.length - b.normNombre.length);
-    return results.slice(0, limit);
+    results.sort((a, b) => b.score - a.score || b.peso - a.peso || a.normNombre.length - b.normNombre.length);
+
+    // Automático: primero los frecuentes; si no alcanzan, se completan con el catálogo completo
+    const soloFrecuentes = results.filter(esFrecuente);
+    const resto = results.filter(it => !esFrecuente(it));
+    let scopeAplicado = 'fallback';
+    let finales = results;
+    if (soloFrecuentes.length > 0) {
+      scopeAplicado = resto.length > 0 && soloFrecuentes.length < limit ? 'mixed' : 'freq';
+      finales = resto.length > 0 && soloFrecuentes.length < limit
+        ? soloFrecuentes.concat(resto)
+        : soloFrecuentes;
+    }
+    return { results: finales.slice(0, limit), scopeAplicado, totalCatalogo, totalFrecuentes };
+  }
+
+  function buscarEnCatalogo(rawQuery, limit = 12) {
+    return buscarEnCatalogoDetallado(rawQuery, limit).results;
   }
 
   function resolverEntradaLab(rawInput, currentCodigo = '') {
@@ -990,6 +1058,67 @@
     localStorage.setItem(LS.LAST_PACK, nombre);
   }
 
+  // ==========================================
+  // 4.1 REINICIO POR PACIENTE NUEVO (BORRADOR + HISTORIAL)
+  // ==========================================
+  function leerCampoPaciente(sel) {
+    const el = document.querySelector(sel);
+    if (!el) return '';
+    const val = el.tagName === 'INPUT' ? el.value : el.textContent;
+    return String(val || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function obtenerFirmaPacienteLab() {
+    let nombre = leerCampoPaciente('#MPW0009TXBAPENOM');
+    if (!nombre && document.body) {
+      const m = (document.body.textContent || '').match(/Apellidos y Nombres\s*:\s*([^\n\r]+)/i);
+      if (m) nombre = m[1].replace(/\s+/g, ' ').trim().slice(0, 80);
+    }
+    const acto = leerCampoPaciente('#_ACTMEDNUM, input[name="_ACTMEDNUM"], span[id*="ACTMEDNUM"]');
+    const partes = [nombre, acto].filter(Boolean);
+    return `${location.pathname}|${partes.join('|')}`;
+  }
+
+  function reiniciarBorradorSiCambioPaciente() {
+    let firma = '';
+    try { firma = obtenerFirmaPacienteLab(); } catch { return false; }
+    const previa = sessionStorage.getItem(STORAGE.paciente);
+    if (previa === firma) return false;
+
+    const tienePanel = Boolean(document.getElementById('al-panel'));
+    if (getActivo()) {
+      if (tienePanel) {
+        detenerEmergencia(-1, true);
+      } else {
+        sessionStorage.removeItem(STORAGE.activo);
+        sessionStorage.removeItem(STORAGE.queue);
+      }
+    }
+
+    // Renovar solo BORRADOR y el historial de la sesión; los paquetes guardados no se tocan
+    persistPackOnly([EMPTY_ROW()], '⚡ TEMP');
+    [STORAGE.items, STORAGE.notes, STORAGE.hist_stack, STORAGE.hist_ptr, STORAGE.queue,
+     STORAGE.activo, STORAGE.idx, STORAGE.fase, FAILED_SET_KEY, DEBUG_LOG_KEY]
+      .forEach(k => { try { sessionStorage.removeItem(k); } catch {} });
+    ignorarGrillaSGSS = false;
+    lastErrorIdx = -1;
+    clearSelection();
+
+    const pack = getPaqueteActual();
+    const base = pack === '⚡ TEMP' ? [EMPTY_ROW()] : clonarItems(pack);
+    setItems(base);
+    if (tienePanel) {
+      closeAutocomplete();
+      pushHistory(base, pack, 'Nuevo paciente');
+      renderTabs();
+      renderLista();
+      actualizarBotonInicioSegunSGSS();
+      notificarEstadoTemporal('👤 Paciente nuevo · Borrador e historial reiniciados');
+    }
+    try { sessionStorage.setItem(STORAGE.paciente, firma); } catch {}
+    return true;
+  }
+
   function getItems() {
     try {
       const raw = sessionStorage.getItem(STORAGE.items);
@@ -1053,6 +1182,7 @@
     const custom = getCustomPacksMap();
     custom[packName] = itemsArray.map(normalizarItem);
     localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+    try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch {}
   }
 
   function autoGuardar(itemsArray, paqueteDestino = null, histLabel = 'Edición') {
@@ -1283,33 +1413,121 @@
     return true;
   }
 
+  const DEBUG_LOG_KEY = 'al_debug_log_' + AREA;
+  const FAILED_SET_KEY = 'al_failed_idx_' + AREA;
+
+  function sanitizarLogSinPII(str) {
+    return String(str || '')
+      .replace(/\b\d{7,}\b/g, '[ID]')
+      .replace(/[\r\n]+/g, ' ')
+      .trim()
+      .slice(0, 180);
+  }
+
+  function debugLog(evento, detalle = '') {
+    try {
+      const d = new Date();
+      const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+      const arr = JSON.parse(sessionStorage.getItem(DEBUG_LOG_KEY) || '[]');
+      arr.push(`${ts} [${evento}] ${sanitizarLogSinPII(detalle)}`);
+      while (arr.length > 100) arr.shift();
+      sessionStorage.setItem(DEBUG_LOG_KEY, JSON.stringify(arr));
+    } catch {}
+  }
+
+  function copiarLogDiagnostico() {
+    let entries = [];
+    try { entries = JSON.parse(sessionStorage.getItem(DEBUG_LOG_KEY) || '[]'); } catch {}
+    const inpCod = queryFirst(SELECTORS.codigoInput, true);
+    const btnFlecha = queryFirst(SELECTORS.btnValidarCodigo, true);
+    const btnAgr = queryFirst(SELECTORS.btnAgregarExamen, true);
+    const btnGrb = queryFirst(SELECTORS.btnGrabar, true);
+    const viewerRaw = leerViewerGeneXus();
+    const lines = [
+      `=== ESSI TOOLS · LOG DIAGNÓSTICO (${AREA_META.titulo} v${APP_VERSION}) ===`,
+      `Fecha: ${new Date().toISOString()} | Servlet: ${location.pathname}`,
+      `Area: ${AREA} | Velocidad: ${getSpeedMode()} | Activo: ${getActivo()} | Fase: ${getFase()} | Step: ${getStepIdx()}`,
+      `DOM: codInput=${inpCod ? (inpCod.id || inpCod.name) : 'NONE'} | desc="${sanitizarLogSinPII(getDescripcionActualGX())}" | flecha=${btnFlecha ? (btnFlecha.id || btnFlecha.tagName) : 'NONE'} | btnAgregar=${btnAgr ? (btnAgr.name || btnAgr.id) : 'NONE'} | btnGrabar=${btnGrb ? (btnGrb.name || btnGrb.id) : 'NONE'}`,
+      `ErrorViewer visible: "${sanitizarLogSinPII(viewerRaw)}" | Grabados en grilla: ${obtenerCodigosGrabadosSGSS().size}`,
+      `--- Últimos ${entries.length} eventos (sin datos de paciente) ---`,
+      ...(entries.length ? entries : ['(Sin eventos registrados en esta pestaña todavía)'])
+    ];
+    const report = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(report).then(() => {
+        playSound('pop');
+        notificarEstadoTemporal('📋 Log de diagnóstico copiado al portapapeles');
+      }).catch(() => {
+        prompt('Copia el log de diagnóstico (sin datos del paciente):', report);
+      });
+    } else {
+      prompt('Copia el log de diagnóstico (sin datos del paciente):', report);
+    }
+  }
+
   function getDescripcionActualGX() {
     const span = queryFirst(SELECTORS.descripcionSpan, false);
     return span ? (span.textContent || '').trim() : '';
   }
 
-  function esMensajeInformativoLab(txt) {
-    const t = normText(txt);
-    if (!t) return true;
-    return /\b(SE GRABO CON EXITO|GRABO CORRECTAMENTE|REGISTRO CON EXITO|AGREGO CORRECTAMENTE|OPERACION EXITOSA|GRABACION EXITOSA|CODIGO DE EXAMEN GRABADO|EXAMEN GRABADO|CODIGO DE EXAMEN INGRESADO ES VALIDO|INGRESADO ES VALIDO|EXAMEN ES VALIDO|CODIGO VALIDO)\b/.test(t);
+  function esMensajePositivoGX(txt) {
+    const t = String(txt || '').trim();
+    if (!t) return false;
+    // Asegurar que no sea una negación ("no es válido", "inválido", "no se grabó")
+    if (/\b(NO\s+ES\s+V[AÁ]LID|NO\s+V[AÁ]LID|INV[AÁ]LID|NO\s+SE\s+GRAB|NO\s+FUE\s+GRAB|NO\s+SE\s+PUDO)\b/i.test(t)) return false;
+    return /\b(ES\s+V[AÁ]LID[OA]|INGRESADO\s+ES\s+V[AÁ]LID[OA]|SE\s+GRAB[OÓ]\s+CON\s+[EÉ]XITO|GRAB[OÓ]\s+CORRECTAMENTE|REGISTR[OÓ]\s+CON\s+[EÉ]XITO|C[OÓ]DIGO\s+DE\s+EX[AÁ]MEN\s+GRABADO|EX[AÁ]MEN\s+GRABADO|AGREGADO\s+CORRECTAMENTE)\b/i.test(t);
+  }
+
+  function esErrorRealGeneXus(txt) {
+    const t = String(txt || '').trim();
+    if (!t || esMensajePositivoGX(t)) return false;
+    return /\b(NO\s+EXISTE|NO\s+ENCONTRAD|INEXISTENTE|INV[AÁ]LID|NO\s+ES\s+V[AÁ]LID|NO\s+V[AÁ]LID|OTRO\s+TIPO|NO\s+INGRESAD|YA\s+EXISTE|DUPLICAD|YA\s+SE\s+ENCUENTRA|YA\s+FUE|OBLIGATORI|DEBE\s+INGRESAR|DEBE\s+SELECCIONAR|INDIQUE|INACTIV|ANULAD|BLOQUEAD|NO\s+CORRESPONDE|NO\s+PERMITID|NO\s+PUEDE|SIN\s+STOCK|ERROR|SESI[OÓ]N\s+EXPIRAD|NO\s+EST[AÁ]\s+ACTIVO)\b/i.test(t);
+  }
+
+  const EXT_UI_SELECTOR = '#al-panel, #ar-panel, #sgss-hud-v22, #ess-glass-hud, #al-autocomplete, #al-tooltip';
+
+  function obtenerTextoHostSinExtension() {
+    if (!document.body) return '';
+    const chunks = [];
+    for (const child of document.body.children) {
+      const tag = (child.tagName || '').toUpperCase();
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') continue;
+      if (child.matches && child.matches(EXT_UI_SELECTOR)) continue;
+      if (child.querySelector && child.querySelector(EXT_UI_SELECTOR)) {
+        const clone = child.cloneNode(true);
+        clone.querySelectorAll(`${EXT_UI_SELECTOR}, script, style, noscript, template`).forEach(n => n.remove());
+        chunks.push(clone.innerText || '');
+      } else {
+        chunks.push(child.innerText || '');
+      }
+    }
+    return chunks.join('\n');
+  }
+
+  function leerViewerGeneXus() {
+    const viewers = queryAllUnique(SELECTORS.errorViewer);
+    const msgs = [];
+    for (const v of viewers) {
+      if (v.closest && v.closest(EXT_UI_SELECTOR)) continue;
+      const style = window.getComputedStyle(v);
+      const visible = style.display !== 'none' && style.visibility !== 'hidden' && v.offsetParent !== null;
+      const txt = (v.innerText || v.textContent || '').replace(/\s+/g, ' ').trim();
+      if (visible && txt && !msgs.includes(txt)) msgs.push(txt);
+    }
+    return msgs.join(' | ');
   }
 
   function detectarMensajeErrorGeneXus() {
     const viewers = queryAllUnique(SELECTORS.errorViewer);
     for (const v of viewers) {
+      if (v.closest && v.closest(EXT_UI_SELECTOR)) continue;
       const style = window.getComputedStyle(v);
       const visible = style.display !== 'none' && style.visibility !== 'hidden' && v.offsetParent !== null;
       const txt = (v.innerText || v.textContent || '').replace(/\s+/g, ' ').trim();
-      if (visible && txt) {
-        if (esMensajeInformativoLab(txt)) {
-          diagLog('gx_info_ignored', { txt });
-          continue;
-        }
-        return txt;
-      }
+      if (visible && txt && esErrorRealGeneXus(txt)) return txt;
     }
 
-    const textoDoc = document.body ? (document.body.innerText || '') : '';
+    const textoDoc = obtenerTextoHostSinExtension();
     const patterns = [
       /El C[oó]digo ingresado pertenece a otro Tipo[^\n\r]*/i,
       /C[oó]digo no ingresado[^\n\r]*/i,
@@ -1319,13 +1537,13 @@
       const m = textoDoc.match(re);
       if (m) {
         const matched = (m[1] || m[0]).trim();
-        if (matched && !esMensajeInformativoLab(matched)) return matched;
+        if (matched && esErrorRealGeneXus(matched)) return matched;
       }
     }
     return null;
   }
 
-  async function esperarRespuestaValidacion(prevDesc, prevErr, maxWaitMs) {
+  async function esperarRespuestaValidacion(prevDesc, prevErr, prevViewer, maxWaitMs) {
     await wait(120);
     const deadline = performance.now() + Math.max(300, maxWaitMs - 120);
     while (performance.now() < deadline) {
@@ -1334,9 +1552,31 @@
       if (errNow && errNow !== prevErr) return 'ERROR';
       const curDesc = getDescripcionActualGX();
       if (curDesc && curDesc !== prevDesc) return 'VALIDATED';
+      const viewerNow = leerViewerGeneXus();
+      if (viewerNow && viewerNow !== prevViewer && esMensajePositivoGX(viewerNow)) return 'VALIDATED';
       await wait(40);
     }
     return 'TIMEOUT';
+  }
+
+  function saltarItemLab(stepIdx, realIdx, item, motivo) {
+    const queue = getExecutionQueue();
+    lastErrorIdx = realIdx;
+    try {
+      const f = JSON.parse(sessionStorage.getItem(FAILED_SET_KEY) || '[]');
+      if (!f.includes(item.codigo)) f.push(item.codigo);
+      sessionStorage.setItem(FAILED_SET_KEY, JSON.stringify(f));
+    } catch {}
+    debugLog('ERR_SKIP', `step=${stepIdx + 1}/${queue.length} cod=${item.codigo} motivo="${motivo}"`);
+    playSound('error');
+    showToast(`⚠️ [${item.codigo}] ${motivo} (saltado)`, 'error');
+    const siguienteStep = stepIdx + 1;
+    sessionStorage.setItem(STORAGE.idx, String(siguienteStep));
+    sessionStorage.setItem(STORAGE.fase, siguienteStep >= queue.length ? 'DONE' : 'CODIGO');
+    actualizarVisual(siguienteStep);
+    if (!isPageUnloading && getActivo()) {
+      setTimeout(() => { if (!isPageUnloading && getActivo()) ejecutar(); }, Math.max(getPauseMs(), 180));
+    }
   }
 
   async function faseCodigo(stepIdx) {
@@ -1359,8 +1599,10 @@
       ? null
       : (queryFirst(SELECTORS.btnValidarCodigo, true) || await waitForCondition(() => queryFirst(SELECTORS.btnValidarCodigo, true), 1200));
 
+    debugLog('CODIGO', `step=${stepIdx + 1}/${queue.length} cod=${item.codigo} wc=${esEstadoWC} direct=${modoDirectoSinFlecha} flecha=${btnFlecha ? (btnFlecha.id || btnFlecha.tagName) : 'NONE'}`);
+
     if (!inputCodigo || inputCodigo.disabled || (!btnFlecha && !esEstadoWC && !modoDirectoSinFlecha)) {
-      diagLog('fase_codigo_no_controls', { area: AREA, codigo: item.codigo, hasInput: Boolean(inputCodigo), hasFlecha: Boolean(btnFlecha), esEstadoWC });
+      debugLog('STOP_NO_FIELD', `cod=${item.codigo} input=${Boolean(inputCodigo)} disabled=${Boolean(inputCodigo && inputCodigo.disabled)}`);
       playSound('error');
       showToast('No se encontró el campo de código CPS ni el botón de validar en ESSI', 'error');
       detenerEmergencia(realIdx);
@@ -1369,7 +1611,7 @@
 
     const prevDesc = getDescripcionActualGX();
     const prevErr = detectarMensajeErrorGeneXus();
-    diagLog('fase_codigo_enter', { area: AREA, step: stepIdx + 1, total: queue.length, codigo: item.codigo, speed: getSpeedMode(), modoDirecto: modoDirectoSinFlecha });
+    const prevViewer = leerViewerGeneXus();
     setValGX(inputCodigo, item.codigo);
 
     const inputInd = queryFirst(SELECTORS.indicacionesInput, true);
@@ -1382,14 +1624,19 @@
     sessionStorage.setItem(STORAGE.fase, 'CONFIRMAR');
     if (modoDirectoSinFlecha) {
       // Modo Turbo directo: salta la flecha de precarga y pasa inmediato a Agregar Examen
+      debugLog('DIRECT_SKIP_ARROW', `cod=${item.codigo}`);
       await wait(45);
     } else if (btnFlecha) {
       playSound('click');
+      const t0 = performance.now();
       hacerClicRobusto(btnFlecha);
-      await esperarRespuestaValidacion(prevDesc, prevErr, Math.max(getPauseMs() + 2000, 3600));
+      const resVal = await esperarRespuestaValidacion(prevDesc, prevErr, prevViewer, Math.max(getPauseMs() + 2000, 3600));
+      debugLog('ARROW_WAIT', `cod=${item.codigo} res=${resVal} ms=${Math.round(performance.now() - t0)} desc="${getDescripcionActualGX()}" viewer="${leerViewerGeneXus()}"`);
     } else {
       // Estado 2 WC sin flecha visible: blur ya disparó validación GX
-      await esperarRespuestaValidacion(prevDesc, prevErr, Math.max(getPauseMs() + 900, 1400));
+      const t0 = performance.now();
+      const resVal = await esperarRespuestaValidacion(prevDesc, prevErr, prevViewer, Math.max(getPauseMs() + 900, 1400));
+      debugLog('BLUR_WAIT', `cod=${item.codigo} res=${resVal} ms=${Math.round(performance.now() - t0)} viewer="${leerViewerGeneXus()}"`);
     }
 
     if (!isPageUnloading && getActivo() && getFase() === 'CONFIRMAR') {
@@ -1403,12 +1650,10 @@
     const item = getItems()[realIdx];
     if (!item) return;
 
+    const viewerAlEntrar = leerViewerGeneXus();
     const msgErr = detectarMensajeErrorGeneXus();
     if (msgErr) {
-      diagLog('fase_confirmar_gx_error', { area: AREA, codigo: item.codigo, msgErr });
-      playSound('error');
-      showToast(`⚠️ [${item.codigo}] ${msgErr}`, 'error');
-      detenerEmergencia(realIdx);
+      saltarItemLab(stepIdx, realIdx, item, msgErr);
       return;
     }
 
@@ -1416,7 +1661,7 @@
     const btnGrabar = queryFirst(SELECTORS.btnGrabar, true);
     const btnAccion = (btnAgregar && !btnAgregar.disabled) ? btnAgregar : ((btnGrabar && !btnGrabar.disabled) ? btnGrabar : null);
     if (!btnAccion) {
-      diagLog('fase_confirmar_no_btn', { area: AREA, codigo: item.codigo });
+      debugLog('STOP_NO_BTN', `cod=${item.codigo} viewer="${viewerAlEntrar}"`);
       playSound('error');
       showToast('No se encontró el botón Agregar Examen ni Grabar en ESSI', 'error');
       detenerEmergencia(realIdx);
@@ -1428,6 +1673,7 @@
     const codEnCampo = inputCodNow ? String(inputCodNow.value || '').trim().toUpperCase() : '';
     const descEnCampo = getDescripcionActualGX();
     if (inputCodNow && !codEnCampo && !descEnCampo) {
+      debugLog('RETRY_EMPTY_COD', `cod=${item.codigo} -> vuelve a CODIGO`);
       sessionStorage.setItem(STORAGE.fase, 'CODIGO');
       if (!isPageUnloading && getActivo()) ejecutar();
       return;
@@ -1440,6 +1686,7 @@
     }
 
     const prevErr = detectarMensajeErrorGeneXus();
+    const prevGridSize = obtenerCodigosGrabadosSGSS().size;
     const siguienteStep = stepIdx + 1;
     sessionStorage.setItem(STORAGE.idx, String(siguienteStep));
     sessionStorage.setItem(STORAGE.fase, siguienteStep >= queue.length ? 'DONE' : 'CODIGO');
@@ -1449,38 +1696,56 @@
     playSound('click');
     registrarUsoCodigo(item.codigo);
 
+    debugLog('CLICK_CONFIRM', `step=${stepIdx + 1}/${queue.length} cod=${item.codigo} btn=${btnAccion.name || btnAccion.value} viewer="${viewerAlEntrar}"`);
+    const tSave = performance.now();
     hacerClicRobusto(btnAccion);
 
-    // Esperar confirmación real (recarga POST, error, aparición en grilla o limpieza del campo CPS) en vez de avanzar a ciegas
-    let confirmedBy = 'timeout';
+    // Esperar confirmación real (recarga POST, error real, aparición en grilla, o limpieza del campo CPS)
+    let saveOutcome = 'TIMEOUT';
     const saveDeadline = performance.now() + 6000;
     while (performance.now() < saveDeadline) {
       if (isPageUnloading || !getActivo()) return;
       const postSaveErr = detectarMensajeErrorGeneXus();
       if (postSaveErr && postSaveErr !== prevErr) {
-        diagLog('fase_confirmar_post_error', { area: AREA, codigo: item.codigo, postSaveErr });
+        saveOutcome = `ERR:${postSaveErr}`;
+        debugLog('SAVE_ERR', `cod=${item.codigo} ms=${Math.round(performance.now() - tSave)} err="${postSaveErr}"`);
         playSound('error');
         showToast(`⚠️ [${item.codigo}] ${postSaveErr}`, 'error');
-        detenerEmergencia(realIdx);
-        return;
+        try {
+          const f = JSON.parse(sessionStorage.getItem(FAILED_SET_KEY) || '[]');
+          if (!f.includes(item.codigo)) f.push(item.codigo);
+          sessionStorage.setItem(FAILED_SET_KEY, JSON.stringify(f));
+        } catch {}
+        break;
       }
-      if (obtenerCodigosGrabadosSGSS().has(item.codigo)) { confirmedBy = 'grid'; break; }
+      const curSet = obtenerCodigosGrabadosSGSS();
+      if (curSet.has(item.codigo) || curSet.size > prevGridSize) {
+        saveOutcome = 'GRID_OK';
+        break;
+      }
       const curCodEl = queryFirst(SELECTORS.codigoInput, true);
-      if (codEnCampo && curCodEl && !String(curCodEl.value || '').trim()) { confirmedBy = 'input_cleared'; break; }
+      if (codEnCampo && curCodEl && !String(curCodEl.value || '').trim()) {
+        saveOutcome = 'FORM_CLEARED';
+        break;
+      }
       await wait(45);
     }
-    diagLog('fase_confirmar_done', { area: AREA, codigo: item.codigo, confirmedBy });
 
     if (isPageUnloading || !getActivo()) return;
+    debugLog('SAVE_DONE', `cod=${item.codigo} outcome=${saveOutcome} ms=${Math.round(performance.now() - tSave)} viewer="${leerViewerGeneXus()}"`);
     await wait(Math.max(getPauseMs(), 220));
     if (isPageUnloading || !getActivo()) return;
 
-    const postSaveErr = detectarMensajeErrorGeneXus();
-    if (postSaveErr && postSaveErr !== prevErr) {
+    const postSaveErrLate = detectarMensajeErrorGeneXus();
+    if (postSaveErrLate && postSaveErrLate !== prevErr && !saveOutcome.startsWith('ERR:')) {
+      debugLog('SAVE_ERR_LATE', `cod=${item.codigo} err="${postSaveErrLate}"`);
       playSound('error');
-      showToast(`⚠️ [${item.codigo}] ${postSaveErr}`, 'error');
-      detenerEmergencia(realIdx);
-      return;
+      showToast(`⚠️ [${item.codigo}] ${postSaveErrLate}`, 'error');
+      try {
+        const f = JSON.parse(sessionStorage.getItem(FAILED_SET_KEY) || '[]');
+        if (!f.includes(item.codigo)) f.push(item.codigo);
+        sessionStorage.setItem(FAILED_SET_KEY, JSON.stringify(f));
+      } catch {}
     }
 
     if (getFase() !== 'CONFIRMAR') {
@@ -1494,14 +1759,22 @@
     const stepIdx = getStepIdx();
 
     if (getFase() === 'DONE' || stepIdx >= queue.length) {
+      let failedList = [];
+      try { failedList = JSON.parse(sessionStorage.getItem(FAILED_SET_KEY) || '[]'); } catch {}
       sessionStorage.removeItem(STORAGE.activo);
       sessionStorage.removeItem(STORAGE.queue);
+      sessionStorage.removeItem(FAILED_SET_KEY);
       ignorarGrillaSGSS = false;
       lastErrorIdx = -1;
-      actualizarSmartButton(`✓ Solicitud lista · ${queue.length} ${AREA_META.sustantivo.toLowerCase()}`, 'exito', 0);
+      const okCount = Math.max(0, queue.length - failedList.length);
+      debugLog('DONE', `total=${queue.length} ok=${okCount} skipped=${failedList.length} (${failedList.join(',')})`);
+      const doneLabel = failedList.length > 0
+        ? `✓ Listo · ${okCount} agregados · ${failedList.length} omitidos`
+        : `✓ Solicitud lista · ${queue.length} ${AREA_META.sustantivo.toLowerCase()}`;
+      actualizarSmartButton(doneLabel, 'exito', 0);
       renderLista();
       playSound('done');
-      showToast(`${queue.length} ${AREA_META.sustantivo.toLowerCase()} agregados`, 'success');
+      showToast(failedList.length > 0 ? `${okCount} agregados · ${failedList.length} con aviso ESSI` : `${queue.length} ${AREA_META.sustantivo.toLowerCase()} agregados`, 'success');
       return;
     }
 
@@ -1510,6 +1783,7 @@
   }
 
   function iniciarSecuencia() {
+    reiniciarBorradorSiCambioPaciente();
     const queue = buildExecutionQueue();
     if (queue.length === 0) {
       const activos = contarActivos();
@@ -1524,14 +1798,17 @@
     }
     lastErrorIdx = -1;
     clearSelection();
+    sessionStorage.removeItem(FAILED_SET_KEY);
     sessionStorage.setItem(STORAGE.queue, JSON.stringify(queue));
     sessionStorage.setItem(STORAGE.activo, '1');
     sessionStorage.setItem(STORAGE.idx, '0');
     sessionStorage.setItem(STORAGE.fase, 'CODIGO');
+    debugLog('START', `area=${AREA} speed=${getSpeedMode()} queueLen=${queue.length} codes=${queue.map(idx => getItems()[idx]?.codigo).join(',')}`);
     ejecutar();
   }
 
   function detenerEmergencia(errIdx = -1, userCancelled = false) {
+    debugLog(userCancelled ? 'USER_STOP' : 'EMERGENCY_STOP', `errIdx=${errIdx}`);
     sessionStorage.removeItem(STORAGE.activo);
     sessionStorage.removeItem(STORAGE.queue);
     lastErrorIdx = errIdx;
@@ -1678,7 +1955,13 @@
   }
 
   function renderAutocomplete(inputEl, query) {
-    const hits = buscarEnCatalogo(query, 12);
+    const qRaw = String(query || '').trim();
+    if (!qRaw && (!inputEl || inputEl.id !== 'al-quick-search')) {
+      closeAutocomplete();
+      return;
+    }
+    const meta = buscarEnCatalogoDetallado(qRaw, 12);
+    const hits = meta.results;
     if (!hits.length) {
       closeAutocomplete();
       return;
@@ -1704,9 +1987,10 @@
 
     box.innerHTML = hits.map((h, idx) => {
       const badge = renderBadgeTipo(h.codigo, h.nombre, h.esPerfil);
+      const nombreVisible = h.corto || h.nombre;
       return `<div class="al-ac-item${idx === 0 ? ' is-active' : ''}" data-ac-idx="${idx}" title="[${escapeHtml(h.codigo)}] ${escapeHtml(h.nombre)}">
         <span class="al-ac-code">${escapeHtml(h.codigo)}</span>
-        <span class="al-ac-name">${escapeHtml(h.nombre)}</span>
+        <span class="al-ac-name">${escapeHtml(nombreVisible)}</span>
         ${badge}
       </div>`;
     }).join('');
@@ -1719,6 +2003,7 @@
         if (acResults[idx]) selectAutocompleteItem(acResults[idx]);
       });
     });
+
   }
 
   function highlightAutocomplete(newIdx) {
@@ -1845,19 +2130,28 @@
     if (packLbl) packLbl.textContent = esTemp ? '⚡ BORRADOR' : actual;
     const btnDel = document.getElementById('al-menu-delete');
     if (btnDel) btnDel.style.display = esTemp ? 'none' : 'inline-flex';
+    actualizarBotonBorrador(actual);
 
     const spd = getSpeedMode();
     document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
       b.classList.toggle('active', b.dataset.setSpeed === spd);
     });
+    actualizarIndicadorVelocidad();
+  }
+
+  function actualizarIndicadorVelocidad() {
+    const areaIco = document.getElementById('al-hdr-area-ico');
+    if (areaIco) areaIco.title = 'Doble clic: cambiar velocidad · Lento (con flecha), Estándar (con flecha), Turbo (directo)';
   }
 
   function aplicarIconosEnDOM() {
     ICO = buildUIIcons();
+    actualizarIndicadorVelocidad();
     const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
     setHtml('al-hdr-area-ico', ICO.area);
     setHtml('al-mini-ico', ICO.areaMini);
     setHtml('al-btn-menu', ICO.menu);
+    setHtml('al-btn-clear-temp', ICO.escoba);
     setHtml('al-grid-hdr-ico', renderIconoOficial(AREA_META.emojiBase, 15));
     setHtml('al-grid-hdr-ind', ICO.ind);
     const resetEl = document.getElementById('al-btn-reset-run');
@@ -1868,14 +2162,14 @@
     setHtml('al-menu-clear', `${ICO.escoba} Vaciar lista`);
     setHtml('al-menu-delete', `${ICO.basura} Eliminar paquete`);
     setHtml('al-menu-help', `${ICO.manual} Manual`);
-    setHtml('al-menu-diag', `${ICO.bug} Diagnóstico .log`);
+    setHtml('al-menu-debug', `${ICO.bug} Diagnóstico`);
     setHtml('al-menu-factory', `${ICO.reset} Restaurar`);
     setHtml('al-wand-ok', `Cargar en ${ICO.rayo} BORRADOR`);
     setHtml('al-wand-title-ico', ICO.magia);
     const spdLabels = {
-      turbo: `${ICO.turbo} Turbo`,
+      audit: `${ICO.pausado} Lento`,
       std: `${ICO.estandar} Estándar`,
-      audit: `${ICO.pausado} Pausado`
+      turbo: `${ICO.turbo} Turbo`
     };
     document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
       if (spdLabels[b.dataset.setSpeed]) b.innerHTML = spdLabels[b.dataset.setSpeed];
@@ -1896,6 +2190,7 @@
         localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(del));
       }
     }
+    try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch {}
     setPaqueteActual('⚡ TEMP');
     const base = clonarItems('⚡ TEMP');
     setItems(base);
@@ -1908,6 +2203,14 @@
     notificarEstadoTemporal(`Eliminado: ${nom}`);
   }
 
+  function actualizarBotonBorrador(actual = getPaqueteActual()) {
+    const esTemp = actual === '⚡ TEMP';
+    const row = document.getElementById('al-editor-tools');
+    if (row) row.style.setProperty('display', esTemp ? 'flex' : 'none', 'important');
+    const btn = document.getElementById('al-btn-clear-temp');
+    if (btn) btn.style.setProperty('display', esTemp ? 'inline-flex' : 'none', 'important');
+  }
+
   let lastTabClickPack = null;
   let lastTabClickTs = 0;
 
@@ -1917,6 +2220,7 @@
     container.innerHTML = '';
     const packs = getTodosLosPaquetes();
     const actual = getPaqueteActual();
+    actualizarBotonBorrador(actual);
 
     Object.keys(packs).forEach(p => {
       const isAct = p === actual;
@@ -2685,7 +2989,7 @@
       <div id="al-full-content">
         <div id="al-header" title="Arrastrar panel · Alt+A mostrar/minimizar">
           <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span id="al-hdr-area-ico" style="display:inline-flex;align-items:center;cursor:pointer;" title="Doble clic: cambiar velocidad · Turbo (directo), Estándar (con flecha), Pausado">${ICO.area}</span>
+            <span id="al-hdr-area-ico" style="display:inline-flex;align-items:center;cursor:pointer;" title="Doble clic: cambiar velocidad · Lento (con flecha), Estándar (con flecha), Turbo (directo)">${ICO.area}</span>
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(AREA_META.titulo)}</span>
           </div>
           <span class="al-drag-grip" title="Arrastrar ventana">⋮⋮</span>
@@ -2702,6 +3006,9 @@
         <div id="al-tabs-container"></div>
 
         <div id="al-editor-container">
+          <div id="al-editor-tools" style="display:none;justify-content:flex-end;align-items:center;gap:5px;margin-bottom:5px;">
+            <button type="button" id="al-btn-clear-temp" class="al-tab-btn" style="padding:2px 7px!important;display:inline-flex;align-items:center;justify-content:center;" title="Vaciar Borrador · Ctrl+Z deshacer">${ICO.escoba}</button>
+          </div>
           <div id="al-lista-scroll">
             <div class="al-grid-header">
               <span id="al-grid-hdr-ico" title="Clic: seleccionar o deseleccionar todas las filas">${renderIconoOficial(AREA_META.emojiBase, 15)}</span>
@@ -2773,15 +3080,15 @@
           <div class="al-menu-sec">
             <div class="al-menu-lbl"><span>Velocidad de carga</span></div>
             <div class="al-menu-seg cols-3" style="margin-bottom:0;">
-              <button type="button" class="al-tab-btn" data-set-speed="turbo">${ICO.turbo} Turbo</button>
+              <button type="button" class="al-tab-btn" data-set-speed="audit">${ICO.pausado} Lento</button>
               <button type="button" class="al-tab-btn" data-set-speed="std">${ICO.estandar} Estándar</button>
-              <button type="button" class="al-tab-btn" data-set-speed="audit">${ICO.pausado} Pausado</button>
+              <button type="button" class="al-tab-btn" data-set-speed="turbo">${ICO.turbo} Turbo</button>
             </div>
           </div>
 
           <div class="al-menu-row">
             <button type="button" id="al-menu-help" class="al-tab-btn al-menu-btn">${ICO.manual} Manual</button>
-            <button type="button" id="al-menu-diag" class="al-tab-btn al-menu-btn" title="Descargar y copiar archivo .log técnico sin datos de pacientes">${ICO.bug} Diagnóstico .log</button>
+            <button type="button" id="al-menu-debug" class="al-tab-btn al-menu-btn" title="Copiar log técnico sin datos del paciente para soporte">${ICO.bug} Diagnóstico</button>
             <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">${ICO.reset} Restaurar</button>
           </div>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
@@ -2800,7 +3107,7 @@
           <ul style="margin:0;padding-left:16px;line-height:1.42;font-size:11.5px;">
             <li><b>Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>BORRADOR</code> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> en otra pestaña la fusiona aquí.</li>
             <li><b>Paquetes base:</b> empieza limpio o carga los paquetes base desde el menú en <b>¿Deseas cargar paquetes base?</b>.</li>
-            <li><b>Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir al instante sin soltar el teclado.</li>
+            <li><b>Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir. Muestra primero los exámenes <b>frecuentes</b> (⭐) y, si no hay suficientes, completa solo con el resto del catálogo.</li>
             <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl+Clic</code> suma o quita, <code>Shift+Clic</code> marca un rango y clic en la cabecera selecciona todas.</li>
             <li><b>Omitir o reactivar:</b> haz <b>clic derecho</b> sobre el icono de la fila para alternar <code>⊘</code>.</li>
             <li><b>Copiar y mover filas:</b> selecciona iconos y usa <code>Ctrl+C</code>, cambia de paquete y pulsa <code>Ctrl+V</code>, o <code>Supr</code> para borrar.</li>
@@ -2810,7 +3117,7 @@
             <li><b>Atajos globales:</b> <code>Alt+A</code> minimiza o despliega · <code>Esc</code> detiene la carga · <code>Ctrl+Clic</code> en la burbuja inicia directo · <code>Shift+Enter</code> (o <code>Ctrl+Enter</code>) añade fila.</li>
           </ul>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.85;">
-            ESSI Tools · ${escapeHtml(AREA_META.titulo)} v${APP_VERSION} · <b>Dr. Stanyyer Garcia</b>
+            ESSI Tools · ${escapeHtml(AREA_META.titulo)} v${APP_VERSION} · by <a href="#" id="al-author-link" style="color:inherit;font-weight:700;text-decoration:underline;">Stanyyer Garcia</a>
           </div>
         </div>
       </div>
@@ -2818,6 +3125,7 @@
 
     document.body.appendChild(panel);
     habilitarArrastreYResize(panel);
+    actualizarIndicadorVelocidad();
 
     const initItems = getItems();
     if (getHistoryPtr() < 0) pushHistory(initItems, getPaqueteActual(), 'Inicio');
@@ -2831,9 +3139,13 @@
     // Buscador rápido superior (añade directo a la lista activa sin depender de TEMP)
     const quickInp = document.getElementById('al-quick-search');
     if (quickInp) {
+      quickInp.addEventListener('focus', () => {
+        if (!quickInp.value.trim()) renderAutocomplete(quickInp, '');
+      });
       quickInp.addEventListener('input', (e) => {
         const val = e.target.value.trim();
         if (val.length >= 2) renderAutocomplete(quickInp, val);
+        else if (!val) renderAutocomplete(quickInp, '');
         else closeAutocomplete();
       });
       quickInp.addEventListener('blur', () => {
@@ -2891,7 +3203,7 @@
       hdrAreaIco.addEventListener('dblclick', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const order = ['turbo', 'std', 'audit'];
+        const order = ['audit', 'std', 'turbo'];
         const next = order[(order.indexOf(getSpeedMode()) + 1) % order.length];
         setSpeedMode(next);
         sincronizarMenuAcciones();
@@ -2983,18 +3295,26 @@
       cargarPaquetesSugeridos();
     });
 
-    document.getElementById('al-menu-clear').addEventListener('click', () => {
+    const vaciarListaActual = (cerrarMenu = false) => {
       if (bloqueadoPorInyeccion()) return;
       const nom = getPaqueteActual();
       autoGuardar([EMPTY_ROW()], nom, `Vaciar ${nom}`);
       setOpenNotes([]);
       clearSelection();
-      closeAllModals();
+      if (cerrarMenu) closeAllModals();
       playSound('pop');
       renderLista();
       actualizarBotonInicioSegunSGSS();
       notificarEstadoTemporal(`Lista "${nom}" vaciada · Ctrl+Z deshacer`);
+    };
+
+    const btnClearTemp = document.getElementById('al-btn-clear-temp');
+    if (btnClearTemp) btnClearTemp.addEventListener('click', () => {
+      if (getPaqueteActual() !== '⚡ TEMP') return;
+      vaciarListaActual(false);
     });
+
+    document.getElementById('al-menu-clear').addEventListener('click', () => vaciarListaActual(true));
 
     document.getElementById('al-menu-delete').addEventListener('click', () => {
       eliminarPaquete(getPaqueteActual());
@@ -3009,22 +3329,41 @@
       });
     });
 
+    const alAuthorLink = document.getElementById('al-author-link');
+    if (alAuthorLink) {
+      alAuthorLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        closeAllModals();
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
+        } else {
+          window.open('https://stanyyer.github.io/essi-tools/manual.html#about-me', '_blank', 'noopener,noreferrer');
+        }
+      });
+    }
+
     document.getElementById('al-menu-help').addEventListener('click', () => {
       document.getElementById('al-menu-modal').style.display = 'none';
+      playSound('pop');
+      const sec = IS_IMG ? 'auto-imagenes' : 'auto-laboratorio';
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: sec }, (res) => {
+          if (chrome.runtime.lastError || !res || !res.ok) {
+            setModalOpenState(true);
+            document.getElementById('al-help-modal').style.display = 'flex';
+          }
+        });
+        return;
+      }
       setModalOpenState(true);
       document.getElementById('al-help-modal').style.display = 'flex';
-      playSound('pop');
     });
 
-    const btnDiag = document.getElementById('al-menu-diag');
-    if (btnDiag) {
-      btnDiag.addEventListener('click', async () => {
+    const btnMenuDebug = document.getElementById('al-menu-debug');
+    if (btnMenuDebug) {
+      btnMenuDebug.addEventListener('click', () => {
         closeAllModals();
-        playSound('pop');
-        if (typeof window.__ESSI_EXPORT_DIAG_LOG === 'function') {
-          const r = await window.__ESSI_EXPORT_DIAG_LOG(true);
-          notificarEstadoTemporal(r && r.ok ? (r.copied ? '✓ .log descargado y copiado' : '✓ .log descargado') : 'No se pudo generar el .log');
-        }
+        copiarLogDiagnostico();
       });
     }
 
@@ -3033,6 +3372,7 @@
       if (!confirm(`¿Borrar todos los paquetes guardados de ${AREA_META.titulo} y volver a empezar solo con BORRADOR?`)) return;
       localStorage.removeItem(LS.CUSTOM_PACKS);
       localStorage.removeItem(LS.DELETED_DEFAULTS);
+      try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch {}
       setPaqueteActual('⚡ TEMP');
       const base = clonarItems('⚡ TEMP');
       setItems(base);
@@ -3204,6 +3544,14 @@
     } catch {}
   });
 
+  window.addEventListener('focus', () => {
+    if (isPageUnloading) return;
+    reiniciarBorradorSiCambioPaciente();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) reiniciarBorradorSiCambioPaciente();
+  });
+
   // ==========================================
   // 9. CARGA OFFLINE DE CATÁLOGO E ICONOS MV3
   // ==========================================
@@ -3246,6 +3594,7 @@
 
   async function init() {
     await cargarRecursosOfflineMV3();
+    reiniciarBorradorSiCambioPaciente();
     if (!sessionStorage.getItem(STORAGE.editor)) {
       const pInit = getPaqueteActual();
       const kInit = Object.keys(getTodosLosPaquetes());

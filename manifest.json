@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ESSI Tools",
-  "version": "2.9.0",
-  "description": "Ahorra tiempo en ESSI de EsSalud: paquetes de recetas y exámenes, editor de texto con plantillas y monitor de tópico.",
+  "version": "3.0.0",
+  "description": "Extensión para agilizar recetas, exámenes auxiliares, notas clínicas y seguimiento de tópico en ESSI de EsSalud.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

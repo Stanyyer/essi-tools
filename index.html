@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESSI Tools — Extensión para ESSI de EsSalud</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <style>
+    @font-face {
+      font-family: "IBM Plex Sans";
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url("data/fonts/IBMPlexSans-latin.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      font-style: normal;
+      font-weight: 500 600;
+      font-display: swap;
+      src: url("data/fonts/JetBrainsMono-latin.woff2") format("woff2");
+    }
+    * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0;
+      padding: 36px 20px 56px;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .header img {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.15;
+    }
+    .meta {
+      margin-top: 2px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .lead {
+      margin: 18px 0 20px;
+      font-size: 15.5px;
+      color: #1e293b;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 16px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+    }
+    .btn:hover { border-color: #2b44b8; color: #2b44b8; }
+    .btn-primary {
+      background: #2b44b8;
+      border-color: #1e3a8a;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #1e3a8a; color: #ffffff; }
+    h2 {
+      font-size: 19px;
+      margin: 26px 0 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-size: 13.5px;
+    }
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      color: #475569;
+    }
+    tr:last-child td { border-bottom: none; }
+    code {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+    ol { padding-left: 22px; margin: 8px 0 0; }
+    li { margin-bottom: 4px; }
+    .footer {
+      margin-top: 38px;
+      padding-top: 14px;
+      border-top: 1px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .footer a { color: #2b44b8; text-decoration: none; font-weight: 600; }
+    .footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="header">
+      <img src="icons/logo-512.png" alt="Logo de ESSI Tools">
+      <div>
+        <h1>ESSI Tools</h1>
+        <div class="meta">Versión 3.0.0 · Chrome, Edge, Brave y Opera · by <a href="manual.html#about-me" style="color:inherit;text-decoration:underline;">Stanyyer Garcia</a></div>
+      </div>
+    </header>
+
+    <p class="lead">ESSI Tools es una extensión gratuita para navegadores Chromium diseñada para agilizar el trabajo diario en el sistema ESSI de EsSalud. Funciona localmente en el equipo del usuario, sin servidores propios ni recolección de datos de pacientes.</p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar última versión</a>
+      <a class="btn" href="manual.html">Abrir manual completo</a>
+      <a class="btn" href="https://github.com/Stanyyer/essi-tools">Ver en GitHub</a>
+      <a class="btn" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi</a>
+    </div>
+
+    <h2>Módulos incluidos</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Herramienta</th>
+          <th>Acceso</th>
+          <th>Función principal</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Auto-Receta</strong></td>
+          <td><code>Alt + Q</code></td>
+          <td>Carga paquetes de medicamentos e insumos sobre el petitorio local (2,584 ítems), omite duplicados y permite re-recetar desde ESSI.</td>
+        </tr>
+        <tr>
+          <td><strong>Auto-Laboratorio</strong></td>
+          <td><code>Alt + A</code></td>
+          <td>Solicita análisis de Patología Clínica (1,445 ítems) con etiquetas por muestra y salto automático de códigos con aviso.</td>
+        </tr>
+        <tr>
+          <td><strong>Auto-Imágenes</strong></td>
+          <td><code>Alt + A</code></td>
+          <td>Solicita estudios de Imagenología (1,062 ítems) diferenciados por modalidad (RX, ECO, TAC, RMN).</td>
+        </tr>
+        <tr>
+          <td><strong>Editor de Texto</strong></td>
+          <td>Botón <code>Editor</code> / <code>Ctrl + Espacio</code></td>
+          <td>Formatea notas clínicas, inserta SOAP, 9 perfiles de examen físico y textos rápidos con <code>Alt+Shift+1..9</code> o <code>;abreviatura + Tab</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Monitor de Tópico</strong></td>
+          <td>Botón inf. izq.</td>
+          <td>Detecta pacientes pendientes en tópico y envía avisos locales u opcionales al celular mediante canales que rotan a las 08:00 y 20:00.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Instalación rápida</h2>
+    <ol>
+      <li>Descarga y descomprime el archivo <code>essi-tools-v3.0.0.zip</code>.</li>
+      <li>Abre <code>chrome://extensions</code> o <code>edge://extensions</code> y activa <strong>Modo de desarrollador</strong>.</li>
+      <li>Pulsa <strong>Cargar descomprimida</strong> y elige la carpeta que contiene <code>manifest.json</code>.</li>
+    </ol>
+
+    <p style="margin-top:16px;">Los paquetes personalizados, plantillas y textos rápidos se sincronizan automáticamente mediante la cuenta de Chrome o Edge si se mantiene activa la opción correspondiente en la extensión. Para más detalles, consulta el <a href="manual.html">manual completo</a> o la <a href="https://github.com/Stanyyer/essi-tools/blob/main/PRIVACY.md">política de privacidad</a>.</p>
+
+    <footer class="footer">
+      <span>ESSI Tools · by <a href="manual.html#about-me">Stanyyer Garcia</a></span>
+      <span><a href="manual.html">Manual</a> · <a href="ntfy.html">Puente ntfy</a> · <a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Ko-fi</a></span>
+    </footer>
+  </main>
+</body>
+</html>

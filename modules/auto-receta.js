@@ -143,7 +143,7 @@
   const SPEEDS = {
     turbo: { fieldMs: 25, settleMs: 150, badge: '▌▌▌ TURBO · 150ms/25ms' },
     std:   { fieldMs: 25, settleMs: 450, badge: '▌▌· ESTÁNDAR · 450ms/25ms' },
-    audit: { fieldMs: 50, settleMs: 850, badge: '▌·· PAUSADO · 850ms/50ms' }
+    audit: { fieldMs: 50, settleMs: 850, badge: '▌·· LENTO · 850ms/50ms' }
   };
 
   const EMPTY_ROW = () => ({
@@ -432,6 +432,12 @@
       return SPEEDS[m] ? m : 'std';
     },
 
+    setSpeedMode(spd) {
+      if (!SPEEDS[spd]) return false;
+      localStorage.setItem(LS.SPEED, spd);
+      return true;
+    },
+
     isMuted() {
       return localStorage.getItem(LS.MUTED) === '1';
     },
@@ -615,6 +621,7 @@
           const custom = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}');
           custom[snap.pack] = JSON.parse(JSON.stringify(snap.items));
           localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+          window.dispatchEvent(new CustomEvent('sgss-presets-dirty'));
         } catch (e) {}
       }
       if (!App.State.getActivo()) App.State.resetRunState();
@@ -668,6 +675,7 @@
           const custom = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}');
           custom[pack] = JSON.parse(JSON.stringify(safeItems));
           localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(custom));
+          window.dispatchEvent(new CustomEvent('sgss-presets-dirty'));
         } catch (e) {}
       }
 
@@ -689,15 +697,22 @@
     },
 
     copiarTelemetria() {
+      const rsRaw = App.State.getRunState();
+      const rsSafe = Object.assign({}, rsRaw, {
+        patientSig: rsRaw && rsRaw.patientSig ? '[REDACTADO]' : ''
+      });
+      const errVisible = (App.Engine && App.Engine.leerErrorGeneXus) ? String(App.Engine.leerErrorGeneXus() || '').replace(/\b\d{7,}\b/g, '[ID]') : '';
       const payload = {
         version: APP_VERSION,
         fecha: new Date().toISOString(),
+        servlet: location.pathname,
         paqueteActual: App.State.getPaqueteActual(),
         speedMode: App.State.getSpeedMode(),
         skin: App.UI.getSkinActual(),
         iconMode: getIconModeGlobal(),
         diccionarioCargado: diccionarioEsSalud.length,
-        runState: App.State.getRunState(),
+        errorViewerVisible: errVisible,
+        runState: rsSafe,
         metricas: App.Metrics.get(),
         parserLog: (() => {
           try { return JSON.parse(sessionStorage.getItem(STORAGE.parser_log) || '[]'); } catch (e) { return []; }
@@ -809,6 +824,7 @@
       if (limpio) dic[cleanSap] = limpio;
       else delete dic[cleanSap];
       localStorage.setItem(LS.DICCIONARIO, JSON.stringify(dic));
+      try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch (e) {}
 
       if (mapaSAP[cleanSap]) {
         const reg = mapaSAP[cleanSap];
@@ -2472,14 +2488,15 @@
         return alive();
       }
 
-      // Solo saltar por saldo 0 si hay descripción cargada (evita saldo 0 residual antes del lookup) o error explícito
-      if (saldoActual !== null && saldoActual <= 0 && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) {
-        const motivoStock = errActual || 'Sin stock en almacén · saldo 0';
-        if (errActual || (descActualNow && /hregrecetaemer/i.test(location.pathname || ''))) {
-          App.Engine.saltarItemActual(stepIdx, item, motivoStock);
-          await waitCancelable(100);
-          return alive();
-        }
+      // Saldo 0 en almacén NO bloquea la receta: ESSI permite grabar igual (verificado en SGSS real).
+      // Solo avisar y continuar; si ESSI rechaza al Grabar, errGrabarFinal lo reporta como faltante.
+      if (saldoActual !== null && saldoActual <= 0 && descActualNow && !App.Engine.obtenerCodigosEnSGSS().has(item.sap)) {
+        App.State.patchRunState(s => {
+          const ya = s.warnings.some(w => w.sap === item.sap && /saldo 0/i.test(w.motivo || ''));
+          if (!ya) s.warnings.push({ sap: item.sap, motivo: 'Sin stock en almacén · saldo 0 (grabado igual)', saltado: false, ts: Date.now() });
+          return s;
+        });
+        App.UI.notificarEstadoTemporal(`⚠️ Saldo 0 [${item.sap}] · grabando igual`);
       }
 
       if (errActual) {
@@ -2785,8 +2802,8 @@
 
     aplicarIconos() {
       ICO = buildUIIcons();
+      App.UI.actualizarIndicadorVelocidad();
       const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
-      setHtml('ar-speed-btn', ICO.rayo);
       setHtml('ar-btn-menu', ICO.menu);
       setHtml('ar-menu-title-ico', ICO.menu);
       setHtml('ar-btn-to-temp', `${SVG_SEND_TEMP} ${ICO.rayo}`);
@@ -2807,9 +2824,9 @@
       setHtml('ar-menu-telemetry', `${ICO.bug} Diagnóstico`);
       setHtml('ar-menu-factory-reset', `${ICO.fabrica} Restaurar`);
       const spdLabels = {
-        turbo: `${ICO.turbo} Turbo`,
+        audit: `${ICO.pausado} Lento`,
         std: `${ICO.estandar} Estándar`,
-        audit: `${ICO.pausado} Pausado`
+        turbo: `${ICO.turbo} Turbo`
       };
       document.querySelectorAll('#ar-menu-modal [data-set-speed]').forEach(b => {
         if (spdLabels[b.dataset.setSpeed]) b.innerHTML = spdLabels[b.dataset.setSpeed];
@@ -2818,11 +2835,6 @@
 
     mostrarToast(titulo, detalle = '') {
       const texto = detalle ? `${titulo} · ${detalle}` : String(titulo || '');
-      try {
-        if (typeof window.__ESSI_DIAG_PUSH === 'function') {
-          window.__ESSI_DIAG_PUSH('receta', 'aviso', { titulo, detalle });
-        }
-      } catch {}
       if (texto) App.UI.notificarEstadoTemporal(texto);
     },
 
@@ -3188,6 +3200,7 @@
               });
               localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(customPacks));
               localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(Array.from(deletedSet)));
+              try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch (e) {}
             }
             const dic = App.Dict.getCustom();
             let dicCount = 0;
@@ -3197,6 +3210,7 @@
                 dicCount++;
               });
               localStorage.setItem(LS.DICCIONARIO, JSON.stringify(dic));
+              try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch (e) {}
             }
             if (importedCount === 0 && dicCount === 0) throw new Error('Sin paquetes compatibles');
             [STORAGE.items, STORAGE.run_state, STORAGE.notes].forEach(k => sessionStorage.removeItem(k));
@@ -3639,6 +3653,7 @@
             delSet.add(nom);
             localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify(Array.from(delSet)));
           }
+          try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch (e) {}
           const r = Object.keys(App.State.getTodosLosPaquetes());
           const nuevoPack = r.length > 0 ? r[0] : '⚡ TEMP';
           App.State.setPaqueteActual(nuevoPack);
@@ -3677,6 +3692,7 @@
           });
           localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(c));
           localStorage.setItem(LS.DELETED_DEFAULTS, JSON.stringify([]));
+          try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch (e) {}
           App.UI.playSound(added > 0 ? 'done' : 'pop');
           App.UI.renderTabs();
           App.UI.renderLista();
@@ -3700,6 +3716,14 @@
       document.querySelectorAll('#ar-menu-modal [data-set-speed]').forEach(b => {
         b.classList.toggle('active', b.dataset.setSpeed === spd);
       });
+      App.UI.actualizarIndicadorVelocidad();
+    },
+
+    actualizarIndicadorVelocidad() {
+      const el = document.getElementById('ar-speed-btn');
+      if (!el || !ICO) return;
+      el.innerHTML = ICO.rayo;
+      el.title = 'Doble clic: cambiar velocidad · Lento, Estándar, Turbo';
     },
 
     renderTabs() {
@@ -4511,9 +4535,10 @@
     },
 
     toggleSpeed() {
-      const modes = ['std', 'turbo', 'audit'];
+      const modes = ['audit', 'std', 'turbo'];
       const next = modes[(modes.indexOf(App.State.getSpeedMode()) + 1) % modes.length];
-      localStorage.setItem(LS.SPEED, next);
+      if (!App.State.setSpeedMode(next)) return;
+      App.UI.sincronizarMenuAcciones();
       App.UI.playSound(next);
       App.UI.notificarEstadoTemporal(`[ ${SPEEDS[next].badge} ]`);
     },
@@ -4617,7 +4642,7 @@
         <div id="ar-full-content" style="height:100%; display:flex; flex-direction:column;">
           <div id="ar-header">
             <div style="display:flex;align-items:center;gap:6px;">
-              <span id="ar-speed-btn" style="display:inline-flex;align-items:center;font-size:15px;cursor:pointer;" title="Doble clic: cambiar velocidad · Turbo, Estándar, Pausado">${ICO.rayo}</span>
+              <span id="ar-speed-btn" style="display:inline-flex;align-items:center;font-size:15px;cursor:pointer;" title="Doble clic: cambiar velocidad · Lento, Estándar, Turbo">${ICO.rayo}</span>
               <span>AUTO-RECETA</span>
             </div>
             <span class="ar-drag-grip" title="Arrastrar ventana">⋮⋮</span>
@@ -4723,7 +4748,7 @@
               </ul>
             </div>
             <div class="ar-modal-footer" style="text-align:center;">
-              <span>ESSI Tools · Auto-Receta v${APP_VERSION} · <b>Dr. Stanyyer Garcia</b></span>
+              <span>ESSI Tools · Auto-Receta v${APP_VERSION} · by <a href="#" id="ar-author-link" style="color:inherit;font-weight:700;text-decoration:underline;">Stanyyer Garcia</a></span>
             </div>
           </div>
         </div>
@@ -4766,9 +4791,9 @@
             <div class="ar-menu-sec">
               <div class="ar-menu-lbl"><span>Velocidad de carga</span></div>
               <div class="ar-menu-seg cols-3" style="margin-bottom:0;">
-                <button type="button" class="ar-tab-btn" data-set-speed="turbo">${ICO.turbo} Turbo</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="audit">${ICO.pausado} Lento</button>
                 <button type="button" class="ar-tab-btn" data-set-speed="std">${ICO.estandar} Estándar</button>
-                <button type="button" class="ar-tab-btn" data-set-speed="audit">${ICO.pausado} Pausado</button>
+                <button type="button" class="ar-tab-btn" data-set-speed="turbo">${ICO.turbo} Turbo</button>
               </div>
             </div>
 
@@ -4802,6 +4827,7 @@
         </div>
       `;
       document.body.appendChild(panel);
+      App.UI.actualizarIndicadorVelocidad();
 
       let lastPanelWidth = panel.style.width || '';
       window.addEventListener('mouseup', () => {
@@ -4951,7 +4977,7 @@
       const header = document.getElementById('ar-header');
       let drag = false, oX = 0, oY = 0, oL = 0, oT = 0;
       header.addEventListener('mousedown', e => {
-        if (e.target.closest('button') || e.target.id === 'ar-speed-btn') return;
+        if (e.target.closest('button, #ar-speed-btn')) return;
         App.UI.hideAutocomplete();
         drag = true; oX = e.clientX; oY = e.clientY;
         panel.dataset.dragging = '1';
@@ -5086,7 +5112,7 @@
       document.querySelectorAll('#ar-menu-modal [data-set-speed]').forEach(btn => {
         btn.addEventListener('click', () => {
           const spd = btn.dataset.setSpeed;
-          localStorage.setItem(LS.SPEED, spd);
+          if (!App.State.setSpeedMode(spd)) return;
           App.UI.sincronizarMenuAcciones();
           App.UI.playSound(spd);
           App.UI.notificarEstadoTemporal(`[ ${SPEEDS[spd].badge} ]`);
@@ -5095,21 +5121,37 @@
 
       // Soporte
       const helpOverlay = document.getElementById('ar-help-overlay');
+      const authorLink = document.getElementById('ar-author-link');
+      if (authorLink) {
+        authorLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          helpOverlay.style.display = 'none';
+          App.UI.setModalOpenState(false);
+          if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
+          } else {
+            window.open('https://stanyyer.github.io/essi-tools/manual.html#about-me', '_blank', 'noopener,noreferrer');
+          }
+        });
+      }
       document.getElementById('ar-menu-help').addEventListener('click', () => {
         cerrarMenu();
-        App.UI.setModalOpenState(true);
         App.UI.playSound('pop');
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'auto-receta' }, (res) => {
+            if (chrome.runtime.lastError || !res || !res.ok) {
+              App.UI.setModalOpenState(true);
+              helpOverlay.style.display = 'flex';
+            }
+          });
+          return;
+        }
+        App.UI.setModalOpenState(true);
         helpOverlay.style.display = 'flex';
       });
-      document.getElementById('ar-menu-telemetry').addEventListener('click', async () => {
+      document.getElementById('ar-menu-telemetry').addEventListener('click', () => {
         cerrarMenu();
         App.State.copiarTelemetria();
-        if (typeof window.__ESSI_EXPORT_DIAG_LOG === 'function') {
-          const r = await window.__ESSI_EXPORT_DIAG_LOG(true);
-          if (r && r.ok) {
-            App.UI.notificarEstadoTemporal(r.copied ? '✓ .log descargado y copiado' : '✓ .log descargado');
-          }
-        }
       });
       document.getElementById('ar-menu-factory-reset').addEventListener('click', () => {
         cerrarMenu();

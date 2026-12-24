@@ -1,7 +1,8 @@
-// ESSI Tools — Editor de Texto (v9.4)
-// - Listas numeradas y con guion, rotación de mayúsculas (Alt+U), escape doble Enter, limpieza al pegar, contador de caracteres y visor ¶
+// ESSI Tools — Editor de Texto (v10.0)
+// - Botón flotante clicable + Ctrl+Espacio, listas numeradas/guion, rotación de mayúsculas (Alt+U), limpieza al pegar, contador y visor ¶
 // - SOAP fijo + Examen Físico en versión Resumida (Emergencia) y Completa (Hospitalización) para 9 áreas clínicas con memoria por estación
-// - Persistencia en chrome.storage.local y temas compartidos (Claro, Oscuro, Teal, Win95) sin morado genérico
+// - Textos programados (snippets): clicables en el panel, Alt+Shift+1..9 y expansor ;abreviatura + Tab
+// - Persistencia en chrome.storage.local y temas compartidos (Claro, Oscuro, Teal, Win95)
 
 (function () {
   'use strict';
@@ -16,6 +17,7 @@
     const LS_EXAM_MODE = 'ess_hud_exam_mode_v9';
     const LS_STATION_MAP = 'ess_hud_station_map_v9';
     const LS_TEMPLATES = 'ess_hud_custom_templates_v9';
+    const LS_SNIPPETS = 'ess_hud_custom_snippets_v10';
     const SERVICE_IDS = [
       'emergencia',
       'medicina',
@@ -167,25 +169,28 @@
       pediatria: {
         label: 'Pediatría',
         resumido: [
-          'AREG, ACTIVO, REACTIVO, AFEBRIL, VENTILANDO A FIO2 21%. PIEL HIDRATADA, LLC < 2 S, NO EXANTEMAS.',
-          '- ORL: OROFARINGE NO CONGESTIVA, OTOSCOPIA SIN ALTERACIONES.',
-          '- RESP: SIN TIRAJES, MV PASA BIEN EN ACP, NO SIBILANTES NI CREPITANTES.',
-          '- CV: RCR, NO SOPLOS, PULSOS SIMÉTRICOS.',
-          '- ABD: B/D, NO DOLOROSO, RHA (+), NO VMG.',
-          '- G-U: SIN ALTERACIONES.',
-          '- SNC: DESPIERTO, CONECTADO, NO SIGNOS MENÍNGEOS.'
+          'AREG, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
+          '- PIEL: NORMOCRÓMICA, NORMOTÉRMICA, HIDRATADA, LLC < 2 SEG, NO CIANOSIS.',
+          '- CUELLO: NO ADENOPATÍAS.',
+          '- OROFARINGE: NORMAL.',
+          '- AP. CARDIOVASCULAR: RCRR DE BUENA INTENSIDAD, NO SOPLOS.',
+          '- AP. RESPIRATORIO: NO TIRAJES, MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
+          '- ABD: RHA +, B/D, NO MASAS, NO SIGNOS PERITONEALES.',
+          '- G-U: NORMAL',
+          '- SNC: DESPIERTO, NO SIGNOS DE FOCALIZACIÓN.'
         ].join('\n'),
         completo: [
-          'AREG, AREN, AREH, DESPIERTO, ACTIVO Y REACTIVO AL EXAMEN, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE A FIO2 21%.',
-          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, TIBIAS, HIDRATADAS, LLC < 2 S, NO EXANTEMAS, NO PETEQUIAS, NO ICTERICIA.',
-          '- CABEZA Y ORL: NORMOCÉFALO, FONTANELA ANTERIOR NORMOTENSA, MUCOSA ORAL HÚMEDA, OROFARINGE NO CONGESTIVA, OTOSCOPIA BILATERAL SIN ALTERACIONES.',
+          'AREG, AREN, AREH, DESPIERTO, ACTIVO Y REACTIVO AL EXAMEN, AFEBRIL, VENTILANDO ESPONTÁNEAMENTE.',
+          '- PIEL Y MUCOSAS: NORMOCRÓMICAS, TIBIAS, HIDRATADAS, LLC < 2 SEG, NO CIANOSIS, NO EXANTEMAS, NO PETEQUIAS, NO ICTERICIA.',
+          '- CABEZA: NORMOCÉFALO, FONTANELA ANTERIOR NORMOTENSA, MUCOSA ORAL HÚMEDA.',
           '- CUELLO: MÓVIL, NO ADENOPATÍAS, NO MASAS.',
-          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, SIN TIRAJES, NO ALETEO NASAL, MV PASA BIEN EN ACP, NO SIBILANTES NI CREPITANTES.',
-          '- AP. CARDIOVASCULAR: RCR DE BUEN TONO, NO SOPLOS, PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS.',
-          '- ABDOMEN: BLANDO, DEPRESIBLE, NO DOLOROSO, RHA (+), NO VMG, NO MASAS.',
-          '- G-U: GENITALES ACORDES A SEXO Y EDAD, SIN ALTERACIONES. PPL (-).',
+          '- OROFARINGE: NORMAL.',
+          '- AP. CARDIOVASCULAR: RCRR DE BUENA INTENSIDAD, NO SOPLOS, PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS.',
+          '- AP. RESPIRATORIO: AMPLEXACIÓN CONSERVADA, NO TIRAJES, NO ALETEO NASAL, MV PASA BIEN EN ACP, NO RUIDOS AGREGADOS.',
+          '- ABD: RHA +, B/D, NO DOLOROSO, NO MASAS, NO SIGNOS PERITONEALES.',
+          '- G-U: NORMAL, GENITALES ACORDES A SEXO Y EDAD, SIN ALTERACIONES.',
           '- EXTREMIDADES: SIMÉTRICAS, MÓVILES, NO EDEMAS.',
-          '- SNC: DESPIERTO, CONECTADO CON EL ENTORNO, TONO Y FUERZA CONSERVADOS, NO SIGNOS MENÍNGEOS.'
+          '- SNC: DESPIERTO, CONECTADO CON EL ENTORNO, NO SIGNOS DE FOCALIZACIÓN NI MENÍNGEOS.'
         ].join('\n')
       },
       neonatologia: {
@@ -251,12 +256,16 @@
     let editingMode = currentExamMode;
     let detectedStationKey = '';
     let customTemplates = {};
+    let customSnippets = [];
+    let editingSnippetId = null;
     let activeTextarea = null;
     let ghostOverlay = null;
     let inspectedTextarea = null;
     let resizeObserver = null;
     let domMounted = false;
     let hud = null;
+    let launcher = null;
+    let snipOverlay = null;
     let editorOverlay = null;
     let helpOverlay = null;
 
@@ -297,8 +306,42 @@
 
     function isExtensionTextarea(el) {
       if (!el || el.tagName !== 'TEXTAREA') return true;
-      if (el.closest('#ar-panel, #al-panel, #ess-glass-hud, #ess-tpl-modal')) return true;
+      if (el.closest('#ar-panel, #al-panel, #ess-glass-hud, #ess-tpl-modal, #ess-snip-modal, #ess-help-modal')) return true;
       return false;
+    }
+
+    function normalizeSnippetTrigger(raw) {
+      return String(raw || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/^;+/, '')
+        .replace(/[^a-z0-9_-]/g, '')
+        .slice(0, 24);
+    }
+
+    function sanitizeSnippets(arr) {
+      if (!Array.isArray(arr)) return [];
+      const out = [];
+      const seenIds = new Set();
+      for (const s of arr) {
+        if (!s || typeof s !== 'object') continue;
+        const text = String(s.text || '').replace(/\r\n/g, '\n');
+        const title = String(s.title || '').trim().slice(0, 48);
+        if (!title || !text.trim()) continue;
+        const trigger = normalizeSnippetTrigger(s.trigger || '');
+        let id = String(s.id || '').trim() || ('sn_' + Math.random().toString(36).slice(2, 10));
+        while (seenIds.has(id)) id = 'sn_' + Math.random().toString(36).slice(2, 10);
+        seenIds.add(id);
+        out.push({ id, title, trigger, text });
+      }
+      return out.slice(0, 40);
+    }
+
+    function escapeHtmlHud(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
     }
 
     function isClinicalNotesPage() {
@@ -344,6 +387,13 @@
       } catch {
         customTemplates = {};
       }
+      try {
+        const rawSnip = localStorage.getItem(LS_SNIPPETS);
+        const parsedSnip = rawSnip ? JSON.parse(rawSnip) : [];
+        customSnippets = sanitizeSnippets(parsedSnip);
+      } catch {
+        customSnippets = [];
+      }
     }
 
     function saveStateToStorage() {
@@ -356,13 +406,15 @@
           localStorage.setItem(LS_STATION_MAP, JSON.stringify(map));
         }
         localStorage.setItem(LS_TEMPLATES, JSON.stringify(customTemplates));
+        localStorage.setItem(LS_SNIPPETS, JSON.stringify(customSnippets));
       } catch {}
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         try {
           chrome.storage.local.set({
             hud_service: currentService,
             hud_exam_mode: currentExamMode,
-            hud_custom_templates: customTemplates
+            hud_custom_templates: customTemplates,
+            hud_custom_snippets: customSnippets
           });
         } catch {}
       }
@@ -372,7 +424,7 @@
 
     function syncFromChromeStorage() {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['hud_service', 'hud_exam_mode', 'hud_custom_templates', 'suite_skin'], (res) => {
+        chrome.storage.local.get(['hud_service', 'hud_exam_mode', 'hud_custom_templates', 'hud_custom_snippets', 'suite_skin'], (res) => {
           const data = res || {};
           if (!detectedStationKey && data.hud_service && SERVICE_IDS.includes(data.hud_service)) {
             currentService = data.hud_service;
@@ -386,16 +438,22 @@
             customTemplates = data.hud_custom_templates;
             try { localStorage.setItem(LS_TEMPLATES, JSON.stringify(customTemplates)); } catch {}
           }
+          if (Array.isArray(data.hud_custom_snippets)) {
+            customSnippets = sanitizeSnippets(data.hud_custom_snippets);
+            try { localStorage.setItem(LS_SNIPPETS, JSON.stringify(customSnippets)); } catch {}
+          }
           if (data.suite_skin && document.documentElement) {
             document.documentElement.setAttribute('data-ar-skin', String(data.suite_skin));
           }
           refreshServiceUI();
+          renderSnippetsUI();
         });
 
         if (chrome.storage.onChanged) {
           chrome.storage.onChanged.addListener((changes, area) => {
             if (area !== 'local') return;
             let dirty = false;
+            let snipDirty = false;
             if (changes.suite_skin && document.documentElement) {
               document.documentElement.setAttribute('data-ar-skin', String(changes.suite_skin.newValue || 'light'));
             }
@@ -403,9 +461,13 @@
               hudEnabled = changes.mod_hud.newValue !== false;
               if (!hudEnabled) {
                 if (hud) hud.style.display = 'none';
+                if (launcher) launcher.style.display = 'none';
+                if (snipOverlay) snipOverlay.style.display = 'none';
                 if (editorOverlay) editorOverlay.style.display = 'none';
                 if (helpOverlay) helpOverlay.style.display = 'none';
                 removeGhostOverlay();
+              } else if (launcher && isClinicalNotesPage() && hasAnyClinicalTextarea()) {
+                launcher.style.display = (hud && hud.style.display === 'flex') ? 'none' : 'inline-flex';
               }
             }
             if (changes.hud_service && SERVICE_IDS.includes(changes.hud_service.newValue)) {
@@ -423,7 +485,16 @@
               try { localStorage.setItem(LS_TEMPLATES, JSON.stringify(customTemplates)); } catch {}
               dirty = true;
             }
+            if (changes.hud_custom_snippets && Array.isArray(changes.hud_custom_snippets.newValue)) {
+              customSnippets = sanitizeSnippets(changes.hud_custom_snippets.newValue);
+              try { localStorage.setItem(LS_SNIPPETS, JSON.stringify(customSnippets)); } catch {}
+              snipDirty = true;
+            }
             if (dirty) refreshServiceUI();
+            if (snipDirty) {
+              renderSnippetsUI();
+              if (snipOverlay && snipOverlay.style.display === 'flex') renderSnippetManagerList();
+            }
           });
         }
       }
@@ -455,10 +526,144 @@
       const style = document.createElement('style');
       style.id = 'ess-hud-style-v9';
       style.textContent = `
-        #ess-glass-hud button:focus-visible, #ess-tpl-modal button:focus-visible, #ess-tpl-modal textarea:focus-visible {
+        #ess-glass-hud button:focus-visible, #ess-hud-launcher:focus-visible, #ess-tpl-modal button:focus-visible, #ess-tpl-modal textarea:focus-visible, #ess-snip-modal button:focus-visible, #ess-snip-modal input:focus-visible, #ess-snip-modal textarea:focus-visible {
           outline: 2px solid #3b5bdb;
           outline-offset: 2px;
         }
+        #ess-hud-launcher {
+          position: fixed;
+          bottom: 16px;
+          right: 16px;
+          z-index: 2147483646;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 34px;
+          padding: 0 12px;
+          border-radius: 999px;
+          border: 1px solid #cbd5e1;
+          background: #ffffff;
+          color: #0f172a;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+          font-size: 11.5px;
+          font-weight: 700;
+          letter-spacing: 0.25px;
+          box-shadow: 0 8px 22px -4px rgba(15, 23, 42, 0.22);
+          cursor: pointer;
+          transition: transform 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+        #ess-hud-launcher:hover { transform: translateY(-1px); border-color: #3b5bdb; color: #2b44b8; }
+        #ess-hud-launcher svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .ess-snip-section {
+          margin-top: 3px;
+          padding-top: 4px;
+          border-top: 1px solid rgba(148, 163, 184, 0.25);
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .ess-snip-hdr {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 1px 6px 2px;
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          opacity: 0.72;
+        }
+        .ess-snip-list {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          max-height: 116px;
+          overflow-y: auto;
+        }
+        .ess-snip-empty {
+          font-size: 10.5px;
+          text-align: left;
+          padding: 4px 8px;
+          border-radius: 6px;
+          border: 1px dashed rgba(148, 163, 184, 0.5);
+          background: transparent;
+          color: inherit;
+          opacity: 0.78;
+          cursor: pointer;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+        }
+        .ess-snip-empty:hover { border-color: #3b5bdb; color: #2b44b8; opacity: 1; }
+        .ess-snip-trig { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; opacity: 0.65; margin-left: 4px; }
+        #ess-snip-modal {
+          position: fixed;
+          inset: 0;
+          z-index: 2147483647;
+          background: rgba(15, 23, 42, 0.58);
+          backdrop-filter: blur(4px);
+          display: none;
+          align-items: center;
+          justify-content: center;
+          padding: 12px;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+        }
+        #ess-snip-box {
+          width: 520px;
+          max-width: 96vw;
+          max-height: 90vh;
+          overflow-y: auto;
+          border-radius: 10px;
+          padding: 14px;
+          background: #ffffff;
+          color: #0f172a;
+          border: 1px solid #cbd5e1;
+          box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
+          font-size: 12px;
+        }
+        .ess-snip-mgr-list {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          max-height: 155px;
+          overflow-y: auto;
+          margin: 8px 0 10px;
+        }
+        .ess-snip-mgr-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 6px 8px;
+          border-radius: 7px;
+          border: 1px solid #cbd5e1;
+          background: #f8fafc;
+        }
+        .ess-snip-mgr-meta { min-width: 0; flex: 1; }
+        .ess-snip-mgr-title { font-weight: 700; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ess-snip-mgr-sub { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; opacity: 0.72; }
+        .ess-snip-mgr-btns { display: inline-flex; gap: 3px; flex-shrink: 0; }
+        .ess-snip-form { border-top: 1px solid rgba(148, 163, 184, 0.35); padding-top: 9px; display: flex; flex-direction: column; gap: 6px; }
+        .ess-snip-form-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+        #ess-snip-box label { display: block; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.82; margin-bottom: 2px; }
+        #ess-snip-box input[type="text"], #ess-snip-box textarea {
+          width: 100%;
+          padding: 6px 8px;
+          border-radius: 6px;
+          border: 1px solid #cbd5e1;
+          background: #f8fafc;
+          color: #0f172a;
+          font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+          font-size: 11.5px;
+          box-sizing: border-box;
+        }
+        #ess-snip-box textarea {
+          min-height: 92px;
+          resize: vertical;
+          font-family: "JetBrains Mono", Consolas, monospace;
+          font-size: 11px;
+          line-height: 1.4;
+        }
+        .ess-snip-hint { font-size: 10.5px; opacity: 0.75; line-height: 1.35; }
+        .ess-snip-err { font-size: 11px; color: #b91c1c; font-weight: 600; min-height: 14px; }
         #ess-glass-hud {
           position: fixed;
           bottom: 16px;
@@ -710,7 +915,11 @@
         #ess-ghost-overlay .ess-sym-pilcrow { display: inline-block; width: 0; overflow: visible; color: rgba(59, 91, 219, 0.75); font-weight: normal; user-select: none; }
 
         /* Skins unificados ESSI Tools */
-        html[data-ar-skin="studio"] #ess-glass-hud, html[data-ar-skin="studio"] #ess-tpl-box, html[data-ar-skin="studio"] #ess-help-box { background: #101827; border: 1px solid rgba(129, 140, 248, 0.38); color: #f1f5f9; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72); }
+        html[data-ar-skin="studio"] #ess-hud-launcher { background: #101827; border-color: rgba(129, 140, 248, 0.45); color: #f1f5f9; }
+        html[data-ar-skin="studio"] #ess-hud-launcher:hover { border-color: #818cf8; color: #ffffff; }
+        html[data-ar-skin="studio"] #ess-glass-hud, html[data-ar-skin="studio"] #ess-tpl-box, html[data-ar-skin="studio"] #ess-snip-box, html[data-ar-skin="studio"] #ess-help-box { background: #101827; border: 1px solid rgba(129, 140, 248, 0.38); color: #f1f5f9; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72); }
+        html[data-ar-skin="studio"] .ess-snip-mgr-row { background: #182336; border-color: rgba(148, 163, 184, 0.22); }
+        html[data-ar-skin="studio"] #ess-snip-box input[type="text"], html[data-ar-skin="studio"] #ess-snip-box textarea { background: #0c1320; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.32); }
         html[data-ar-skin="studio"] #ess-svc-select, html[data-ar-skin="studio"] .ess-mode-btn, html[data-ar-skin="studio"] .ess-tpl-mode-btn { background: #182336; color: #e2e8f0; border-color: rgba(148, 163, 184, 0.22); }
         html[data-ar-skin="studio"] .ess-mode-seg { border-color: rgba(148, 163, 184, 0.22); }
         html[data-ar-skin="studio"] .ess-mode-btn.is-active, html[data-ar-skin="studio"] .ess-tpl-mode-btn.is-active { background: linear-gradient(180deg, #3b5bdb, #2b44b8); color: #fff; }
@@ -725,7 +934,10 @@
         html[data-ar-skin="studio"] .ess-hud-badge { background: #182336; color: #c7d2fe; border-color: rgba(129, 140, 248, 0.34); }
         html[data-ar-skin="studio"] #ess-tpl-box textarea { background: #0c1320; color: #f1f5f9; border-color: rgba(129, 140, 248, 0.32); }
 
-        html[data-ar-skin="teal"] #ess-glass-hud, html[data-ar-skin="teal"] #ess-tpl-box, html[data-ar-skin="teal"] #ess-help-box { background: linear-gradient(180deg, rgba(8, 30, 40, 0.96), rgba(4, 15, 20, 0.98)); border: 1px solid rgba(77, 208, 225, 0.48); color: #e0f7fa; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72); }
+        html[data-ar-skin="teal"] #ess-hud-launcher { background: #092a38; border-color: rgba(0, 229, 255, 0.52); color: #e0f7fa; border-radius: 8px; }
+        html[data-ar-skin="teal"] #ess-glass-hud, html[data-ar-skin="teal"] #ess-tpl-box, html[data-ar-skin="teal"] #ess-snip-box, html[data-ar-skin="teal"] #ess-help-box { background: linear-gradient(180deg, rgba(8, 30, 40, 0.96), rgba(4, 15, 20, 0.98)); border: 1px solid rgba(77, 208, 225, 0.48); color: #e0f7fa; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72); }
+        html[data-ar-skin="teal"] .ess-snip-mgr-row { background: #092a38; border-color: rgba(77, 208, 225, 0.32); }
+        html[data-ar-skin="teal"] #ess-snip-box input[type="text"], html[data-ar-skin="teal"] #ess-snip-box textarea { background: #051720; color: #e0f7fa; border-color: rgba(0, 229, 255, 0.35); }
         html[data-ar-skin="teal"] #ess-svc-select, html[data-ar-skin="teal"] .ess-mode-btn, html[data-ar-skin="teal"] .ess-tpl-mode-btn { background: #092a38; color: #e0f7fa; border-color: rgba(77, 208, 225, 0.35); }
         html[data-ar-skin="teal"] .ess-mode-seg { border-color: rgba(77, 208, 225, 0.35); }
         html[data-ar-skin="teal"] .ess-mode-btn.is-active, html[data-ar-skin="teal"] .ess-tpl-mode-btn.is-active { background: linear-gradient(180deg, #00acc1, #00838f); color: #fff; }
@@ -739,7 +951,10 @@
         html[data-ar-skin="teal"] .ess-hud-badge { background: rgba(9, 42, 56, 0.9); color: #00e5ff; border-color: rgba(77, 208, 225, 0.35); }
         html[data-ar-skin="teal"] #ess-tpl-box textarea { background: #051720; color: #e0f7fa; border-color: rgba(0, 229, 255, 0.35); }
 
-        html[data-ar-skin="win95"] #ess-glass-hud, html[data-ar-skin="win95"] #ess-tpl-box, html[data-ar-skin="win95"] #ess-help-box { background: #c0c0c0; color: #000; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; box-shadow: 1px 1px 0 1px #000; font-family: Tahoma, "MS Sans Serif", sans-serif; }
+        html[data-ar-skin="win95"] #ess-hud-launcher { background: #c0c0c0; color: #000; border-radius: 0; border: 2px outset #fff; font-family: Tahoma, "MS Sans Serif", sans-serif; box-shadow: 1px 1px 0 0 #000; }
+        html[data-ar-skin="win95"] #ess-glass-hud, html[data-ar-skin="win95"] #ess-tpl-box, html[data-ar-skin="win95"] #ess-snip-box, html[data-ar-skin="win95"] #ess-help-box { background: #c0c0c0; color: #000; border-radius: 0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #808080; border-bottom: 2px solid #808080; box-shadow: 1px 1px 0 1px #000; font-family: Tahoma, "MS Sans Serif", sans-serif; }
+        html[data-ar-skin="win95"] .ess-snip-mgr-row { background: #dfdfdf; border-radius: 0; border: 1px solid #808080; }
+        html[data-ar-skin="win95"] #ess-snip-box input[type="text"], html[data-ar-skin="win95"] #ess-snip-box textarea { background: #fff; color: #000; border-radius: 0; border: 2px inset #808080; }
         html[data-ar-skin="win95"] #ess-svc-select, html[data-ar-skin="win95"] .ess-mode-btn, html[data-ar-skin="win95"] .ess-tpl-mode-btn { background: #fff; color: #000; border-radius: 0; border-color: #808080; }
         html[data-ar-skin="win95"] .ess-mode-seg { border-radius: 0; border-color: #808080; }
         html[data-ar-skin="win95"] .ess-mode-btn.is-active, html[data-ar-skin="win95"] .ess-tpl-mode-btn.is-active { background: #000080; color: #fff; }
@@ -767,6 +982,14 @@
       if (domMounted || !document.body) return;
       domMounted = true;
       injectStyles();
+
+      launcher = document.createElement('button');
+      launcher.type = 'button';
+      launcher.id = 'ess-hud-launcher';
+      launcher.setAttribute('aria-label', 'Abrir Editor de Texto');
+      launcher.title = 'Editor de Texto (Ctrl + Espacio)';
+      launcher.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Editor</span>`;
+      document.body.appendChild(launcher);
 
       hud = document.createElement('div');
       hud.id = 'ess-glass-hud';
@@ -817,15 +1040,65 @@
           <span class="ess-hud-label"><span class="ess-hud-icon">¶</span> Mostrar saltos</span>
           <span class="ess-hud-badge">Alt+P</span>
         </button>
+        <div class="ess-snip-section" id="ess-snip-section">
+          <div class="ess-snip-hdr">
+            <span>Textos rápidos</span>
+            <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:9.5px;">Alt+Shift+1..9</span>
+          </div>
+          <div class="ess-snip-list" id="ess-snip-list"></div>
+        </div>
         <div class="ess-hud-footer">
           <div style="display:flex;gap:4px;">
             <button type="button" class="ess-hud-mini-btn" id="ess-btn-edit-tpl">Plantillas</button>
-            <button type="button" class="ess-hud-mini-btn" id="ess-btn-help-hud" title="Guía rápida" aria-label="Guía rápida">?</button>
+            <button type="button" class="ess-hud-mini-btn" id="ess-btn-manage-snip">Textos</button>
+            <button type="button" class="ess-hud-mini-btn" id="ess-btn-help-hud" title="Abrir manual" aria-label="Abrir manual">?</button>
           </div>
-          <span style="font-size:10.5px;opacity:0.72;font-family:'JetBrains Mono',Consolas,monospace;">Ctrl+Espacio</span>
+          <span style="font-size:10px;opacity:0.72;font-family:'JetBrains Mono',Consolas,monospace;">Ctrl+Espacio</span>
         </div>
       `;
       document.body.appendChild(hud);
+
+      snipOverlay = document.createElement('div');
+      snipOverlay.id = 'ess-snip-modal';
+      snipOverlay.setAttribute('role', 'dialog');
+      snipOverlay.setAttribute('aria-label', 'Textos programados');
+      snipOverlay.innerHTML = `
+        <div id="ess-snip-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <b style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.4px;">Textos rápidos</b>
+            <button type="button" class="ess-hud-mini-btn" id="ess-snip-close" aria-label="Cerrar">×</button>
+          </div>
+          <div class="ess-snip-hint">
+            Se insertan con <b>1 clic</b> en el panel, con <b>Alt + Shift + 1..9</b> según el orden de la lista, o escribiendo <code>;abreviatura</code> y pulsando <b>Tab</b> en la nota.
+          </div>
+          <div class="ess-snip-mgr-list" id="ess-snip-mgr-list"></div>
+          <div class="ess-snip-form">
+            <div class="ess-snip-form-row">
+              <div>
+                <label for="ess-snip-title-inp">Nombre corto</label>
+                <input type="text" id="ess-snip-title-inp" maxlength="48" placeholder="Ej: Indicaciones de alta">
+              </div>
+              <div>
+                <label for="ess-snip-trig-inp">Abreviatura opcional</label>
+                <input type="text" id="ess-snip-trig-inp" maxlength="24" placeholder="Ej: alta">
+              </div>
+            </div>
+            <div>
+              <label for="ess-snip-text-inp">Contenido a insertar</label>
+              <textarea id="ess-snip-text-inp" placeholder="Escribe el texto que se insertará en la nota..."></textarea>
+            </div>
+            <div class="ess-snip-err" id="ess-snip-err"></div>
+            <div class="ess-tpl-actions" style="margin-top:2px;">
+              <button type="button" class="ess-hud-mini-btn" id="ess-snip-new">Limpiar</button>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="ess-hud-mini-btn" id="ess-snip-cancel">Cerrar</button>
+                <button type="button" class="ess-svc-btn is-active" id="ess-snip-save">Guardar texto</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(snipOverlay);
 
       helpOverlay = document.createElement('div');
       helpOverlay.id = 'ess-help-modal';
@@ -841,10 +1114,11 @@
             <li><b>Ctrl + Espacio:</b> abre o cierra el panel desde cualquier nota.</li>
             <li><b>Especialidad y modo:</b> elige el área clínica y alterna entre <b>Emerg.</b> para examen resumido o <b>Hosp.</b> para examen completo.</li>
             <li><b>Plantillas:</b> edita cualquier examen físico y cambia de área sin cerrar la ventana.</li>
+            <li><b>Textos rápidos:</b> programa frases propias con <b>Alt+Shift+1..9</b> o escribiendo <code>;abreviatura</code> seguido de <b>Tab</b>.</li>
             <li><b>Atajos:</b> <code>Alt+1</code> numerar · <code>Alt+-</code> guion · <code>Alt+U</code> mayúsculas · <code>Alt+L</code> limpiar saltos · <code>Alt+S</code> SOAP · <code>Alt+X</code> examen físico · <code>Alt+P</code> ver saltos.</li>
           </ul>
           <div style="margin-top:10px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.28);text-align:center;font-size:10.5px;opacity:0.75;">
-            ESSI Tools · Dr. Stanyyer Garcia
+            ESSI Tools · by <a href="#" id="ess-author-link" style="color:inherit;font-weight:700;text-decoration:underline;">Stanyyer Garcia</a>
           </div>
         </div>
       `;
@@ -882,6 +1156,15 @@
       `;
       document.body.appendChild(editorOverlay);
 
+      launcher.addEventListener('mousedown', e => e.preventDefault());
+      launcher.addEventListener('click', () => {
+        if (!activeTextarea || !document.contains(activeTextarea)) {
+          activeTextarea = [...document.querySelectorAll('textarea')].find(ta => !isExtensionTextarea(ta) && ta.offsetParent !== null) || null;
+        }
+        if (activeTextarea) activeTextarea.focus();
+        openHUD(true);
+      });
+
       document.getElementById('ess-btn-close-hud').addEventListener('mousedown', e => e.preventDefault());
       document.getElementById('ess-btn-close-hud').addEventListener('click', closeHUD);
 
@@ -905,10 +1188,43 @@
         });
       });
 
+      const essAuthorLink = document.getElementById('ess-author-link');
+      if (essAuthorLink) {
+        essAuthorLink.addEventListener('click', e => {
+          e.preventDefault();
+          helpOverlay.style.display = 'none';
+          if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
+          } else {
+            window.open('https://stanyyer.github.io/essi-tools/manual.html#about-me', '_blank', 'noopener,noreferrer');
+          }
+        });
+      }
+
       document.getElementById('ess-btn-help-hud').addEventListener('mousedown', e => e.preventDefault());
       document.getElementById('ess-btn-help-hud').addEventListener('click', () => {
-        hud.style.display = 'none';
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'editor-texto' }, (res) => {
+            if (chrome.runtime.lastError || !res || !res.ok) {
+              closeHUD();
+              helpOverlay.style.display = 'flex';
+            } else {
+              closeHUD();
+            }
+          });
+          return;
+        }
+        closeHUD();
         helpOverlay.style.display = 'flex';
+      });
+      document.getElementById('ess-btn-manage-snip').addEventListener('mousedown', e => e.preventDefault());
+      document.getElementById('ess-btn-manage-snip').addEventListener('click', () => openSnippetManager());
+      document.getElementById('ess-snip-close').addEventListener('click', closeSnippetManager);
+      document.getElementById('ess-snip-cancel').addEventListener('click', closeSnippetManager);
+      document.getElementById('ess-snip-new').addEventListener('click', resetSnippetForm);
+      document.getElementById('ess-snip-save').addEventListener('click', saveSnippetFromForm);
+      snipOverlay.addEventListener('click', e => {
+        if (e.target === snipOverlay) closeSnippetManager();
       });
       document.getElementById('ess-help-close').addEventListener('click', () => {
         helpOverlay.style.display = 'none';
@@ -1023,6 +1339,169 @@
       editorOverlay._discardDraft = () => { draftTemplates = null; };
 
       refreshServiceUI();
+      renderSnippetsUI();
+    }
+
+    function insertSnippet(snip) {
+      if (!snip || !snip.text) return;
+      if (!activeTextarea || !document.contains(activeTextarea)) {
+        activeTextarea = [...document.querySelectorAll('textarea')].find(ta => !isExtensionTextarea(ta) && ta.offsetParent !== null) || null;
+      }
+      const ta = getTargetTextarea();
+      if (!ta) return;
+      safeInsertText(ta, snip.text, ta.selectionStart, ta.selectionEnd);
+    }
+
+    function renderSnippetsUI() {
+      if (!hud) return;
+      const listEl = hud.querySelector('#ess-snip-list');
+      if (!listEl) return;
+      if (!customSnippets.length) {
+        listEl.innerHTML = '<button type="button" class="ess-snip-empty" id="ess-snip-add-first">+ Programar texto rápido</button>';
+        const btn = listEl.querySelector('#ess-snip-add-first');
+        if (btn) {
+          btn.addEventListener('mousedown', e => e.preventDefault());
+          btn.addEventListener('click', () => openSnippetManager());
+        }
+        return;
+      }
+      listEl.innerHTML = customSnippets.map((s, idx) => {
+        const badge = idx < 9 ? `Alt+Shift+${idx + 1}` : (s.trigger ? `;${s.trigger}` : '—');
+        const trig = s.trigger ? `<span class="ess-snip-trig">;${escapeHtmlHud(s.trigger)}</span>` : '';
+        return `
+          <button type="button" class="ess-hud-item ess-snip-item" data-snip-idx="${idx}" title="${escapeHtmlHud(s.text.slice(0, 120))}">
+            <span class="ess-hud-label"><span class="ess-hud-icon">${idx + 1}</span> ${escapeHtmlHud(s.title)}${trig}</span>
+            <span class="ess-hud-badge">${escapeHtmlHud(badge)}</span>
+          </button>
+        `;
+      }).join('');
+      listEl.querySelectorAll('.ess-snip-item').forEach(btn => {
+        btn.addEventListener('mousedown', e => e.preventDefault());
+        btn.addEventListener('click', () => {
+          const snip = customSnippets[Number(btn.dataset.snipIdx)];
+          if (snip) insertSnippet(snip);
+          closeHUD();
+        });
+      });
+    }
+
+    function resetSnippetForm() {
+      editingSnippetId = null;
+      const t = document.getElementById('ess-snip-title-inp');
+      const tr = document.getElementById('ess-snip-trig-inp');
+      const tx = document.getElementById('ess-snip-text-inp');
+      const er = document.getElementById('ess-snip-err');
+      const sv = document.getElementById('ess-snip-save');
+      if (t) t.value = '';
+      if (tr) tr.value = '';
+      if (tx) tx.value = '';
+      if (er) er.textContent = '';
+      if (sv) sv.textContent = 'Guardar texto';
+    }
+
+    function renderSnippetManagerList() {
+      const box = document.getElementById('ess-snip-mgr-list');
+      if (!box) return;
+      if (!customSnippets.length) {
+        box.innerHTML = '<div class="ess-snip-hint" style="padding:8px;text-align:center;border:1px dashed rgba(148,163,184,0.45);border-radius:7px;">Aún no tienes textos programados. Crea el primero abajo.</div>';
+        return;
+      }
+      box.innerHTML = customSnippets.map((s, idx) => {
+        const slot = idx < 9 ? `Alt+Shift+${idx + 1}` : 'Sin atajo numérico';
+        const trig = s.trigger ? ` · ;${escapeHtmlHud(s.trigger)} + Tab` : '';
+        return `
+          <div class="ess-snip-mgr-row">
+            <div class="ess-snip-mgr-meta">
+              <div class="ess-snip-mgr-title">${escapeHtmlHud(s.title)}</div>
+              <div class="ess-snip-mgr-sub">${escapeHtmlHud(slot)}${trig}</div>
+            </div>
+            <div class="ess-snip-mgr-btns">
+              <button type="button" class="ess-hud-mini-btn" data-sn-act="up" data-sn-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Subir">↑</button>
+              <button type="button" class="ess-hud-mini-btn" data-sn-act="dn" data-sn-idx="${idx}" ${idx === customSnippets.length - 1 ? 'disabled' : ''} title="Bajar">↓</button>
+              <button type="button" class="ess-hud-mini-btn" data-sn-act="edit" data-sn-idx="${idx}" title="Editar">Editar</button>
+              <button type="button" class="ess-hud-mini-btn" data-sn-act="del" data-sn-idx="${idx}" title="Eliminar" style="color:#b91c1c;">×</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      box.querySelectorAll('[data-sn-act]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.snAct;
+          const idx = Number(btn.dataset.snIdx);
+          const item = customSnippets[idx];
+          if (!item) return;
+          if (act === 'up' && idx > 0) {
+            [customSnippets[idx - 1], customSnippets[idx]] = [customSnippets[idx], customSnippets[idx - 1]];
+            saveStateToStorage();
+            renderSnippetManagerList();
+            renderSnippetsUI();
+          } else if (act === 'dn' && idx < customSnippets.length - 1) {
+            [customSnippets[idx + 1], customSnippets[idx]] = [customSnippets[idx], customSnippets[idx + 1]];
+            saveStateToStorage();
+            renderSnippetManagerList();
+            renderSnippetsUI();
+          } else if (act === 'edit') {
+            editingSnippetId = item.id;
+            document.getElementById('ess-snip-title-inp').value = item.title;
+            document.getElementById('ess-snip-trig-inp').value = item.trigger;
+            document.getElementById('ess-snip-text-inp').value = item.text;
+            document.getElementById('ess-snip-err').textContent = '';
+            document.getElementById('ess-snip-save').textContent = 'Actualizar texto';
+            document.getElementById('ess-snip-title-inp').focus();
+          } else if (act === 'del') {
+            customSnippets = customSnippets.filter(x => x.id !== item.id);
+            if (editingSnippetId === item.id) resetSnippetForm();
+            saveStateToStorage();
+            renderSnippetManagerList();
+            renderSnippetsUI();
+          }
+        });
+      });
+    }
+
+    function saveSnippetFromForm() {
+      const titleEl = document.getElementById('ess-snip-title-inp');
+      const trigEl = document.getElementById('ess-snip-trig-inp');
+      const textEl = document.getElementById('ess-snip-text-inp');
+      const errEl = document.getElementById('ess-snip-err');
+      const title = String(titleEl.value || '').trim().slice(0, 48);
+      const trigger = normalizeSnippetTrigger(trigEl.value || '');
+      const text = String(textEl.value || '').replace(/\r\n/g, '\n');
+
+      if (!title) { errEl.textContent = 'Escribe un nombre corto para el texto.'; titleEl.focus(); return; }
+      if (!text.trim()) { errEl.textContent = 'Escribe el contenido que deseas insertar.'; textEl.focus(); return; }
+      if (trigger && customSnippets.some(s => s.trigger === trigger && s.id !== editingSnippetId)) {
+        errEl.textContent = `La abreviatura ;${trigger} ya está en uso.`;
+        trigEl.focus();
+        return;
+      }
+
+      if (editingSnippetId) {
+        const idx = customSnippets.findIndex(s => s.id === editingSnippetId);
+        if (idx >= 0) customSnippets[idx] = { id: editingSnippetId, title, trigger, text };
+      } else {
+        if (customSnippets.length >= 40) { errEl.textContent = 'Límite de 40 textos rápidos alcanzado.'; return; }
+        customSnippets.push({ id: 'sn_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, trigger, text });
+      }
+      saveStateToStorage();
+      resetSnippetForm();
+      renderSnippetManagerList();
+      renderSnippetsUI();
+    }
+
+    function openSnippetManager() {
+      ensureDomMounted();
+      resetSnippetForm();
+      renderSnippetManagerList();
+      if (hud) hud.style.display = 'none';
+      if (launcher) launcher.style.display = 'none';
+      snipOverlay.style.display = 'flex';
+    }
+
+    function closeSnippetManager() {
+      if (snipOverlay) snipOverlay.style.display = 'none';
+      if (launcher && hudEnabled && isClinicalNotesPage()) launcher.style.display = 'inline-flex';
+      if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus();
     }
 
     function openTemplateEditor() {
@@ -1032,6 +1511,7 @@
       if (editorOverlay && typeof editorOverlay._resetDraft === 'function') {
         editorOverlay._resetDraft();
       }
+      if (launcher) launcher.style.display = 'none';
       hud.style.display = 'none';
       editorOverlay.style.display = 'flex';
     }
@@ -1041,6 +1521,9 @@
         editorOverlay._discardDraft();
       }
       if (editorOverlay) editorOverlay.style.display = 'none';
+      if (launcher && hudEnabled && isClinicalNotesPage() && hasAnyClinicalTextarea()) {
+        launcher.style.display = 'inline-flex';
+      }
       if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus();
     }
 
@@ -1275,11 +1758,16 @@
       ensureDomMounted();
       updateCharCounter();
       refreshServiceUI();
+      renderSnippetsUI();
+      if (launcher) launcher.style.display = 'none';
       hud.style.display = 'flex';
     }
 
     function closeHUD() {
       if (hud) hud.style.display = 'none';
+      if (launcher && hudEnabled && isClinicalNotesPage() && hasAnyClinicalTextarea()) {
+        launcher.style.display = 'inline-flex';
+      }
       if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus();
     }
 
@@ -1310,7 +1798,11 @@
     document.addEventListener('keydown', e => {
       if (!hudEnabled || !document.hasFocus()) return;
       if (helpOverlay && helpOverlay.style.display === 'flex') {
-        if (e.key === 'Escape') { e.preventDefault(); helpOverlay.style.display = 'none'; if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus(); }
+        if (e.key === 'Escape') { e.preventDefault(); helpOverlay.style.display = 'none'; if (launcher && hudEnabled) launcher.style.display = 'inline-flex'; if (activeTextarea && document.contains(activeTextarea)) activeTextarea.focus(); }
+        return;
+      }
+      if (snipOverlay && snipOverlay.style.display === 'flex') {
+        if (e.key === 'Escape') { e.preventDefault(); closeSnippetManager(); }
         return;
       }
       if (editorOverlay && editorOverlay.style.display === 'flex') {
@@ -1339,10 +1831,49 @@
         return;
       }
 
+      // Atajos de Snippets (Alt + Shift + 1..9)
+      if (e.altKey && e.shiftKey && !e.ctrlKey && (inTextarea || isHudOpen)) {
+        const m = /^Digit([1-9])$/.exec(e.code || '');
+        if (m) {
+          const snip = customSnippets[parseInt(m[1], 10) - 1];
+          if (snip) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (inTextarea) activeTextarea = ae;
+            ensureDomMounted();
+            insertSnippet(snip);
+            if (isHudOpen) closeHUD();
+            return;
+          }
+        }
+      }
+
+      // Expansor de Snippets (;abreviatura + Tab)
+      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && inTextarea && customSnippets.length) {
+        const ta = ae;
+        if (!ta.readOnly && !ta.disabled && ta.selectionStart === ta.selectionEnd) {
+          const cur = ta.selectionStart;
+          const before = (ta.value || '').slice(0, cur);
+          const match = /(?:^|[\s\n])(;([a-z0-9_-]{1,24}))$/i.exec(before);
+          if (match) {
+            const token = match[1];
+            const trig = match[2].toLowerCase();
+            const snip = customSnippets.find(s => s.trigger === trig);
+            if (snip) {
+              e.preventDefault();
+              e.stopPropagation();
+              activeTextarea = ta;
+              safeInsertText(ta, snip.text, cur - token.length, cur);
+              return;
+            }
+          }
+        }
+      }
+
       const altMap = { '1': 'num', '-': 'dash', '_': 'dash', 'u': 'cycle', 'l': 'clean', 's': 'soap', 'x': 'exfis', 'p': 'view' };
 
-      // Atajos Directos (Alt + Tecla)
-      if (e.altKey && !e.ctrlKey && (inTextarea || isHudOpen)) {
+      // Atajos Directos (Alt + Tecla, sin Shift para no chocar con Alt+Shift+1..9)
+      if (e.altKey && !e.shiftKey && !e.ctrlKey && (inTextarea || isHudOpen)) {
         const k = e.key.toLowerCase();
         if (altMap[k] || e.code === 'Minus' || e.code === 'NumpadSubtract') {
           e.preventDefault();

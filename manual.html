@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual de ESSI Tools</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body>
+  <div class="mobile-bar">
+    <strong>Manual de ESSI Tools</strong>
+    <button type="button" id="btn-mobile-menu">Índice</button>
+  </div>
+  <div class="backdrop" id="backdrop"></div>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="Índice del manual">
+      <div class="sb-head">
+        <a class="sb-brand" href="#introduccion">
+          <img src="icons/icon48.png" alt="">
+          <span>ESSI Tools</span>
+        </a>
+        <span class="sb-ver">v3.0.0</span>
+      </div>
+      <div class="sb-search-wrap">
+        <input type="search" id="toc-search" placeholder="Filtrar contenido..." aria-label="Filtrar contenido del manual">
+      </div>
+      <nav class="toc-nav" id="toc-nav">
+        <div class="toc-group">
+          <a class="toc-link" href="#introduccion">1. Introducción</a>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#instalacion">2. Instalación y primer uso</a>
+          <div class="toc-sub">
+            <a class="toc-link" href="#inst-navegadores">Navegadores compatibles</a>
+            <a class="toc-link" href="#inst-pasos">Pasos de instalación</a>
+            <a class="toc-link" href="#inst-inicio">Inicio limpio y borrador</a>
+          </div>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#auto-receta">3. Auto-Receta</a>
+          <div class="toc-sub">
+            <a class="toc-link" href="#ar-busqueda">Buscador, chips y pares LASA</a>
+            <a class="toc-link" href="#ar-paquetes">Pestañas y carga diferencial</a>
+            <a class="toc-link" href="#ar-varita">Entrada por texto y re-receta</a>
+            <a class="toc-link" href="#ar-alertas">Stock, bloqueos y auditoría</a>
+          </div>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#auto-laboratorio">4. Auto-Laboratorio</a>
+          <div class="toc-sub">
+            <a class="toc-link" href="#al-catalogo">Catálogo y muestra</a>
+            <a class="toc-link" href="#al-paciente">Reinicio por paciente y errores</a>
+          </div>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#auto-imagenes">5. Auto-Imágenes</a>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#editor-texto">6. Editor de Texto</a>
+          <div class="toc-sub">
+            <a class="toc-link" href="#ed-apertura">Botón flotante y atajo</a>
+            <a class="toc-link" href="#ed-formato">Formato, SOAP y examen físico</a>
+            <a class="toc-link" href="#ed-snippets">Textos rápidos programados</a>
+          </div>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#monitor-topico">7. Monitor de Tópico</a>
+          <div class="toc-sub">
+            <a class="toc-link" href="#mon-funcionamiento">Pendientes vs Atendidos</a>
+            <a class="toc-link" href="#mon-ntfy">Alertas en celular y rotación</a>
+          </div>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#nube-respaldo">8. Nube, respaldo y apariencia</a>
+          <div class="toc-sub">
+            <a class="toc-link" href="#nube-sync">Sincronización por cuenta</a>
+            <a class="toc-link" href="#nube-json">Archivo de respaldo</a>
+            <a class="toc-link" href="#nube-temas">Temas, iconos y sonido</a>
+          </div>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#atajos">9. Referencia de atajos</a>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#privacidad">10. Privacidad y alcance</a>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#about-me">11. Sobre el autor</a>
+        </div>
+        <div class="toc-empty" id="toc-empty">Sin coincidencias en el índice.</div>
+      </nav>
+      <div class="sb-foot">
+        <span>by <a href="#about-me" style="color:inherit;text-decoration:none;font-weight:600;">Stanyyer Garcia</a></span>
+        <button type="button" class="theme-btn" id="btn-theme">Tema oscuro</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <article class="article">
+        <h1 class="article-title">Manual de ESSI Tools</h1>
+        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome y Microsoft Edge orientada al sistema ESSI de EsSalud. Versión 3.0.0.</p>
+
+        <section class="doc-sec" id="introduccion">
+          <h2>1. Introducción</h2>
+          <p><strong>ESSI Tools</strong> es una extensión gratuita desarrollada en JavaScript nativo bajo el estándar Manifest V3. Su función es reducir las tareas repetitivas dentro de las pantallas clínicas del sistema ESSI de EsSalud (<code>sgss.essalud</code>), manteniendo el procesamiento dentro del navegador local y sin enviar historias clínicas a servidores externos.</p>
+          <p>La suite está organizada en cinco módulos independientes que pueden activarse o desactivarse desde el icono de la extensión en la barra del navegador:</p>
+          <ul>
+            <li><strong>Auto-Receta:</strong> carga de listas de medicamentos e insumos médicos.</li>
+            <li><strong>Auto-Laboratorio:</strong> solicitud de análisis de Patología Clínica.</li>
+            <li><strong>Auto-Imágenes:</strong> solicitud de estudios de Imagenología.</li>
+            <li><strong>Editor de Texto:</strong> formato, plantillas de examen físico y textos rápidos programables para notas clínicas.</li>
+            <li><strong>Monitor de Tópico:</strong> seguimiento de pacientes pendientes con avisos locales y opcionales en el celular.</li>
+          </ul>
+          <p>Todos los paneles flotantes pueden arrastrarse a cualquiera de las cuatro esquinas de la pantalla y permanecen acoplados a 16 píxeles del borde aunque cambie el tamaño de la ventana.</p>
+        </section>
+
+        <section class="doc-sec" id="instalacion">
+          <h2>2. Instalación y primer uso</h2>
+
+          <h3 id="inst-navegadores">Navegadores compatibles</h3>
+          <p>ESSI Tools funciona en navegadores basados en Chromium: Google Chrome, Microsoft Edge, Brave y Opera.</p>
+
+          <h3 id="inst-pasos">Pasos de instalación</h3>
+          <ol>
+            <li>Descargar el paquete <code>essi-tools-v3.0.0.zip</code> desde la página de <a href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">publicaciones de GitHub</a>.</li>
+            <li>Descomprimir el archivo en una carpeta fija del equipo, por ejemplo en <em>Documentos</em>.</li>
+            <li>Abrir la dirección <code>chrome://extensions</code> en Chrome o <code>edge://extensions</code> en Edge.</li>
+            <li>Activar la opción <strong>Modo de desarrollador</strong>.</li>
+            <li>Pulsar <strong>Cargar descomprimida</strong> y seleccionar la carpeta que contiene el archivo <code>manifest.json</code>.</li>
+            <li>Fijar el icono de ESSI Tools en la barra del navegador para acceder a los ajustes globales, los temas y la sincronización.</li>
+          </ol>
+
+          <h3 id="inst-inicio">Inicio limpio y borrador</h3>
+          <p>Tras la instalación, Auto-Receta, Auto-Laboratorio y Auto-Imágenes inician únicamente con la pestaña <strong>BORRADOR</strong>. Esta pestaña se abre con un solo clic y sirve para armar listas temporales sin alterar los paquetes guardados.</p>
+          <p>Si se prefiere partir de conjuntos de ejemplo, el menú de ajustes de cada módulo incluye la opción <strong>¿Deseas cargar paquetes base?</strong>, que los añade sin sobrescribir los paquetes propios.</p>
+        </section>
+
+        <section class="doc-sec" id="auto-receta">
+          <h2>3. Auto-Receta</h2>
+          <p>Auto-Receta opera sobre el formulario de prescripción de ESSI y excluye automáticamente la ventana emergente de búsqueda de Farmacia (<code>hbusmatselreccas</code>) para evitar superposiciones.</p>
+
+          <h3 id="ar-busqueda">Buscador, chips y pares LASA</h3>
+          <p>El petitorio local incluido contiene 2,584 ítems con códigos SAP. El buscador acepta nombres genéricos, códigos SAP y términos de uso habitual en sala, como <code>hipersodio</code>, <code>kalium</code> o <code>dextrosa 5% 100cc</code>.</p>
+          <ul>
+            <li>Las presentaciones de una misma familia se agrupan en botones compactos navegables con el ratón o con las flechas del teclado y <kbd>Enter</kbd>.</li>
+            <li>Los pares con similitud fonética u ortográfica se muestran con resaltado Tall Man para facilitar la distinción visual.</li>
+            <li>El clic derecho sobre el nombre de un medicamento permite cambiar su presentación sin borrar la fila.</li>
+            <li><kbd>Ctrl</kbd> + clic derecho abre un cuadro para guardar una etiqueta local personalizada; dejarlo vacío restaura el nombre oficial.</li>
+          </ul>
+
+          <h3 id="ar-paquetes">Pestañas y carga diferencial</h3>
+          <ul>
+            <li>Un clic en <strong>BORRADOR</strong> abre la lista de inmediato. En los paquetes guardados, el doble clic muestra u oculta el editor.</li>
+            <li>El clic derecho sobre otra pestaña fusiona su contenido dentro de la lista abierta.</li>
+            <li>La selección múltiple se realiza desde el icono izquierdo de cada fila: clic simple selecciona una, <kbd>Ctrl</kbd> + clic añade o quita, <kbd>Shift</kbd> + clic marca un rango y clic en el icono de la cabecera marca todas.</li>
+            <li>El clic derecho sobre el icono omite o reactiva esa fila durante la carga. El botón <code>↺</code> reinicia las marcas de la corrida.</li>
+            <li>Antes de enviar cada elemento, el módulo verifica la grilla de ESSI y omite automáticamente los códigos SAP que ya fueron registrados.</li>
+          </ul>
+
+          <h3 id="ar-varita">Entrada por texto y re-receta</h3>
+          <p>El botón de entrada por texto permite pegar una lista escrita en texto libre para convertirla en filas de receta dentro de <strong>BORRADOR</strong> o sumarla al paquete activo. Cuando un término presenta ambigüedad, la fila se marca con un borde ámbar para revisión manual.</p>
+          <p>Desde el menú de ajustes, la opción <strong>Re-recetar desde ESSI</strong> lee la receta visible en pantalla y clona sus códigos, cantidades, días e indicaciones hacia <strong>BORRADOR</strong> en un solo paso.</p>
+
+          <h3 id="ar-alertas">Stock, bloqueos y auditoría</h3>
+          <p>Al finalizar la carga, el sistema confirma la presencia real de cada código en la tabla de ESSI. En las pantallas reales donde el saldo cero genera un aviso pero permite guardar, la extensión notifica el mensaje y continúa con el resto de la lista. Si aparece un bloqueo de almacén, muestra el aviso correspondiente y permite revisar los faltantes desde la barra de estado.</p>
+          <p>La velocidad puede ajustarse entre <strong>Lento</strong>, <strong>Estándar</strong> y <strong>Turbo</strong> según la respuesta del servidor del establecimiento.</p>
+        </section>
+
+        <section class="doc-sec" id="auto-laboratorio">
+          <h2>4. Auto-Laboratorio</h2>
+          <p>Auto-Laboratorio actúa exclusivamente sobre las solicitudes de Patología Clínica dentro de <code>hsolexaauxformhosemev2</code>. Las solicitudes de Anatomía Patológica se excluyen de forma automática.</p>
+
+          <h3 id="al-catalogo">Catálogo y muestra</h3>
+          <p>El catálogo local incluye 1,445 análisis con sus códigos CPS. Al enfocar el buscador superior vacío se muestran sugerencias frecuentes; al escribir al menos dos caracteres se priorizan los exámenes más utilizados, las coincidencias exactas y los códigos presentes en los paquetes del usuario.</p>
+          <p>Cada fila muestra una etiqueta de muestra (<code>SANG</code>, <code>ORI</code>, <code>HEC</code>, <code>LCR</code>, entre otras). El clic derecho sobre esa etiqueta permite rotar el tipo de muestra cuando el análisis admite más de una.</p>
+
+          <h3 id="al-paciente">Reinicio por paciente y errores</h3>
+          <p>Al detectar un cambio de paciente en la pantalla, el módulo limpia automáticamente el estado de ejecución y reinicia <strong>BORRADOR</strong> para evitar mezclar órdenes entre atenciones.</p>
+          <p>Si ESSI devuelve un error puntual para un código CPS, Auto-Laboratorio omite únicamente ese ítem, continúa con el resto de la solicitud y registra el evento en un log técnico sin datos identificables accesible desde <strong>Menú → Diagnóstico</strong>.</p>
+        </section>
+
+        <section class="doc-sec" id="auto-imagenes">
+          <h2>5. Auto-Imágenes</h2>
+          <p>Auto-Imágenes comparte la interfaz de Auto-Laboratorio pero opera únicamente cuando ESSI abre el formulario en modo Imagenología. Cuenta con un interruptor independiente en el menú principal de la extensión.</p>
+          <p>El catálogo local incluye 1,062 estudios clasificados por modalidad (<code>RX</code>, <code>ECO</code>, <code>TAC</code>, <code>RMN</code>). Permite añadir estudios desde el buscador superior, crear paquetes frecuentes, añadir indicaciones específicas por examen y omitir estudios ya registrados en la orden actual.</p>
+        </section>
+
+        <section class="doc-sec" id="editor-texto">
+          <h2>6. Editor de Texto</h2>
+          <p>El Editor de Texto se activa en las pantallas de notas clínicas y evoluciones que contienen cuadros de texto editables.</p>
+
+          <h3 id="ed-apertura">Botón flotante y atajo</h3>
+          <p>En la esquina inferior derecha aparece un botón compacto con la etiqueta <strong>Editor</strong>. Al pulsarlo, o al presionar <kbd>Ctrl</kbd> + <kbd>Espacio</kbd> dentro de una nota, se despliega el panel de herramientas. Al cerrarlo con <kbd>Esc</kbd>, con el botón <code>×</code> o haciendo clic fuera, el botón vuelve a su esquina.</p>
+
+          <h3 id="ed-formato">Formato, SOAP y examen físico</h3>
+          <ul>
+            <li><strong>Listas numeradas y con guiones:</strong> alternan el formato en la selección o en todo el cuadro. Al presionar <kbd>Enter</kbd> dentro de una lista se añade el siguiente número o guion; un segundo <kbd>Enter</kbd> en línea vacía sale de la lista.</li>
+            <li><strong>Rotación de mayúsculas:</strong> <kbd>Alt</kbd> + <kbd>U</kbd> alterna entre mayúsculas, tipo oración y minúsculas.</li>
+            <li><strong>Limpieza de saltos:</strong> elimina líneas en blanco consecutivas y espacios sobrantes al final de cada renglón. La misma limpieza se ejecuta automáticamente al pegar texto.</li>
+            <li><strong>Visor de caracteres ocultos:</strong> muestra espacios y saltos de línea con marcas tenues sobre el cuadro de texto.</li>
+            <li><strong>Contador de caracteres:</strong> muestra la longitud actual frente al límite <code>maxlength</code> del campo y cambia a ámbar o rojo al acercarse al máximo.</li>
+            <li><strong>Plantilla SOAP:</strong> inserta la estructura básica <code>(S)</code>, <code>(O)</code>, <code>(A)</code>, <code>(P)</code>.</li>
+            <li><strong>Examen físico:</strong> incluye 9 perfiles clínicos (<em>Emergencia Adulto, Medicina Interna, Cirugía General, Posoperado, Ginecología, Obstetricia, Pediatría, Neonatología y Adulto Hospitalizado</em>) con variante resumida (<strong>Emerg.</strong>) y completa (<strong>Hosp.</strong>). El editor recuerda qué perfil se usa en cada estación de trabajo y permite modificar los textos desde el botón <strong>Plantillas</strong>.</li>
+          </ul>
+
+          <h3 id="ed-snippets">Textos rápidos programados</h3>
+          <p>Desde el botón <strong>Textos</strong> en la parte inferior del panel es posible crear, editar, reordenar y eliminar hasta 40 frases o bloques de texto frecuentes (por ejemplo: indicaciones de alta, signos de alarma o recomendaciones de control).</p>
+          <p>Cada texto rápido admite tres formas de inserción:</p>
+          <ol>
+            <li><strong>Clic en el panel:</strong> aparece en la sección <em>Textos rápidos</em> del Editor de Texto.</li>
+            <li><strong>Atajo numérico:</strong> los primeros 9 textos de la lista se insertan directamente con <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd> hasta <kbd>9</kbd>. Las flechas <code>↑</code> y <code>↓</code> del gestor determinan el orden.</li>
+            <li><strong>Abreviatura con Tab:</strong> si se asigna una abreviatura opcional (por ejemplo <code>alta</code>), basta escribir <code>;alta</code> dentro de la nota y pulsar <kbd>Tab</kbd> para reemplazarla por el texto completo. Si no coincide con ninguna abreviatura guardada, la tecla <kbd>Tab</kbd> mantiene su comportamiento normal del navegador.</li>
+          </ol>
+        </section>
+
+        <section class="doc-sec" id="monitor-topico">
+          <h2>7. Monitor de Tópico</h2>
+          <p>Monitor de Tópico se ejecuta en la vista de atención en tópico (<code>hbusatentopico</code>) para detectar la llegada de pacientes nuevos sin recargar manualmente la lista.</p>
+
+          <h3 id="mon-funcionamiento">Pendientes vs Atendidos</h3>
+          <p>El módulo identifica si la pantalla está filtrada en <strong>Pendientes</strong> o en <strong>Atendidos</strong>. Cuando se revisan pacientes ya atendidos, el monitor entra en espera y no genera alertas sonoras ni notificaciones externas.</p>
+          <p>La detección de ingresos utiliza el número de Acto Médico para soportar distintos tipos de documento y mantiene registros independientes por cada tópico. La lista de tópicos se lee automáticamente del selector de ESSI para adaptarse a distintos hospitales de la red.</p>
+
+          <h3 id="mon-ntfy">Alertas en celular y rotación</h3>
+          <p>De manera opcional, cada tópico dispone de un canal independiente en <code>ntfy.sh</code> para recibir avisos en teléfonos Android o iPhone.</p>
+          <ul>
+            <li>El botón <strong>QR</strong> genera un código que abre una <a href="https://stanyyer.github.io/essi-tools/ntfy.html" target="_blank" rel="noopener noreferrer">página puente</a> con acceso directo a la app <strong>ntfy</strong>, botón para copiar el canal y vista en navegador.</li>
+            <li>El identificador del canal rota automáticamente en cada cambio de guardia (<strong>08:00</strong> y <strong>20:00</strong>), y puede renovarse manualmente desde el popup con el botón <strong>Nuevo</strong>.</li>
+            <li>Antes de enviar cualquier notificación, el servicio filtra nombres, DNI, carnet de extranjería e historia clínica; solo se transmite un aviso operativo genérico.</li>
+          </ul>
+          <p>Si la red del hospital bloquea el acceso externo a <code>ntfy.sh</code>, las notificaciones locales del navegador y el aviso sonoro continúan funcionando.</p>
+        </section>
+
+        <section class="doc-sec" id="nube-respaldo">
+          <h2>8. Nube, respaldo y apariencia</h2>
+
+          <h3 id="nube-sync">Sincronización por cuenta</h3>
+          <p>La opción <strong>Sincronizar con mi cuenta</strong> utiliza el almacenamiento integrado <code>chrome.storage.sync</code> del propio navegador (Chrome o Edge). Cuando la sesión está iniciada en otro equipo, los paquetes personalizados, plantillas de examen físico, textos rápidos programados, temas y módulos activos se sincronizan automáticamente sin necesidad de crear cuentas externas ni usar memoria USB.</p>
+          <div class="note-box">
+            La sincronización tiene un límite técnico de 90 KB y excluye siempre los canales temporales de guardia de <code>ntfy</code> y cualquier dato de pacientes.
+          </div>
+
+          <h3 id="nube-json">Archivo de respaldo</h3>
+          <p>Desde el apartado <strong>Respaldo y nube</strong> del popup es posible descargar una copia en formato <code>.json</code> o restaurarla arrastrando el archivo sobre la tarjeta. El formato v5 incluye también los textos rápidos programados y mantiene compatibilidad con respaldos anteriores.</p>
+
+          <h3 id="nube-temas">Temas, iconos y sonido</h3>
+          <p>Los controles visuales se centralizan en el icono de ESSI Tools:</p>
+          <ul>
+            <li><strong>Temas:</strong> Claro (predeterminado), Oscuro, Teal y Win95.</li>
+            <li><strong>Iconos:</strong> Noto o Fluent 3D integrados localmente.</li>
+            <li><strong>Sonido:</strong> interruptor general entre Sonido y Silencio.</li>
+          </ul>
+        </section>
+
+        <section class="doc-sec" id="atajos">
+          <h2>9. Referencia de atajos</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Módulo</th>
+                  <th>Atajo</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Auto-Receta</td><td><kbd>Alt</kbd> + <kbd>Q</kbd></td><td>Mostrar o minimizar el panel</td></tr>
+                <tr><td>Auto-Lab / Imágenes</td><td><kbd>Alt</kbd> + <kbd>A</kbd></td><td>Mostrar o minimizar el panel</td></tr>
+                <tr><td>Receta y Lab</td><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Añadir nueva fila vacía</td></tr>
+                <tr><td>Receta y Lab</td><td><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Y</kbd></td><td>Deshacer o rehacer cambios</td></tr>
+                <tr><td>Receta y Lab</td><td><kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd> / <kbd>Supr</kbd></td><td>Copiar, pegar o borrar filas seleccionadas</td></tr>
+                <tr><td>Receta y Lab</td><td><kbd>Esc</kbd></td><td>Detener la carga o cerrar ventana abierta</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Ctrl</kbd> + <kbd>Espacio</kbd></td><td>Abrir o cerrar el panel</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>-</kbd></td><td>Alternar numeración o guiones</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>U</kbd></td><td>Rotar mayúsculas</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>L</kbd></td><td>Limpiar saltos de línea duplicados</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>S</kbd></td><td>Insertar plantilla SOAP</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>X</kbd></td><td>Insertar examen físico del área activa</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>P</kbd></td><td>Mostrar u ocultar saltos y espacios</td></tr>
+                <tr><td>Editor de Texto</td><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd>–<kbd>9</kbd></td><td>Insertar texto rápido según su posición</td></tr>
+                <tr><td>Editor de Texto</td><td><code>;abreviatura</code> + <kbd>Tab</kbd></td><td>Expandir texto rápido programado</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="doc-sec" id="privacidad">
+          <h2>10. Privacidad y alcance</h2>
+          <p>ESSI Tools no cuenta con servidores propios ni recopila telemetría de uso. Los permisos declarados en el manifiesto se limitan a <code>storage</code>, <code>notifications</code>, el dominio <code>sgss.essalud</code> y <code>ntfy.sh</code> para las alertas operativas opcionales.</p>
+          <p>El usuario mantiene en todo momento la responsabilidad de revisar y confirmar cada medicamento, examen auxiliar y texto clínico antes de grabarlo o imprimirlo en ESSI. La política completa está disponible en <a href="https://github.com/Stanyyer/essi-tools/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">PRIVACY.md</a>.</p>
+        </section>
+
+        <section class="doc-sec" id="about-me">
+          <h2>11. Sobre el autor</h2>
+          <div class="author-card">
+            <h3>Stanyyer Garcia</h3>
+            <p><strong>Stanyyer Isai Garcia Aguilar</strong> es el autor y mantenedor de ESSI Tools. El proyecto surgió para reducir el tiempo invertido en tareas repetitivas de digitación en el sistema ESSI de EsSalud, con foco en la rapidez de uso en guardia, la privacidad de los pacientes y el funcionamiento directo en los navegadores de escritorio habituales.</p>
+            <p>El código fuente y las publicaciones oficiales se mantienen en GitHub de forma gratuita. Si la herramienta resulta útil en tu trabajo diario, puedes dejar un apoyo voluntario en Ko-fi o reportar mejoras desde el repositorio.</p>
+            <div class="link-row">
+              <a class="btn-link primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi</a>
+              <a class="btn-link" href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>
+              <a class="btn-link" href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">Descargar última versión</a>
+            </div>
+          </div>
+        </section>
+
+        <footer class="doc-footer">
+          <span>ESSI Tools v3.0.0 · by <a href="#about-me">Stanyyer Garcia</a></span>
+          <span><a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Ko-fi</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+        </footer>
+      </article>
+    </main>
+  </div>
+
+  <script src="manual.js"></script>
+</body>
+</html>

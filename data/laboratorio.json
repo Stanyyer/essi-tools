@@ -877,6 +877,21 @@
     "PESO": 92
   },
   {
+    "CODIGO": "B0144",
+    "NOMBRE": "REACCION INFLAMATORIA EN HECES",
+    "CORTO": "REACCION INFLAMATORIA EN HECES",
+    "ALIAS": [
+      "heces",
+      "inflamatoria",
+      "perfil",
+      "reaccion inflamatoria",
+      "reaccion inflamatoria en heces"
+    ],
+    "MUESTRA": "PERF",
+    "TIPO": "PERFIL",
+    "PESO": 88
+  },
+  {
     "CODIGO": "80049",
     "NOMBRE": "BATERIA METABOLICA BASICAESTA BATERIA DEBE INCLUIR LO SIGUIENTE:ANHIDRIDO CARBONICO (82374)CLORURO (82435)CREATININA (82565)GLUCOSA (82947)NITROGENO UREICO (BUN) (84520)POTASIO (84132)SODIO (84295)",
     "CORTO": "BATERIA METABOLICA BASICAESTA BATERIA DEBE INCLUIR LO…",
@@ -5916,6 +5931,20 @@
     "MUESTRA": "HEC",
     "TIPO": "EXAMEN",
     "PESO": 50
+  },
+  {
+    "CODIGO": "82706",
+    "NOMBRE": "REACCION INFLAMATORIA EN HECES",
+    "CORTO": "REACCION INFLAMATORIA EN HECES",
+    "ALIAS": [
+      "heces",
+      "inflamatoria",
+      "reaccion inflamatoria",
+      "reaccion inflamatoria en heces"
+    ],
+    "MUESTRA": "HEC",
+    "TIPO": "EXAMEN",
+    "PESO": 90
   },
   {
     "CODIGO": "82715",

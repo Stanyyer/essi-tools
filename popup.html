@@ -187,7 +187,16 @@
     .welcome-card ul { margin: 5px 0 7px 16px; padding: 0; }
     .welcome-card li { margin-bottom: 3px; }
     .sub-tag { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; opacity: 0.65; font-weight: 500; margin-left: 5px; }
-    .foot-credits { text-align: center; font-size: 10.5px; opacity: 0.68; padding-top: 2px; }
+    .foot-credits { text-align: center; font-size: 10.5px; opacity: 0.78; padding-top: 2px; }
+    .foot-links { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 11px; }
+    .foot-link { color: #2b44b8; text-decoration: none; font-weight: 600; cursor: pointer; background: none; border: none; padding: 0; font-family: inherit; font-size: inherit; }
+    .foot-link:hover { text-decoration: underline; }
+    html[data-ar-skin="studio"] .foot-link { color: #a5b4fc; }
+    html[data-ar-skin="teal"] .foot-link { color: #4dd0e1; }
+    html[data-ar-skin="win95"] .foot-link { color: #000080; }
+    .sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 7px; margin-bottom: 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.22); font-size: 11.5px; }
+    .sync-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
+    .sync-label input { accent-color: #3b5bdb; width: 14px; height: 14px; cursor: pointer; }
     body.is-import-tab { width: 100%; max-width: 420px; margin: 28px auto; padding: 14px; }
     .card.is-drop-hover { border-color: #3b5bdb !important; box-shadow: 0 0 0 2px rgba(59,91,219,0.25) !important; }
     @media (prefers-reduced-motion: reduce) {
@@ -277,7 +286,7 @@
         <span class="hdr-logo-wrap"><img src="icons/logo-popup.png" class="hdr-logo" alt=""></span>
         <span class="hdr-title">ESSI Tools</span>
       </span>
-      <span class="ver">v2.9.0</span>
+      <span class="ver">v3.0.0</span>
     </div>
 
     <div id="welcome_card" class="welcome-card" role="region" aria-label="Guía rápida inicial">
@@ -322,50 +331,70 @@
         <span>Alertas de tópico</span>
         <span id="shift_badge" class="shift-pill">Guardia 08:00–20:00</span>
       </div>
-      <select
-        id="ntfy_scope_select"
-        class="input-text"
-        aria-label="Seleccionar tópico de emergencia"
-        style="margin-bottom:5px;display:none;font-family:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;font-weight:600;cursor:pointer;"
-      ></select>
+      <select id="ntfy_topico_select" class="input-text" style="margin-bottom:5px;font-family:'IBM Plex Sans','Segoe UI',sans-serif;font-weight:600;" aria-label="Seleccionar tópico de emergencia">
+        <option value="pediatria1">PEDIATRIA 1</option>
+        <option value="medicina1">MEDICINA 1</option>
+        <option value="shocktrauma">SHOCK TRAUMA</option>
+        <option value="ginecologia">GINECOLOGIA</option>
+        <option value="toptraumatologia">TOP. TRAUMATOLOGIA</option>
+        <option value="topcirugia">TOP. CIRUGIA</option>
+        <option value="salaobservacionad">SALA OBSERVACION ADULTOS</option>
+        <option value="salaobservacionni">SALA OBSERVACION NIÑOS</option>
+        <option value="triaje">TRIAJE</option>
+        <option value="enfermeria">ENFERMERIA</option>
+        <option value="obstetricia">OBSTETRICIA</option>
+        <option value="general">General</option>
+      </select>
       <input
         type="text"
         id="ntfy_topic"
         class="input-text"
         readonly
-        aria-label="Canal de alertas de la guardia actual"
-        title="Canal único por tópico · se renueva automáticamente a las 08:00 y 20:00"
+        aria-label="Canal de alertas del tópico seleccionado"
+        title="Canal exclusivo de este tópico · se renueva automáticamente a las 08:00 y 20:00"
       >
       <div class="btn-row">
-        <button type="button" id="btn_qr_ntfy" class="btn btn-primary" aria-label="Mostrar código QR de esta guardia">QR</button>
-        <button type="button" id="btn_copy_ntfy" class="btn" aria-label="Copiar enlace de alertas">Copiar</button>
-        <button type="button" id="btn_rotate_ntfy" class="btn" title="Generar canal nuevo si hubo relevo antes de hora">Nuevo</button>
+        <button type="button" id="btn_qr_ntfy" class="btn btn-primary" aria-label="Mostrar código QR de este tópico">QR</button>
+        <button type="button" id="btn_copy_ntfy" class="btn" aria-label="Copiar canal de alertas">Copiar</button>
+        <button type="button" id="btn_rotate_ntfy" class="btn" title="Generar canal nuevo para este tópico si hubo relevo antes de hora">Nuevo</button>
         <button type="button" id="btn_test_ntfy" class="btn btn-ok">Probar</button>
       </div>
       <div id="ntfy_qr_panel" class="qr-panel">
+        <div class="seg-row seg-2" style="margin-bottom:6px;">
+          <button type="button" id="btn_qr_mode_app" class="btn active" style="padding:4px 6px;font-size:10.5px;">Móvil (Android/iPhone)</button>
+          <button type="button" id="btn_qr_mode_web" class="btn" style="padding:4px 6px;font-size:10.5px;">Directo (ntfy)</button>
+        </div>
         <div id="ntfy_qr_svg" class="qr-svg-wrap"></div>
         <div id="ntfy_qr_url" class="qr-url"></div>
-        <div class="qr-caption">Escanea con la app gratuita <b>ntfy</b>. Cambia solo a las 08:00 y 20:00.</div>
+        <div id="ntfy_qr_caption" class="qr-caption">Escanea con Android o iPhone para abrir la página del canal de guardia.</div>
       </div>
       <div id="ntfy_status" class="status" aria-live="polite"></div>
-      <div class="hint">Canal único por tópico · cambia a las 08:00 y 20:00 · Sin datos del paciente.</div>
+      <div class="hint">Cada tópico tiene su propio canal · rota 08:00 y 20:00 · sin datos del paciente.</div>
     </div>
 
     <div class="card" id="backup_card">
-      <div class="section-title"><span>Respaldo y diagnóstico</span></div>
+      <div class="section-title"><span>Respaldo y nube</span></div>
+      <div class="sync-row">
+        <label class="sync-label"><input type="checkbox" id="cloud_sync_enabled" checked>Sincronizar con mi cuenta</label>
+        <button type="button" id="btn_cloud_sync_now" class="btn" style="padding:4px 8px;font-size:10.5px;">Sincronizar</button>
+      </div>
+      <div id="cloud_status" class="status" style="margin-top:0;margin-bottom:6px;min-height:13px;" aria-live="polite"></div>
       <div class="btn-row-2">
         <button type="button" id="btn_export_json" class="btn">Guardar respaldo</button>
         <button type="button" id="btn_import_json" class="btn">Restaurar respaldo</button>
-      </div>
-      <div class="btn-row-2" style="margin-top:6px;">
-        <button type="button" id="btn_diag_download" class="btn" title="Descarga un archivo .log técnico sin datos de pacientes para depurar fallos">Descargar .log</button>
-        <button type="button" id="btn_diag_copy" class="btn" title="Copia el diagnóstico técnico al portapapeles sin datos de pacientes">Copiar .log</button>
       </div>
       <input type="file" id="file_import_json" accept=".json,application/json" style="display:none">
       <div id="json_status" class="status" aria-live="polite"></div>
       <div class="hint" id="backup_hint">También puedes arrastrar un archivo .json aquí.</div>
     </div>
-    <div class="foot-credits">ESSI Tools · Dr. Stanyyer Garcia</div>
+    <div class="foot-credits">
+      <div class="foot-links">
+        <button type="button" id="btn_open_manual" class="foot-link">Manual</button>
+        <span style="opacity:0.4;">·</span>
+        <a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer" class="foot-link">Apoyar en Ko-fi</a>
+      </div>
+      <div>ESSI Tools · by <button type="button" id="btn_open_about" class="foot-link" style="font-weight:700;">Stanyyer Garcia</button></div>
+    </div>
   </div>
   <script src="modules/qr-offline.js"></script>
   <script src="popup.js"></script>
