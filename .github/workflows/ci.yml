@@ -1,0 +1,69 @@
+name: Pruebas y paquetes
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Validar extension y armar ZIPs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Leer version desde manifest.json
+        id: ver
+        run: |
+          python -c "import json, os; v = json.load(open('manifest.json', encoding='utf-8'))['version']; print(f'version={v}', file=open(os.environ['GITHUB_OUTPUT'], 'a'))"
+
+      - name: Instalar Playwright y Chromium
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Ejecutar pruebas automaticas
+        run: python tests/run_all.py
+
+      - name: Armar paquetes ZIP (Chrome/Edge, Firefox y local)
+        run: |
+          python tools/build_stores.py
+          mkdir -p "$RUNNER_TEMP/essi-dist"
+          cp "../dist-v${{ steps.ver.outputs.version }}/"*.zip "$RUNNER_TEMP/essi-dist/"
+          ls -lh "$RUNNER_TEMP/essi-dist/"
+
+      - name: Subir paquetes ZIP como artefacto descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: essi-tools-v${{ steps.ver.outputs.version }}
+          path: ${{ runner.temp }}/essi-dist/*.zip
+          if-no-files-found: error
+          retention-days: 30

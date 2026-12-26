@@ -21,3 +21,7 @@ Recetas_EsSalud_*.json
 *.log
 .vscode/
 .idea/
+
+# Caché temporal de Python (pruebas locales)
+__pycache__/
+*.pyc
