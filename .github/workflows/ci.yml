@@ -10,9 +10,14 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Etiqueta de Release para adjuntar los ZIP (ej. v3.0.3)"
+        required: false
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -67,3 +72,15 @@ jobs:
           path: ${{ runner.temp }}/essi-dist/*.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Adjuntar paquetes ZIP al Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/essi-dist/"*.zip --clobber
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/essi-dist/"*.zip --generate-notes --title "ESSI Tools $TAG"
+          fi
