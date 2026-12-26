@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '3.0.2';
+  const APP_VERSION = '3.0.3';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -2127,7 +2127,13 @@
     const actual = getPaqueteActual();
     const esTemp = actual === '⚡ TEMP';
     const packLbl = document.getElementById('al-menu-pack-name');
-    if (packLbl) packLbl.textContent = esTemp ? '⚡ BORRADOR' : actual;
+    if (packLbl) {
+      if (esTemp) {
+        packLbl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${ICO.rayo}<span>BORRADOR</span></span>`;
+      } else {
+        packLbl.textContent = actual;
+      }
+    }
     const btnDel = document.getElementById('al-menu-delete');
     if (btnDel) btnDel.style.display = esTemp ? 'none' : 'inline-flex';
     actualizarBotonBorrador(actual);
@@ -2174,6 +2180,7 @@
     document.querySelectorAll('#al-menu-modal [data-set-speed]').forEach(b => {
       if (spdLabels[b.dataset.setSpeed]) b.innerHTML = spdLabels[b.dataset.setSpeed];
     });
+    sincronizarMenuAcciones();
   }
 
   function eliminarPaquete(nom) {
@@ -2672,6 +2679,7 @@
     panel.style.right = corner.endsWith('r') ? `${margin}px` : 'auto';
     panel.style.top = corner.startsWith('t') ? `${margin}px` : 'auto';
     panel.style.bottom = corner.startsWith('b') ? `${margin}px` : 'auto';
+    panel.classList.toggle('al-anchor-left', corner.endsWith('l'));
   }
 
   function toggleMinimize() {
@@ -2706,7 +2714,18 @@
       @keyframes al-err-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
       @keyframes al-busy-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(59, 91, 219, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(59, 91, 219, 0); } }
       #al-panel, #al-panel *, #al-autocomplete, #al-autocomplete *, #al-tooltip, #al-tooltip * { box-sizing: border-box !important; -webkit-font-smoothing: antialiased !important; }
-      #al-panel { position: fixed; z-index: 99998; bottom: 16px; right: 16px; width: 358px; min-width: 342px; max-width: min(580px, calc(100vw - 32px)) !important; max-height: calc(100vh - 32px) !important; font-size: 12.5px !important; user-select: none !important; resize: horizontal; overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease; }
+      #al-panel { position: fixed; z-index: 99998; bottom: 16px; right: 16px; width: 358px; min-width: 342px; max-width: min(580px, calc(100vw - 32px)) !important; max-height: calc(100vh - 32px) !important; font-size: 12.5px !important; user-select: none !important; resize: none !important; overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease; }
+      .al-resize-handle { position: absolute; bottom: 2px; left: 2px; width: 14px; height: 14px; display: flex; align-items: flex-end; justify-content: flex-start; cursor: ew-resize; z-index: 25; opacity: 0.52; color: #64748b; transition: opacity 0.14s ease, color 0.14s ease; user-select: none !important; }
+      .al-resize-handle:hover { opacity: 1; color: #3b5bdb; }
+      #al-panel.al-anchor-left .al-resize-handle { left: auto; right: 2px; transform: scaleX(-1); }
+      #al-panel.al-minimized #al-resize-handle { display: none !important; }
+      #al-panel #al-status-bar { padding-left: 14px; padding-right: 4px; }
+      #al-panel.al-anchor-left #al-status-bar { padding-left: 4px; padding-right: 14px; }
+      html[data-ar-skin="studio"] .al-resize-handle { color: #94a3b8; }
+      html[data-ar-skin="studio"] .al-resize-handle:hover { color: #a5b4fc; }
+      html[data-ar-skin="teal"] .al-resize-handle { color: #4dd0e1; }
+      html[data-ar-skin="teal"] .al-resize-handle:hover { color: #00e5ff; }
+      html[data-ar-skin="win95"] .al-resize-handle { color: #000000; }
       #al-quick-search-wrap { margin-bottom: 6px; }
       #al-quick-search { width: 100% !important; height: 27px !important; padding: 4px 8px !important; font-size: 11.5px !important; font-weight: 500 !important; outline: none !important; }
       #al-panel.al-modal-open { min-height: 350px !important; }
@@ -2915,17 +2934,48 @@
       anclarEnEsquina(panel);
     });
 
-    if (typeof ResizeObserver !== 'undefined') {
-      let lastW = Math.round(panel.offsetWidth);
-      const ro = new ResizeObserver(() => {
-        if (panel.dataset.dragging === '1') return;
-        if (!panel.classList.contains('al-minimized')) {
-          const w = Math.round(panel.offsetWidth);
-          if (w >= 342 && w <= 580 && w !== lastW) {
-            lastW = w;
-            localStorage.setItem(LS.PANEL_WIDTH, String(w));
+    const resizeHandle = document.getElementById('al-resize-handle');
+    if (resizeHandle) {
+      resizeHandle.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || panel.classList.contains('al-minimized')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startW = panel.getBoundingClientRect().width;
+        const isLeft = getPanelCorner().endsWith('l');
+        panel.dataset.resizing = '1';
+
+        const onMove = (ev) => {
+          const delta = isLeft ? (ev.clientX - startX) : (startX - ev.clientX);
+          const maxW = Math.max(342, Math.min(580, window.innerWidth - 32));
+          const nextW = Math.round(Math.max(342, Math.min(maxW, startW + delta)));
+          panel.style.width = `${nextW}px`;
+        };
+        const onUp = () => {
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+          delete panel.dataset.resizing;
+          const w = Math.round(panel.getBoundingClientRect().width);
+          if (w >= 342 && w <= 580) {
+            try { localStorage.setItem(LS.PANEL_WIDTH, String(w)); } catch {}
           }
-        }
+          anclarEnEsquina(panel);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+      resizeHandle.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        panel.style.width = '358px';
+        try { localStorage.setItem(LS.PANEL_WIDTH, '358'); } catch {}
+        anclarEnEsquina(panel);
+      });
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        if (panel.dataset.dragging === '1' || panel.dataset.resizing === '1') return;
         anclarEnEsquina(panel);
       });
       ro.observe(panel);
@@ -3120,6 +3170,13 @@
             ESSI Tools · ${escapeHtml(AREA_META.titulo)} v${APP_VERSION} · by <a href="#" id="al-author-link" style="color:inherit;font-weight:700;text-decoration:underline;">Stanyyer Garcia</a>
           </div>
         </div>
+      </div>
+      <div id="al-resize-handle" class="al-resize-handle" title="Arrastra para ajustar el ancho · doble clic restablece" aria-label="Cambiar ancho de ventana">
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+          <line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+          <line x1="2" y1="6" x2="6" y2="10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+          <line x1="2" y1="10" x2="2.6" y2="10.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+        </svg>
       </div>
     `;
 

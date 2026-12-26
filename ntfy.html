@@ -88,6 +88,17 @@
     .steps { margin: 8px 0 0 18px; padding: 0; font-size: 12.5px; line-height: 1.5; color: #334155; }
     .steps li { margin-bottom: 4px; }
     .note { margin-top: 8px; font-size: 11.5px; color: #64748b; line-height: 1.4; }
+    .platform-note {
+      display: none;
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      font-size: 12px;
+      line-height: 1.4;
+    }
     .ok-msg { font-size: 12px; font-weight: 700; color: #047857; min-height: 17px; margin-top: 4px; text-align: center; }
     .err-card { display: none; background: #fef2f2; border-color: #fecaca; color: #991b1b; font-size: 13px; }
   </style>
@@ -109,6 +120,7 @@
     <section id="main_card" class="card">
       <div class="lbl">Canal exclusivo de esta guardia</div>
       <div id="topic_code" class="topic-box">---</div>
+      <div id="platform_note" class="platform-note"></div>
       <a id="btn_open_app" class="btn btn-primary" href="#">Abrir directamente en la app ntfy</a>
       <button type="button" id="btn_copy" class="btn btn-secondary">Copiar nombre del canal</button>
       <a id="btn_open_web" class="btn" href="#" rel="noopener noreferrer">Ver alertas en el navegador (sin app)</a>
@@ -127,7 +139,7 @@
       <ol class="steps">
         <li>Instala <b>ntfy</b> en tu celular (no necesitas crear cuenta).</li>
         <li>En <b>Android</b>, toca <b>Abrir directamente en la app ntfy</b> arriba.</li>
-        <li>En <b>iPhone</b>, toca <b>Copiar nombre del canal</b>, abre <b>ntfy</b>, pulsa <b>+</b> y pégalo.</li>
+        <li>En <b>iPhone / Safari</b>, toca <b>Copiar canal para la app ntfy</b>, abre <b>ntfy</b>, pulsa <b>+</b> y pégalo.</li>
       </ol>
       <div class="note">
         Privacidad: este enlace lee el canal localmente en tu navegador (fragmento <code>#</code>) y jamás envía datos de pacientes.
@@ -154,6 +166,7 @@
       const elErr = document.getElementById('err_box');
       const elMain = document.getElementById('main_card');
       const elCode = document.getElementById('topic_code');
+      const elNote = document.getElementById('platform_note');
       const elApp = document.getElementById('btn_open_app');
       const elWeb = document.getElementById('btn_open_web');
       const elCopy = document.getElementById('btn_copy');
@@ -175,16 +188,68 @@
       elApp.href = appUrl;
       elWeb.href = webUrl;
 
-      elCopy.addEventListener('click', function () {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(topic).then(function () {
-            elStatus.textContent = 'Canal copiado. Abre ntfy, pulsa + y pégalo.';
-          }).catch(function () {
-            elStatus.textContent = 'Selecciona y copia el código de arriba.';
-          });
-        } else {
-          elStatus.textContent = 'Selecciona y copia el código de arriba.';
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+
+      if (isIOS) {
+        elApp.style.display = 'none';
+        elCopy.className = 'btn btn-primary';
+        elCopy.textContent = 'Copiar canal para la app ntfy';
+        elWeb.className = 'btn btn-secondary';
+        elWeb.textContent = 'Abrir alertas en Safari (ntfy.sh)';
+        if (elNote) {
+          elNote.innerHTML = 'En <b>iPhone / iPad</b>, la app oficial <b>ntfy</b> aún no admite enlaces directos <code>ntfy://</code>. Toca <b>Copiar</b>, abre la app ntfy, pulsa <b>+</b> y pégalo (o ábrelo en Safari).';
+          elNote.style.display = 'block';
         }
+      } else if (!isAndroid) {
+        elApp.style.display = 'none';
+        elWeb.className = 'btn btn-primary';
+        elWeb.textContent = 'Abrir alertas en el navegador (ntfy.sh)';
+        elCopy.className = 'btn btn-secondary';
+        if (elNote) {
+          elNote.innerHTML = 'En computadora puedes abrir las alertas directamente en el navegador o copiar el canal para tu app móvil <b>ntfy</b>.';
+          elNote.style.display = 'block';
+        }
+      }
+
+      function copyFallback(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, 99999);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function copyTextSafe(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          return navigator.clipboard.writeText(text).then(function () {
+            return true;
+          }).catch(function () {
+            return copyFallback(text);
+          });
+        }
+        return Promise.resolve(copyFallback(text));
+      }
+
+      elCopy.addEventListener('click', function () {
+        copyTextSafe(topic).then(function (ok) {
+          elStatus.textContent = ok
+            ? 'Canal copiado. Abre ntfy, pulsa + y pégalo.'
+            : 'Selecciona y copia el código de arriba.';
+        });
       });
     })();
   </script>

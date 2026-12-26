@@ -50,11 +50,14 @@
     };
 
     let countdown = CFG.REFRESH_SEC;
+    let nextScanAt = Date.now() + CFG.REFRESH_SEC * 1000;
     let countdownTimer = null;
     let cycleTimer = null;
     let audioCtx = null;
     let seenMap = new Map(); // Map<key, lastSeenTs>
     let scanning = false;
+    let scanningStartedAt = 0;
+    const SCAN_WATCHDOG_MS = 25000;
     let booted = false;
     let filterWatcherBound = false;
     let wasAtendidosMode = false;
@@ -172,15 +175,18 @@
       }
       return txt;
     };
+    const classifyAtencionText = (t) => {
+      const u = plainUpper(t);
+      const hasA = /\bATENDID/.test(u);
+      const hasP = /\bPENDIENTE/.test(u);
+      if (hasA && hasP) return '';
+      if (hasA) return 'atendidos';
+      if (hasP) return 'pendientes';
+      return '';
+    };
     const getTipoAtencionMode = () => {
       const radios = [...document.querySelectorAll('input[type="radio"]')];
-      for (const r of radios) {
-        if (!r.checked) continue;
-        const t = plainUpper(getRadioLabelText(r));
-        if (/\bATENDID/.test(t)) return 'atendidos';
-        if (/\bPENDIENTE/.test(t)) return 'pendientes';
-      }
-      // Respaldo: radios GeneXus con valores A (Atendidos) / P (Pendientes)
+      // Prioridad 1: radios GeneXus estándar con valores A (Atendidos) / P (Pendientes)
       const byName = new Map();
       for (const r of radios) {
         const g = r.name || '__single';
@@ -194,6 +200,12 @@
         const checked = group.find(r => r.checked);
         if (!checked) continue;
         return plainUpper(checked.value || '') === 'A' ? 'atendidos' : 'pendientes';
+      }
+      // Prioridad 2: etiqueta individual del radio marcado (ignorar contenedores ambiguos con ambas palabras)
+      for (const r of radios) {
+        if (!r.checked) continue;
+        const cls = classifyAtencionText(getRadioLabelText(r));
+        if (cls) return cls;
       }
       return '';
     };
@@ -238,7 +250,22 @@
     }[m]));
 
     let isPageUnloading = false;
-    window.addEventListener('beforeunload', () => { isPageUnloading = true; });
+    let unloadResetTimer = null;
+    window.addEventListener('beforeunload', () => {
+      isPageUnloading = true;
+      if (unloadResetTimer) clearTimeout(unloadResetTimer);
+      unloadResetTimer = setTimeout(() => {
+        isPageUnloading = false;
+        unloadResetTimer = null;
+      }, 6000);
+    });
+    window.addEventListener('pageshow', () => {
+      isPageUnloading = false;
+      if (unloadResetTimer) {
+        clearTimeout(unloadResetTimer);
+        unloadResetTimer = null;
+      }
+    });
 
     const lsGet = (k, fallback = null) => {
       try {
@@ -295,6 +322,15 @@
     function loadNtfyTopicFromStorage(forceRotate = false) {
       const tInfo = getTopicoInfo();
       return new Promise(resolve => {
+        let settled = false;
+        let tid = null;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          if (tid) clearTimeout(tid);
+          resolve(val);
+        };
+        tid = setTimeout(() => finish(activeNtfyTopic), 4000);
         try {
           if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
             chrome.runtime.sendMessage({
@@ -314,17 +350,17 @@
                 }
                 renderMonitorQR();
                 refreshHUD();
-                resolve(activeNtfyTopic);
+                finish(activeNtfyTopic);
                 return;
               }
-              resolve(activeNtfyTopic);
+              finish(activeNtfyTopic);
             });
             return;
           }
         } catch {
           // Extensión recargada durante la guardia: no interrumpir el auto-refresh
         }
-        resolve(activeNtfyTopic);
+        finish(activeNtfyTopic);
       });
     }
 
@@ -1306,6 +1342,7 @@
       }
 
       scanning = true;
+      scanningStartedAt = now();
       clearHighlights();
       refreshHUD('Actualizando');
 
@@ -1328,12 +1365,49 @@
         refreshHUD('Error scan');
       } finally {
         scanning = false;
+        scanningStartedAt = 0;
       }
+    }
+
+    function handleModeTransitionIfNeeded() {
+      const at = isAtendidosMode();
+      if (at === wasAtendidosMode) return false;
+      wasAtendidosMode = at;
+      if (at) {
+        lastNew = 0;
+        clearHighlights();
+        addLog('Tipo de Atención: Atendidos · monitor en espera', 'warn');
+        refreshHUD('Atendidos · en espera');
+      } else {
+        if (scanning && scanningStartedAt > 0 && (now() - scanningStartedAt) > 4000) {
+          scanning = false;
+          scanningStartedAt = 0;
+          clearPendingScanTs();
+        }
+        isPageUnloading = false;
+        countdown = CFG.REFRESH_SEC;
+        nextScanAt = now() + CFG.REFRESH_SEC * 1000;
+        if (!cycleTimer) scheduleNextCycle(CFG.REFRESH_SEC);
+        addLog('Tipo de Atención: Pendientes · monitor activo', 'ok');
+        initScopeSession(false);
+        refreshHUD();
+      }
+      return true;
     }
 
     function startCountdown() {
       if (countdownTimer) clearInterval(countdownTimer);
       countdownTimer = setInterval(() => {
+        handleModeTransitionIfNeeded();
+        if (scanning && scanningStartedAt > 0 && (now() - scanningStartedAt) > SCAN_WATCHDOG_MS) {
+          scanning = false;
+          scanningStartedAt = 0;
+          clearPendingScanTs();
+          nextScanAt = now() + CFG.REFRESH_SEC * 1000;
+          countdown = CFG.REFRESH_SEC;
+          addLog('Watchdog: escaneo liberado tras bloqueo', 'warn');
+          if (!cycleTimer) scheduleNextCycle(CFG.REFRESH_SEC);
+        }
         if (!getEnabled()) {
           refreshHUD('Pausado');
           return;
@@ -1342,25 +1416,34 @@
           refreshHUD('Atendidos · en espera');
           return;
         }
+        if (!cycleTimer && !scanning) {
+          scheduleNextCycle(CFG.REFRESH_SEC);
+        }
         if (getStartDay() && getStartDay() !== getCurrentShiftSlot()) {
           rolloverDailyIfNeeded(getAllPatientRows(true));
           refreshHUD('Base reiniciada');
         }
-        countdown--;
-        if (countdown < 0) countdown = CFG.REFRESH_SEC;
+        countdown = Math.max(0, Math.ceil((nextScanAt - now()) / 1000));
         refreshHUD();
       }, 1000);
     }
 
     function scheduleNextCycle(delaySec) {
       if (cycleTimer) clearTimeout(cycleTimer);
+      nextScanAt = now() + delaySec * 1000;
       cycleTimer = setTimeout(async () => {
         cycleTimer = null;
-        if (getEnabled() && !isAtendidosMode()) {
-          countdown = CFG.REFRESH_SEC;
-          await doScan(false);
+        try {
+          handleModeTransitionIfNeeded();
+          if (getEnabled() && !isAtendidosMode()) {
+            countdown = CFG.REFRESH_SEC;
+            await doScan(false);
+          }
+        } catch (e) {
+          addLog(`Error ciclo: ${e.message || e}`, 'err');
+        } finally {
+          scheduleNextCycle(CFG.REFRESH_SEC);
         }
-        scheduleNextCycle(CFG.REFRESH_SEC);
       }, delaySec * 1000);
     }
 
@@ -1418,22 +1501,8 @@
       if (filterWatcherBound) return;
       filterWatcherBound = true;
       const onMaybeChanged = () => {
-        setTimeout(() => {
-          const at = isAtendidosMode();
-          if (at === wasAtendidosMode) return;
-          wasAtendidosMode = at;
-          if (at) {
-            lastNew = 0;
-            clearHighlights();
-            addLog('Tipo de Atención: Atendidos · monitor en espera', 'warn');
-            refreshHUD('Atendidos · en espera');
-          } else {
-            addLog('Tipo de Atención: Pendientes · monitor activo', 'ok');
-            initScopeSession(false);
-            countdown = CFG.REFRESH_SEC;
-            refreshHUD();
-          }
-        }, 600);
+        setTimeout(() => handleModeTransitionIfNeeded(), 250);
+        setTimeout(() => handleModeTransitionIfNeeded(), 900);
       };
       document.addEventListener('change', (e) => {
         if (e.target && e.target.type === 'radio') onMaybeChanged();
@@ -1445,6 +1514,14 @@
         const lab = t.closest ? t.closest('label') : null;
         if (lab && /ATENDID|PENDIENTE/i.test(plainUpper(lab.innerText || lab.textContent || ''))) onMaybeChanged();
       }, true);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        handleModeTransitionIfNeeded();
+        if (getEnabled() && !isAtendidosMode() && !cycleTimer && !scanning) {
+          scheduleNextCycle(CFG.REFRESH_SEC);
+        }
+        refreshHUD();
+      });
     }
 
     async function boot() {

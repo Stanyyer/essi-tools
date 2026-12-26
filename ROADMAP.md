@@ -72,3 +72,13 @@
 - [x] **Editor de Texto:** unificado el acceso a *Textos rápidos* en el botón `+ Editar` de su propia cabecera (eliminado el botón duplicado `Textos` del pie).
 - [x] **Auto-Receta:** retirado `Guardar respaldo` duplicado del menú interno; se conserva `Copiar paquetes` / `Pegar paquetes` bajo *Compartir paquetes*.
 - [x] **Popup:** ocultada la opción `General` del desplegable de tópicos cuando existen tópicos reales, botón de sincronización compactado a `↻`, y efecto holográfico visible nuevamente sobre el logo blanco (`mix-blend-mode: multiply` + destello especular).
+
+## Fase 14 — Re-recetar Histórico, Redimensionado Izquierdo, Monitor Blindado y Logo Limpio (v3.0.3 — Completada)
+- [x] **Popup:** enlace directo a **GitHub** (`https://github.com/Stanyyer/essi-tools`) en el pie entre *Manual* y *Ko-fi*.
+- [x] **Re-recetar desde recetas antiguas:** Auto-Receta ahora también se monta en vistas históricas de solo lectura (`hrecetaregmed` / `hwcmedrecetadosmod`), lee encabezados dinámicos (`Código`, `Descripción`, `Cantidad`, `Duración`, `Indicaciones`) y transfiere los medicamentos clonados a `BORRADOR` entre pestañas (`ar_rerecetar_handoff_v1`).
+- [x] **Asa de redimensionado (3 líneas):** reemplazada el asa nativa inferior derecha por un control propio en la esquina inferior izquierda (espejado a la derecha si se ancla a la izquierda) con doble clic para restablecer el ancho.
+- [x] **Icono 3D en menú interno:** la etiqueta `BORRADOR` dentro del menú de Auto-Receta y Auto-Lab/Imágenes ahora usa `ICO.rayo` (Noto/3D).
+- [x] **Monitor de Tópico resiliente:** corregida la clasificación de radios con contenedor compartido, reloj basado en timestamp (`nextScanAt`), watchdog de 25 s para liberar escaneos bloqueados, recuperación de `isPageUnloading` y timeout de 4 s en consulta a `background.js`.
+- [x] **Safari / iOS en `ntfy.html`:** en iPhone/iPad oculta `ntfy://` (no soportado por la app oficial iOS), promueve **Copiar canal** con respaldo `execCommand('copy')` y muestra guía específica.
+- [x] **Logos limpios desde SVG:** regenerados `logo-512.png`, `icon128.png`, `icon48.png`, `icon16.png` y `favicon.ico` sin estrellas ni manchas de borrado en la trama holográfica.
+

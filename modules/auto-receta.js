@@ -135,7 +135,8 @@
     PANEL_WIDTH:         'ar_panel_width_v3',
     METRICS:             'ar_metrics_v41',
     ROW_CLIPBOARD:       'ar_row_clipboard_v41',
-    WAND_CORRECTIONS:    'ar_wand_corr_v42'
+    WAND_CORRECTIONS:    'ar_wand_corr_v42',
+    RERECETAR_HANDOFF:   'ar_rerecetar_handoff_v1'
   };
 
   const RUN_STATE_TTL_MS = 180000; // 3 min sin latido invalida una corrida colgada
@@ -1867,52 +1868,148 @@
     clonarRecetaVisibleSGSS() {
       const rows = [];
       const seen = new Set();
-      const tablas = [...document.querySelectorAll('table[id$="MIGRILLA"], table[id*="MIGRILLA"], #Grid1ContainerTbl')];
-      for (let t = 0; t < tablas.length; t++) {
-        const tbl = tablas[t];
-        if (tbl.offsetParent === null || /GRIDKIT|KIT/i.test(tbl.id || '')) continue;
-        const esAreaHosp = Boolean(tbl.querySelector(SELECTORS.areaHospitalariaInput));
-        const trs = tbl.querySelectorAll('tbody tr, tr');
-        for (let r = 0; r < trs.length; r++) {
-          const tr = trs[r];
-          const inpCod = tr.querySelector('input[name*="MATCOD_"], input[id*="MATCOD_"]');
-          const spanCod = tr.querySelector('span[id*="MATCOD_"], td[id*="MATCOD_"]');
-          let rawCod = inpCod ? inpCod.value : (spanCod ? spanCod.textContent : '');
-          if (!rawCod) {
-            const tds = tr.querySelectorAll('td');
-            for (let k = 0; k < Math.min(3, tds.length); k++) {
-              const tx = (tds[k].textContent || '').trim();
-              if (/^\d{7,9}$/.test(tx)) { rawCod = tx; break; }
+
+      const formatCleanNum = (num, fallback = '1') => {
+        if (!Number.isFinite(num) || num <= 0) return fallback;
+        const rounded = Math.round(num * 1000) / 1000;
+        return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+      };
+
+      const getDirectCells = tr => [...(tr.children || [])].filter(el => el.tagName === 'TD' || el.tagName === 'TH');
+
+      const findHeaderInfo = tbl => {
+        const allTrs = tbl.querySelectorAll('tr');
+        for (let i = 0; i < Math.min(allTrs.length, 6); i++) {
+          const tr = allTrs[i];
+          if (tr.closest('table') !== tbl) continue;
+          const cells = getDirectCells(tr);
+          if (cells.length < 4) continue;
+          const normCells = cells.map(c => normalizarTexto(c.textContent || ''));
+          const hasCod = normCells.some(t => /\bCODIGO\b/.test(t));
+          const hasDesc = normCells.some(t => /\b(DESCRIPCION|MEDICAMENTO)\b/.test(t) && !/\bVIA\b|\bADMIN/.test(t));
+          if (!hasCod || !hasDesc) continue;
+          return {
+            headerTr: tr,
+            idxCod: normCells.findIndex(t => /^CODIGO\b/.test(t)),
+            idxDesc: normCells.findIndex(t => /\b(DESCRIPCION|MEDICAMENTO)\b/.test(t) && !/\bVIA\b|\bADMIN/.test(t)),
+            idxCant: normCells.findIndex(t => /\bCANTIDAD\b/.test(t)),
+            idxDias: normCells.findIndex(t => /\b(DURACION|DIAS)\b/.test(t)),
+            idxInd: normCells.findIndex(t => /\bINDICACION/.test(t) && !/\bGENERAL/.test(t))
+          };
+        }
+        return null;
+      };
+
+      const isTableVisible = tbl => {
+        if (!tbl) return false;
+        if (tbl.offsetParent !== null) return true;
+        const rect = tbl.getBoundingClientRect ? tbl.getBoundingClientRect() : null;
+        return Boolean(rect && (rect.width > 0 || rect.height > 0));
+      };
+
+      const extractFromDoc = doc => {
+        if (!doc || !doc.querySelectorAll) return;
+        const candidateSet = new Set();
+        doc.querySelectorAll('table[id$="MIGRILLA"], table[id*="MIGRILLA"], #Grid1ContainerTbl').forEach(t => candidateSet.add(t));
+        doc.querySelectorAll('span[id*="MATDES_"], span[id*="MATCOD_"], input[name*="MATCOD_"], input[id*="MATCOD_"]').forEach(el => {
+          const tbl = el.closest && el.closest('table');
+          if (tbl) candidateSet.add(tbl);
+        });
+        doc.querySelectorAll('table').forEach(tbl => {
+          if (findHeaderInfo(tbl)) candidateSet.add(tbl);
+        });
+
+        const candidatos = [...candidateSet].filter(tbl => {
+          if (!isTableVisible(tbl) || /GRIDKIT|KIT/i.test(tbl.id || '')) return false;
+          // Preferir tablas de datos internas, descartando contenedores de layout con otra tabla candidata dentro
+          for (const other of candidateSet) {
+            if (other !== tbl && tbl.contains(other) && isTableVisible(other) && !/GRIDKIT|KIT/i.test(other.id || '')) {
+              return false;
             }
           }
-          const sap = normalizarSap((rawCod || '').replace(/\D/g, ''));
-          if (!sap || seen.has(sap)) continue;
+          return true;
+        });
 
-          const inpCant = tr.querySelector('input[name*="SOLMADCAN_"], input[id*="SOLMADCAN_"]');
-          const inpDias = tr.querySelector('input[name*="SOLMADDIASCAN_"], input[id*="SOLMADDIASCAN_"]');
-          const inpInd = tr.querySelector('input[name*="SOLMADIND_"], input[id*="SOLMADIND_"]');
-          const tds = tr.querySelectorAll('td');
+        for (let t = 0; t < candidatos.length; t++) {
+          const tbl = candidatos[t];
+          const esAreaHosp = Boolean(tbl.querySelector(SELECTORS.areaHospitalariaInput));
+          const hdr = findHeaderInfo(tbl);
+          const trs = tbl.querySelectorAll('tr');
+          for (let r = 0; r < trs.length; r++) {
+            const tr = trs[r];
+            if (hdr && tr === hdr.headerTr) continue;
+            if (tr.querySelector('table')) continue;
+            const tds = getDirectCells(tr);
+            if (tds.length < 3) continue;
 
-          const cantRaw = (inpCant ? inpCant.value : (tds[4]?.textContent || tds[3]?.textContent || '1')).replace(',', '.').trim();
-          const diasRaw = (inpDias ? inpDias.value : (tds[5]?.textContent || tds[4]?.textContent || '1')).replace(',', '.').trim();
-          const indRaw = (inpInd ? inpInd.value : (tds[8]?.textContent || tds[5]?.textContent || '')).replace(/\s+/g, ' ').trim();
+            const inpCod = tr.querySelector('input[name*="MATCOD_"], input[id*="MATCOD_"]');
+            const spanCod = tr.querySelector('span[id*="MATCOD_"], td[id*="MATCOD_"]');
+            let rawCod = inpCod ? inpCod.value : (spanCod ? spanCod.textContent : '');
+            if (!rawCod && hdr && hdr.idxCod >= 0 && tds[hdr.idxCod]) {
+              rawCod = tds[hdr.idxCod].textContent || '';
+            }
+            if (!rawCod) {
+              for (let k = 0; k < Math.min(3, tds.length); k++) {
+                const tx = (tds[k].textContent || '').trim();
+                if (/^\d{7,9}$/.test(tx)) { rawCod = tx; break; }
+              }
+            }
+            const sap = normalizarSap((rawCod || '').replace(/\D/g, ''));
+            if (!sap || seen.has(sap)) continue;
 
-          const cantNum = parseFloat(cantRaw);
-          const diasNum = parseFloat(diasRaw);
-          // En grilla editable de área hospitalaria, solo clonar filas que realmente tienen cantidad > 0
-          if (esAreaHosp && (!Number.isFinite(cantNum) || cantNum <= 0)) continue;
+            const elCant = tr.querySelector('input[name*="SOLMADCAN_"], input[id*="SOLMADCAN_"], span[id*="SOLMADCAN_"], span[id*="CANTSOL_"]');
+            const elDias = tr.querySelector('input[name*="SOLMADDIASCAN_"], input[id*="SOLMADDIASCAN_"], span[id*="SOLMADDIASCAN_"], span[id*="DURACION_"]');
+            const elInd = tr.querySelector('input[name*="SOLMADIND_"], input[id*="SOLMADIND_"], span[id*="SOLMADIND_"]');
+            const elDesc = tr.querySelector('span[id*="MATDES_"], input[name*="MATDES_"]');
 
-          seen.add(sap);
-          rows.push({
-            codigo: sap,
-            cantidad: Number.isFinite(cantNum) && cantNum > 0 ? String(cantNum) : '1',
-            dias: Number.isFinite(diasNum) && diasNum > 0 ? String(diasNum) : '1',
-            indicacion: indRaw === '-' ? '' : indRaw,
-            omitido: false,
-            nombreSugerido: '',
-            ambiguo: false,
-            wandQuery: ''
-          });
+            const cantRaw = (
+              elCant ? (elCant.tagName === 'INPUT' ? elCant.value : elCant.textContent)
+              : (hdr && hdr.idxCant >= 0 && tds[hdr.idxCant] ? tds[hdr.idxCant].textContent : (tds[4]?.textContent || tds[3]?.textContent || '1'))
+            ).replace(',', '.').trim();
+            const diasRaw = (
+              elDias ? (elDias.tagName === 'INPUT' ? elDias.value : elDias.textContent)
+              : (hdr && hdr.idxDias >= 0 && tds[hdr.idxDias] ? tds[hdr.idxDias].textContent : (tds[5]?.textContent || tds[4]?.textContent || '1'))
+            ).replace(',', '.').trim();
+            let indRaw = (
+              elInd ? (elInd.tagName === 'INPUT' ? elInd.value : elInd.textContent)
+              : (hdr && hdr.idxInd >= 0 && tds[hdr.idxInd] ? tds[hdr.idxInd].textContent : (tds[8]?.textContent || tds[6]?.textContent || ''))
+            ).replace(/\s+/g, ' ').trim();
+            if (indRaw === '-' || /^NINGUN[OA]?$/i.test(indRaw)) indRaw = '';
+
+            const descRaw = (
+              elDesc ? (elDesc.tagName === 'INPUT' ? elDesc.value : elDesc.textContent)
+              : (hdr && hdr.idxDesc >= 0 && tds[hdr.idxDesc] ? tds[hdr.idxDesc].textContent : '')
+            ).replace(/\s+/g, ' ').trim();
+
+            const cantNum = parseFloat(cantRaw);
+            const diasNum = parseFloat(diasRaw);
+            // En grilla editable de área hospitalaria, solo clonar filas que realmente tienen cantidad > 0
+            if (esAreaHosp && (!Number.isFinite(cantNum) || cantNum <= 0)) continue;
+
+            const enDict = Boolean(App.Dict && typeof App.Dict.existeEnDiccionario === 'function' ? App.Dict.existeEnDiccionario(sap) : false);
+            seen.add(sap);
+            rows.push({
+              codigo: sap,
+              cantidad: formatCleanNum(cantNum, '1'),
+              dias: formatCleanNum(diasNum, '1'),
+              indicacion: indRaw,
+              omitido: false,
+              nombreSugerido: enDict ? '' : descRaw,
+              ambiguo: false,
+              wandQuery: ''
+            });
+          }
+        }
+      };
+
+      extractFromDoc(document);
+      if (!rows.length) {
+        const frames = document.querySelectorAll('iframe, frame');
+        for (let i = 0; i < frames.length; i++) {
+          try {
+            const fdoc = frames[i].contentDocument;
+            if (fdoc) extractFromDoc(fdoc);
+          } catch (e) {}
         }
       }
       return rows;
@@ -3705,7 +3802,13 @@
       const actual = App.State.getPaqueteActual();
       const esTemp = actual === '⚡ TEMP';
       const packBadge = document.getElementById('ar-menu-pack-name');
-      if (packBadge) packBadge.textContent = esTemp ? '⚡ BORRADOR' : actual;
+      if (packBadge) {
+        if (esTemp) {
+          packBadge.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${ICO.rayo}<span>BORRADOR</span></span>`;
+        } else {
+          packBadge.textContent = actual;
+        }
+      }
       const btnClear = document.getElementById('ar-menu-clear');
       if (btnClear) btnClear.style.setProperty('display', esTemp ? 'none' : 'inline-flex', 'important');
       const btnDel = document.getElementById('ar-menu-delete');
@@ -4506,6 +4609,7 @@
       panel.style.right = corner.endsWith('r') ? `${margin}px` : 'auto';
       panel.style.top = corner.startsWith('t') ? `${margin}px` : 'auto';
       panel.style.bottom = corner.startsWith('b') ? `${margin}px` : 'auto';
+      panel.classList.toggle('ar-anchor-left', corner.endsWith('l'));
     },
 
     toggleMinimize() {
@@ -4821,21 +4925,57 @@
             </div>
           </div>
         </div>
+        <div id="ar-resize-handle" class="ar-resize-handle" title="Arrastra para ajustar el ancho · doble clic restablece" aria-label="Cambiar ancho de ventana">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            <line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            <line x1="2" y1="6" x2="6" y2="10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            <line x1="2" y1="10" x2="2.6" y2="10.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+          </svg>
+        </div>
       `;
       document.body.appendChild(panel);
       App.UI.actualizarIndicadorVelocidad();
 
-      let lastPanelWidth = panel.style.width || '';
-      window.addEventListener('mouseup', () => {
-        if (!panel.classList.contains('ar-minimized') && panel.style.width && panel.style.width !== lastPanelWidth) {
-          lastPanelWidth = panel.style.width;
-          localStorage.setItem(LS.PANEL_WIDTH, panel.style.width);
+      const resizeHandle = document.getElementById('ar-resize-handle');
+      if (resizeHandle) {
+        resizeHandle.addEventListener('mousedown', e => {
+          if (e.button !== 0 || panel.classList.contains('ar-minimized')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.clientX;
+          const startW = panel.getBoundingClientRect().width;
+          const isLeft = App.UI.getPanelCorner().endsWith('l');
+          panel.dataset.resizing = '1';
+
+          const onMove = ev => {
+            const delta = isLeft ? (ev.clientX - startX) : (startX - ev.clientX);
+            const maxW = Math.max(332, Math.min(600, window.innerWidth - 32));
+            const nextW = Math.round(Math.max(332, Math.min(maxW, startW + delta)));
+            panel.style.width = `${nextW}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            delete panel.dataset.resizing;
+            if (panel.style.width) {
+              try { localStorage.setItem(LS.PANEL_WIDTH, panel.style.width); } catch {}
+            }
+            App.UI.anclarEnEsquina(panel);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+        resizeHandle.addEventListener('dblclick', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          panel.style.width = '342px';
+          try { localStorage.setItem(LS.PANEL_WIDTH, '342px'); } catch {}
           App.UI.anclarEnEsquina(panel);
-        }
-      });
+        });
+      }
       if (typeof ResizeObserver !== 'undefined') {
         const roPanel = new ResizeObserver(() => {
-          if (panel.dataset.dragging === '1') return;
+          if (panel.dataset.dragging === '1' || panel.dataset.resizing === '1') return;
           App.UI.anclarEnEsquina(panel);
         });
         roPanel.observe(panel);
@@ -5067,6 +5207,16 @@
         sessionStorage.setItem(STORAGE.temp_origin, 'Receta ESSI');
         App.State.setPaqueteActual('⚡ TEMP');
         App.State.autoGuardar(clonados, '⚡ TEMP', 'Re-recetar desde ESSI');
+        try {
+          const tsHandoff = Date.now();
+          localStorage.setItem(LS.RERECETAR_HANDOFF, JSON.stringify({
+            ts: tsHandoff,
+            sourceTid: TID,
+            origin: 'Receta ESSI',
+            items: clonados
+          }));
+          sessionStorage.setItem('ar_handoff_seen_' + TID, String(tsHandoff));
+        } catch (e) {}
         App.State.setOpenNotes([]);
         clearSelection();
         ignorarGrillaSGSS = true;
@@ -5077,7 +5227,12 @@
         App.UI.renderLista();
         App.UI.actualizarBotonInicioSegunSGSS(clonados);
         App.UI.playSound('done');
-        App.UI.notificarEstadoTemporal(`${clonados.length} clonados a BORRADOR`);
+        const esSoloLectura = !App.Engine.getCampo('MATCOD');
+        App.UI.notificarEstadoTemporal(
+          esSoloLectura
+            ? `${clonados.length} clonados a BORRADOR · abre una receta nueva para cargar`
+            : `${clonados.length} clonados a BORRADOR`
+        );
       });
 
       document.getElementById('ar-menu-load-defaults').addEventListener('click', () => {
@@ -5286,6 +5441,11 @@
 
       function iniciarSecuenciaSegura(panelRef) {
         App.UI.hideAutocomplete();
+        if (!App.Engine.getCampo('MATCOD')) {
+          App.UI.playSound('pop');
+          App.UI.notificarEstadoTemporal('Solo lectura · abre una receta nueva para cargar este BORRADOR');
+          return;
+        }
         let items = App.State.getItems();
 
         const itemsNoVacios = items.filter(x => (x.codigo && x.codigo.trim()) || (x.nombreSugerido && x.nombreSugerido.trim()));
@@ -5440,6 +5600,44 @@
     });
   }
 
+  function aplicarHandoffRerecetarSiAplica(forceFromEvent = false) {
+    if (!uiHydrated || isPageUnloading) return false;
+    if (!App.Engine.getCampo('MATCOD')) return false;
+    if (App.State.getActivo()) return false;
+    let payload = null;
+    try {
+      const raw = localStorage.getItem(LS.RERECETAR_HANDOFF);
+      if (!raw) return false;
+      payload = JSON.parse(raw);
+    } catch (e) {
+      return false;
+    }
+    if (!payload || !Array.isArray(payload.items) || !payload.items.length || !payload.ts) return false;
+    if (payload.sourceTid === TID) return false;
+    if ((Date.now() - Number(payload.ts)) > 10 * 60 * 1000) return false;
+    const seenKey = 'ar_handoff_seen_' + TID;
+    try {
+      if (sessionStorage.getItem(seenKey) === String(payload.ts)) return false;
+      sessionStorage.setItem(seenKey, String(payload.ts));
+    } catch (e) {}
+    if (!forceFromEvent && App.State.getRunState().status === 'RUNNING') return false;
+    sessionStorage.setItem(STORAGE.temp_origin, payload.origin || 'Receta ESSI');
+    App.State.setPaqueteActual('⚡ TEMP');
+    App.State.autoGuardar(payload.items, '⚡ TEMP', 'Re-recetar desde ESSI');
+    App.State.setOpenNotes([]);
+    clearSelection();
+    ignorarGrillaSGSS = true;
+    sessionStorage.setItem(STORAGE.editor, '1');
+    App.State.resetRunState();
+    App.UI.actualizarEditor();
+    App.UI.renderTabs();
+    App.UI.renderLista();
+    App.UI.actualizarBotonInicioSegunSGSS(payload.items);
+    App.UI.playSound('done');
+    App.UI.notificarEstadoTemporal(`${payload.items.length} med. recibidos en BORRADOR (Re-recetar)`);
+    return true;
+  }
+
   function ensureFullUIHydrated(skipPatientReset = false) {
     if (uiHydrated) return Promise.resolve();
     if (uiHydrationPromise) return uiHydrationPromise;
@@ -5463,6 +5661,7 @@
       App.State.ensureInitialHistory(itemsIniciales, App.State.getPaqueteActual());
       uiHydrated = true;
       App.UI.inyectarPanel();
+      aplicarHandoffRerecetarSiAplica(false);
     }).finally(() => {
       uiHydrationPromise = null;
     });
@@ -5485,6 +5684,33 @@
     });
   }
 
+  function tieneTablaRecetaHistorica() {
+    if (/hbusmatselreccas|hsolexaaux/i.test(location.pathname || '')) return false;
+    if (document.querySelector('#_CPSCOD, input[id$="_SOLEXDCPSCOD"], #_SOLEXATIPEXACOD')) return false;
+    if (document.querySelector('input[name$="_CMPPGM"][value*="medrecetados" i], input[name$="_CMPPGM"][value*="receta" i]')) {
+      return true;
+    }
+    if (/hreceta|hregreceta|hconreceta|hverreceta/i.test(location.pathname || '') &&
+        document.querySelector('span[id*="MATDES_"], span[id*="MATCOD_"], table[id*="TABLE1"], table[id*="GRID"], table[id*="MIGRILLA"]')) {
+      return true;
+    }
+    const tables = document.querySelectorAll('table');
+    for (let i = 0; i < tables.length; i++) {
+      const tbl = tables[i];
+      if (tbl.offsetParent === null) continue;
+      const trs = tbl.querySelectorAll('tr');
+      for (let j = 0; j < Math.min(trs.length, 4); j++) {
+        const tr = trs[j];
+        if (tr.closest('table') !== tbl) continue;
+        const txt = normalizarTexto(tr.textContent || '');
+        if (/\bCODIGO\b/.test(txt) && /\b(DESCRIPCION|MEDICAMENTO)\b/.test(txt) && /\bCANTIDAD\b/.test(txt)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function esPantallaRecetaValida() {
     if (/hbusmatselreccas|hsolexaaux/i.test(location.pathname || '')) return false;
     // Evitar montar en pantallas de Exámenes Auxiliares (Patología Clínica / Imagenología / Anatomía Patológica)
@@ -5499,7 +5725,7 @@
     const tieneGrabarOEenter = Boolean(
       document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"], a[onclick*="EENTER"]')
     );
-    return tieneCantidadODias || tieneGrabarOEenter;
+    return tieneCantidadODias || tieneGrabarOEenter || tieneTablaRecetaHistorica();
   }
 
   async function init() {
@@ -5508,13 +5734,22 @@
       let camCod = App.Engine.getCampo('MATCOD');
 
       // Si MATCOD tarda en montarse en SGSS (en corrida activa o carga inicial lenta), esperar antes de desistir
-      if (!camCod) {
+      if (!camCod && !tieneTablaRecetaHistorica()) {
         camCod = await App.Engine.waitForCondition(
-          () => App.Engine.getCampo('MATCOD'),
+          () => App.Engine.getCampo('MATCOD') || (tieneTablaRecetaHistorica() ? '__HIST__' : null),
           { timeoutMs: 2500, pollMs: 35, allowWhenIdle: true }
         );
+        if (camCod === '__HIST__') camCod = null;
       }
-      if (!camCod || !esPantallaRecetaValida()) {
+      if (!camCod) {
+        const esHistorica = tieneTablaRecetaHistorica();
+        if (rs.status === 'RUNNING') App.State.resetRunState();
+        if (esHistorica) {
+          await ensureFullUIHydrated(false);
+        }
+        return;
+      }
+      if (!esPantallaRecetaValida()) {
         // Evitar que una corrida RUNNING huérfana se reanude sola si SGSS redirigió fuera de la pantalla de receta
         if (rs.status === 'RUNNING') App.State.resetRunState();
         return;
@@ -5666,6 +5901,14 @@
       App.UI.renderLista();
       App.UI.actualizarBotonInicioSegunSGSS();
     } catch (e) {}
+  });
+
+  window.addEventListener('storage', (e) => {
+    try {
+      if (!e || e.key !== LS.RERECETAR_HANDOFF || !e.newValue) return;
+      if (!modRecetaEnabled || !uiHydrated) return;
+      aplicarHandoffRerecetarSiAplica(true);
+    } catch (err) {}
   });
 
   startMV3();
