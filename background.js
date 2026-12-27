@@ -12,7 +12,7 @@ const SYNC_CHUNK_MAX_BYTES = 5800;
 const SYNC_TOTAL_MAX_BYTES = 92000;
 const SYNC_LOCAL_WATCH_KEYS = [
   'mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor',
-  'suite_skin', 'suite_icon_mode', 'suite_muted',
+  'suite_skin', 'suite_muted',
   'hud_service', 'hud_exam_mode', 'hud_custom_templates', 'hud_custom_snippets',
   'sgss_presets_backup'
 ];
@@ -65,7 +65,7 @@ function pushToCloud(force = false, overridePaquetes = null) {
         mod_hud: data.mod_hud !== false,
         mod_monitor: data.mod_monitor !== false,
         suite_skin: String(data.suite_skin || 'light'),
-        suite_icon_mode: String(data.suite_icon_mode || 'noto'),
+        suite_icon_mode: 'fluent',
         suite_muted: data.suite_muted === '1' ? '1' : '0',
         hud_service: String(data.hud_service || 'emergencia'),
         hud_exam_mode: data.hud_exam_mode === 'completo' ? 'completo' : 'resumido',
@@ -171,7 +171,6 @@ function pullFromCloud(force = false) {
               if (typeof cfg[k] === 'boolean') toSave[k] = cfg[k];
             });
             if (['light', 'studio', 'teal', 'win95'].includes(cfg.suite_skin)) toSave.suite_skin = cfg.suite_skin;
-            if (['noto', 'fluent'].includes(cfg.suite_icon_mode)) toSave.suite_icon_mode = cfg.suite_icon_mode;
             if (cfg.suite_muted === '0' || cfg.suite_muted === '1') toSave.suite_muted = cfg.suite_muted;
             if (cfg.hud_service) toSave.hud_service = String(cfg.hud_service);
             if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;

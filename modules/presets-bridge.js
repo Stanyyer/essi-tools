@@ -38,7 +38,7 @@
   injectLocalFonts();
 
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
-  const VALID_ICONS = ['noto', 'fluent'];
+  const VALID_ICONS = ['fluent'];
 
   const APPEAR_LS = {
     skin: 'ar_skin_v3',
@@ -73,9 +73,7 @@
           document.documentElement.setAttribute('data-ar-skin', skin);
         }
       }
-      if (iconMode && VALID_ICONS.includes(iconMode)) {
-        try { localStorage.setItem(APPEAR_LS.icon, iconMode); } catch {}
-      }
+      try { localStorage.setItem(APPEAR_LS.icon, 'fluent'); } catch {}
       if (muted !== undefined && muted !== null) {
         try { localStorage.setItem(APPEAR_LS.muted, (muted === '1' || muted === true) ? '1' : '0'); } catch {}
       }
@@ -83,7 +81,7 @@
         window.dispatchEvent(new CustomEvent('sgss-appearance-changed', {
           detail: {
             skin: safeLsGet(APPEAR_LS.skin) || 'light',
-            iconMode: safeLsGet(APPEAR_LS.icon) || 'noto',
+            iconMode: 'fluent',
             muted: safeLsGet(APPEAR_LS.muted) || '0'
           }
         }));
@@ -114,11 +112,8 @@
         if (IS_TOP_FRAME) toSeed.suite_skin = skin;
       }
 
-      let iconMode = data.suite_icon_mode;
-      if (!VALID_ICONS.includes(iconMode)) {
-        const lsIcon = safeLsGet(APPEAR_LS.icon);
-        iconMode = VALID_ICONS.includes(lsIcon) ? lsIcon : 'noto';
-        if (IS_TOP_FRAME) toSeed.suite_icon_mode = iconMode;
+      if (data.suite_icon_mode !== 'fluent' && IS_TOP_FRAME) {
+        toSeed.suite_icon_mode = 'fluent';
       }
 
       let muted = data.suite_muted;
@@ -131,7 +126,7 @@
         chrome.storage.local.set(toSeed);
       }
 
-      applyAppearanceToPage(skin, iconMode, muted, true);
+      applyAppearanceToPage(skin, 'fluent', muted, true);
 
       if (IS_TOP_FRAME && data.sgss_pending_import && data.sgss_pending_import.paquetes) {
         if (applyPagePresets(data.sgss_pending_import.paquetes)) {
@@ -145,10 +140,9 @@
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
         const newSkin = changes.suite_skin ? changes.suite_skin.newValue : null;
-        const newIcon = changes.suite_icon_mode ? changes.suite_icon_mode.newValue : null;
         const newMute = changes.suite_muted ? changes.suite_muted.newValue : null;
-        if (newSkin !== null || newIcon !== null || newMute !== null) {
-          applyAppearanceToPage(newSkin, newIcon, newMute, true);
+        if (newSkin !== null || newMute !== null) {
+          applyAppearanceToPage(newSkin, 'fluent', newMute, true);
         }
         if (IS_TOP_FRAME && changes.sgss_pending_import && changes.sgss_pending_import.newValue && changes.sgss_pending_import.newValue.paquetes) {
           if (applyPagePresets(changes.sgss_pending_import.newValue.paquetes)) {

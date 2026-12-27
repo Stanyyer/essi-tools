@@ -219,6 +219,10 @@ def create_mock_site(mock_dir: Path) -> None:
     )
 
     shutil.copyfile(EXT_DIR / "ntfy.html", mock_dir / "ntfy.html")
+    shutil.copyfile(EXT_DIR / "index.html", mock_dir / "index.html")
+    (mock_dir / "icons").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(EXT_DIR / "icons" / "yape-qr.png", mock_dir / "icons" / "yape-qr.png")
+    shutil.copyfile(EXT_DIR / "icons" / "logo-512.png", mock_dir / "icons" / "logo-512.png")
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -267,13 +271,13 @@ def main() -> int:
             popup.wait_for_timeout(300)
             ver_txt = popup.locator(".ver").inner_text().strip()
             gh_href = popup.locator('a[href="https://github.com/Stanyyer/essi-tools"]').get_attribute("href")
+            icon_toggle_count = popup.locator("[data-icon]").count()
+            support_txt = popup.locator("#btn_open_support").inner_text().strip()
             assert ver_txt == EXPECTED_VER_TAG, f"Versión esperada {EXPECTED_VER_TAG}, encontrada {ver_txt}"
             assert gh_href == "https://github.com/Stanyyer/essi-tools", f"Enlace a GitHub inválido: {gh_href}"
-            print(f"[PASS] Popup: versión {ver_txt} y enlace a GitHub")
-
-            # Activar modo iconos 3D (fluent) para validar el rayo en los menús
-            popup.evaluate("() => new Promise(r => chrome.storage.local.set({ suite_icon_mode: 'fluent' }, r))")
-            popup.wait_for_timeout(200)
+            assert icon_toggle_count == 0, f"No debería existir selector Noto/3D en popup, encontrados: {icon_toggle_count}"
+            assert support_txt == "Apoyar", f"Etiqueta inesperada en pie del popup: {support_txt}"
+            print(f"[PASS] Popup: versión {ver_txt}, sin selector Noto/3D y enlace a GitHub")
 
             # 2 y 3a. Auto-Receta en vista histórica + redimensionado inferior izquierdo
             hist = ctx.new_page()
@@ -359,6 +363,36 @@ def main() -> int:
             assert [x["codigo"] for x in handoff_items] == ["010400009", "010400023", "010400029"]
             print("[PASS] Auto-Receta: entrega entre pestañas cargó 3 medicamentos en BORRADOR")
 
+            # 2c. Auto-Receta: clic derecho en pestaña renombra preservando orden y protege BORRADOR
+            rx_new.evaluate("""() => {
+                localStorage.setItem('ar_custom_packs_v3', JSON.stringify({
+                    'PACK_UNO': [{ codigo: '010050035', cantidad: '6', dias: '3', indicacion: 'RP', omitido: false }],
+                    'PACK_DOS': [{ codigo: '010400009', cantidad: '3', dias: '3', indicacion: 'RP', omitido: false }]
+                }));
+            }""")
+            rx_new.reload(wait_until="networkidle")
+            rx_new.wait_for_selector("#ar-panel", timeout=10000)
+            if rx_new.locator("#ar-panel.ar-minimized").count() > 0:
+                rx_new.locator("#ar-mini-bolt").click()
+                rx_new.wait_for_timeout(200)
+            rx_new.locator("#ar-tabs-container button", has_text="PACK_UNO").click(button="right")
+            rx_new.wait_for_selector("#ar-dialog-modal", state="visible", timeout=5000)
+            rx_new.locator("#ar-dialog-input").fill("PACK_EDITADO")
+            rx_new.locator("#ar-dialog-ok").click()
+            rx_new.wait_for_timeout(200)
+            ar_tabs_after = rx_new.evaluate("""() => {
+                const btns = Array.from(document.querySelectorAll('#ar-tabs-container > button.ar-tab-btn'));
+                return btns.map(b => b.textContent.trim()).filter(t => t && t !== '+' && t.length > 0);
+            }""")
+            ar_keys_after = rx_new.evaluate("() => Object.keys(JSON.parse(localStorage.getItem('ar_custom_packs_v3') || '{}'))")
+            assert ar_keys_after == ["PACK_EDITADO", "PACK_DOS"], f"Orden/keys inesperados en AR: {ar_keys_after}"
+            assert ar_tabs_after[:2] == ["PACK_EDITADO", "PACK_DOS"], f"Pestañas AR inesperadas: {ar_tabs_after}"
+            rx_new.locator("#ar-tabs-container button", has_text="BORRADOR").click(button="right")
+            rx_new.wait_for_timeout(150)
+            ar_dlg_open = rx_new.evaluate("() => getComputedStyle(document.getElementById('ar-dialog-modal')).display !== 'none'")
+            assert not ar_dlg_open, "BORRADOR no debe abrir diálogo de renombrar en Auto-Receta"
+            print("[PASS] Auto-Receta: clic derecho renombra preservando orden y protege BORRADOR")
+
             # 3b y 4b. Auto-Laboratorio: asa inferior izquierda + rayo 3D en menú
             lab = ctx.new_page()
             lab.set_viewport_size({"width": 1280, "height": 800})
@@ -400,9 +434,34 @@ def main() -> int:
             assert al_menu_info["hasImg"] and "⚡" not in al_menu_info["text"], f"Menú Lab sin icono 3D: {al_menu_info}"
             print(f"[PASS] Auto-Lab: asa inferior izquierda ({round(al_resize['panelW'])} -> {new_al_w}px) y rayo 3D")
 
-            # 4c. Auto-Lab: advertencia #TXB_MSG de resultado previo -> 2.º clic automático en Grabar
+            # 4b2. Auto-Lab: clic derecho en pestaña renombra preservando orden y protege BORRADOR
             lab.locator("#al-menu-close").click()
             lab.wait_for_timeout(150)
+            lab.evaluate("""() => {
+                localStorage.setItem('al_custom_packs', JSON.stringify({
+                    'LAB_UNO': [{ codigo: '85025', nombre: 'HEMOGRAMA', indicacion: '', omitido: false }],
+                    'LAB_DOS': [{ codigo: '82251', nombre: 'BILIRRUBINA', indicacion: '', omitido: false }]
+                }));
+            }""")
+            lab.reload(wait_until="networkidle")
+            lab.wait_for_selector("#al-panel", timeout=10000)
+            if lab.locator("#al-panel.al-minimized").count() > 0:
+                lab.locator("#al-mini-bolt").click()
+                lab.wait_for_timeout(200)
+            lab.locator("#al-tabs-container button", has_text="LAB_UNO").click(button="right")
+            lab.wait_for_selector("#al-rename-modal", state="visible", timeout=5000)
+            lab.locator("#al-rename-input").fill("LAB_EDITADO")
+            lab.locator("#al-rename-ok").click()
+            lab.wait_for_timeout(200)
+            al_keys_after = lab.evaluate("() => Object.keys(JSON.parse(localStorage.getItem('al_custom_packs') || '{}'))")
+            assert al_keys_after == ["LAB_EDITADO", "LAB_DOS"], f"Orden/keys inesperados en AL: {al_keys_after}"
+            lab.locator("#al-tabs-container button", has_text="BORRADOR").click(button="right")
+            lab.wait_for_timeout(150)
+            al_ren_open = lab.evaluate("() => getComputedStyle(document.getElementById('al-rename-modal')).display !== 'none'")
+            assert not al_ren_open, "BORRADOR no debe abrir diálogo de renombrar en Auto-Lab"
+            print("[PASS] Auto-Lab: clic derecho renombra preservando orden y protege BORRADOR")
+
+            # 4c. Auto-Lab: advertencia #TXB_MSG de resultado previo -> 2.º clic automático en Grabar
             lab.evaluate("""() => {
                 const cod = document.getElementById('_CPSCOD');
                 if (cod) cod.value = '';
@@ -453,18 +512,39 @@ def main() -> int:
                 hv.close()
             print("[PASS] Auto-Receta: oculta correctamente en hviewatenactmed, hepicrisis y vistas no editables")
 
-            # 4e. Manual: sección FAQ y QR de Yape cargan correctamente sin errores
+            # 4e. Manual: sección FAQ y panel desplegable #support-drawer con QR 784x784
             man = ctx.new_page()
+            man.on("pageerror", lambda e: errors.append(f"manual.html: {e}"))
             man.goto(f"chrome-extension://{ext_id}/manual.html#faq", wait_until="load")
             man.wait_for_timeout(300)
             faq_count = man.locator("#faq details.faq-item").count()
             assert faq_count >= 6, f"Se esperaban >= 6 preguntas frecuentes en #faq, encontradas: {faq_count}"
+            assert man.evaluate("() => document.getElementById('support-drawer').hidden === true"), "El drawer de apoyo debe iniciar oculto en manual.html"
+            man.locator("#btn-toggle-support").click()
+            man.wait_for_timeout(200)
+            assert man.evaluate("() => document.getElementById('support-drawer').hidden === false"), "El drawer de apoyo debe abrirse al hacer clic en manual.html"
             qr_ok = man.evaluate("""() => {
-                const img = document.querySelector('#about-me img[src="icons/yape-qr.png"]');
-                return Boolean(img && img.complete && img.naturalWidth >= 600);
+                const img = document.querySelector('#support-drawer img[src="icons/yape-qr.png"]');
+                return Boolean(img && img.complete && img.naturalWidth === 784 && img.naturalHeight === 784);
             }""")
-            assert qr_ok, "icons/yape-qr.png no cargó en alta resolución en manual.html"
-            print(f"[PASS] Manual: sección FAQ ({faq_count} ítems) y recursos cargados correctamente")
+            assert qr_ok, "icons/yape-qr.png no cargó en resolución 784x784 en manual.html"
+            print(f"[PASS] Manual: FAQ ({faq_count} ítems) y drawer desplegable con QR 784x784")
+
+            # 4f. index.html: panel desplegable #support-drawer con QR 784x784
+            idx = ctx.new_page()
+            idx.on("pageerror", lambda e: errors.append(f"index.html: {e}"))
+            idx.goto(f"{base_url}/index.html", wait_until="load")
+            idx.wait_for_timeout(250)
+            assert idx.evaluate("() => document.getElementById('support-drawer').hidden === true"), "El drawer de apoyo debe iniciar oculto en index.html"
+            idx.locator("#btn-toggle-support").click()
+            idx.wait_for_timeout(200)
+            assert idx.evaluate("() => document.getElementById('support-drawer').hidden === false"), "El drawer de apoyo debe abrirse al hacer clic en index.html"
+            idx_qr_ok = idx.evaluate("""() => {
+                const img = document.querySelector('#support-drawer img[src="icons/yape-qr.png"]');
+                return Boolean(img && img.complete && img.naturalWidth === 784 && img.naturalHeight === 784);
+            }""")
+            assert idx_qr_ok, "icons/yape-qr.png no cargó en resolución 784x784 en index.html"
+            print("[PASS] index.html: rediseño cargado y drawer desplegable con QR 784x784")
 
             # 5. Monitor de Tópico: radios compartidos Pendientes -> Atendidos -> Pendientes
             mon = ctx.new_page()

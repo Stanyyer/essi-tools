@@ -2,11 +2,10 @@
   'use strict';
 
   const MODULE_KEYS = ['mod_receta', 'mod_lab', 'mod_img', 'mod_hud', 'mod_monitor'];
-  const APPEAR_KEYS = ['suite_skin', 'suite_icon_mode', 'suite_muted'];
+  const APPEAR_KEYS = ['suite_skin', 'suite_muted'];
   const HUD_KEYS = ['hud_service', 'hud_exam_mode', 'hud_custom_templates', 'hud_custom_snippets'];
   const STORAGE_KEYS = [...MODULE_KEYS, ...APPEAR_KEYS, ...HUD_KEYS, 'ntfy_topic', 'ntfy_shift_slot', 'ntfy_topics_by_scope', 'ntfy_detected_topicos', 'ntfy_last_topico_slug', 'ntfy_last_topico_label', 'ntfy_qr_mode', 'sgss_presets_backup', 'essi_welcome_dismissed', 'cloud_sync_enabled', 'cloud_sync_ts', 'cloud_sync_bytes'];
   const VALID_SKINS = ['studio', 'light', 'teal', 'win95'];
-  const VALID_ICONS = ['noto', 'fluent'];
   const VALID_HUD_SERVICES = ['emergencia', 'medicina', 'cirugia', 'posoperado', 'ginecologia', 'obstetricia', 'pediatria', 'neonatologia', 'hospitalizacion'];
 
   const elTopicoSelect = document.getElementById('ntfy_topico_select');
@@ -117,14 +116,12 @@
     }
   }
 
-  function syncAppearanceButtons(skin, iconMode, muted) {
+  function syncAppearanceButtons(skin, muted) {
     const activeSkin = VALID_SKINS.includes(skin) ? skin : 'light';
-    const activeIcon = VALID_ICONS.includes(iconMode) ? iconMode : 'noto';
     const activeMute = muted === '1' || muted === true ? '1' : '0';
 
     document.documentElement.setAttribute('data-ar-skin', activeSkin);
     document.querySelectorAll('[data-skin]').forEach(b => b.classList.toggle('active', b.dataset.skin === activeSkin));
-    document.querySelectorAll('[data-icon]').forEach(b => b.classList.toggle('active', b.dataset.icon === activeIcon));
     document.querySelectorAll('[data-mute]').forEach(b => b.classList.toggle('active', b.dataset.mute === activeMute));
   }
 
@@ -181,7 +178,7 @@
         const el = document.getElementById(k);
         if (el) el.checked = data[k] !== false;
       });
-      syncAppearanceButtons(data.suite_skin || 'light', data.suite_icon_mode || 'noto', data.suite_muted || '0');
+      syncAppearanceButtons(data.suite_skin || 'light', data.suite_muted || '0');
       activeQrMode = data.ntfy_qr_mode === 'web' ? 'web' : 'app';
       syncQrModeButtons();
       if (Array.isArray(data.ntfy_detected_topicos)) {
@@ -289,7 +286,7 @@
   const elBtnOpenSupport = document.getElementById('btn_open_support');
   if (elBtnOpenSupport) {
     elBtnOpenSupport.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
+      chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'apoyar' });
     });
   }
 
@@ -326,10 +323,10 @@
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      if (changes.suite_skin || changes.suite_icon_mode || changes.suite_muted) {
+      if (changes.suite_skin || changes.suite_muted) {
         chrome.storage.local.get(APPEAR_KEYS, (res) => {
           const d = res || {};
-          syncAppearanceButtons(d.suite_skin || 'light', d.suite_icon_mode || 'noto', d.suite_muted || '0');
+          syncAppearanceButtons(d.suite_skin || 'light', d.suite_muted || '0');
         });
       }
       if (changes.ntfy_topics_by_scope && elTopic) {
@@ -361,14 +358,6 @@
       const s = btn.dataset.skin;
       if (!VALID_SKINS.includes(s)) return;
       chrome.storage.local.set({ suite_skin: s });
-    });
-  });
-
-  document.querySelectorAll('[data-icon]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const ic = btn.dataset.icon;
-      if (!VALID_ICONS.includes(ic)) return;
-      chrome.storage.local.set({ suite_icon_mode: ic });
     });
   });
 
@@ -472,7 +461,6 @@
             mod_hud: data.mod_hud !== false,
             mod_monitor: data.mod_monitor !== false,
             suite_skin: VALID_SKINS.includes(data.suite_skin) ? data.suite_skin : 'light',
-            suite_icon_mode: VALID_ICONS.includes(data.suite_icon_mode) ? data.suite_icon_mode : 'noto',
             suite_muted: data.suite_muted === '1' ? '1' : '0',
             hud_service: VALID_HUD_SERVICES.includes(data.hud_service) ? data.hud_service : 'emergencia',
             hud_exam_mode: data.hud_exam_mode === 'completo' ? 'completo' : 'resumido'
@@ -519,7 +507,6 @@
         if (typeof cfg[k] === 'boolean') toSave[k] = cfg[k];
       });
       if (typeof cfg.suite_skin === 'string' && VALID_SKINS.includes(cfg.suite_skin)) toSave.suite_skin = cfg.suite_skin;
-      if (typeof cfg.suite_icon_mode === 'string' && VALID_ICONS.includes(cfg.suite_icon_mode)) toSave.suite_icon_mode = cfg.suite_icon_mode;
       if (cfg.suite_muted !== undefined) toSave.suite_muted = (cfg.suite_muted === '1' || cfg.suite_muted === true) ? '1' : '0';
       if (typeof cfg.hud_service === 'string' && VALID_HUD_SERVICES.includes(cfg.hud_service)) toSave.hud_service = cfg.hud_service;
       if (cfg.hud_exam_mode === 'completo' || cfg.hud_exam_mode === 'resumido') toSave.hud_exam_mode = cfg.hud_exam_mode;
