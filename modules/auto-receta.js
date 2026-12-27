@@ -299,20 +299,17 @@
     if (selectionAnchorIdx > maxIdx) selectionAnchorIdx = maxIdx;
   }
 
-  let iconosExternos = { noto: {}, fluent: {} };
+  let iconosExternos = { fluent: {} };
 
   function cargarIconosExternos() {
     try {
-      {
-        const raw = __getResourceText('ICONOS_JSON');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            iconosExternos = {
-              noto: parsed.noto && typeof parsed.noto === 'object' ? parsed.noto : {},
-              fluent: parsed.fluent && typeof parsed.fluent === 'object' ? parsed.fluent : {}
-            };
-          }
+      const raw = __getResourceText('ICONOS_JSON');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          iconosExternos = {
+            fluent: parsed.fluent && typeof parsed.fluent === 'object' ? parsed.fluent : {}
+          };
         }
       }
     } catch (err) {
@@ -321,11 +318,10 @@
   }
 
   function getIconModeGlobal() {
-    const saved = localStorage.getItem(LS.ICON_MODE);
-    return (saved === 'noto' || saved === 'fluent') ? saved : 'noto';
+    return 'fluent';
   }
 
-  function renderIconoOficial(emojiKey, size = 16, forceMode = null) {
+  function renderIconoOficial(emojiKey, size = 16) {
     if (emojiKey === '⊘') {
       return `<span style="pointer-events:none;user-select:none;font-size:${Math.max(12, size - 2)}px;line-height:1;font-weight:700;opacity:0.75;">⊘</span>`;
     }
@@ -336,12 +332,8 @@
       return `<span style="pointer-events:none;user-select:none;font-size:${Math.max(11, size - 3)}px;line-height:1;font-weight:800;color:#818cf8;">▶</span>`;
     }
 
-    const mode = forceMode || getIconModeGlobal();
-    const altMode = mode === 'noto' ? 'fluent' : 'noto';
     const altKey = emojiKey.includes('\uFE0F') ? emojiKey.replace(/\uFE0F/g, '') : `${emojiKey}\uFE0F`;
-    const src = (iconosExternos[mode] && (iconosExternos[mode][emojiKey] || iconosExternos[mode][altKey])) ||
-                (iconosExternos[altMode] && (iconosExternos[altMode][emojiKey] || iconosExternos[altMode][altKey])) ||
-                '';
+    const src = (iconosExternos.fluent && (iconosExternos.fluent[emojiKey] || iconosExternos.fluent[altKey])) || '';
 
     if (!src) {
       return `<span style="pointer-events:none;user-select:none;font-size:${Math.max(12, size - 1)}px;line-height:1;">${escapeHtml(emojiKey)}</span>`;
@@ -689,6 +681,37 @@
       }
 
       App.State.pushHistory(safeItems, pack, desc);
+    },
+
+    renombrarPaquete(oldName, rawNewName) {
+      if (!oldName || oldName === '⚡ TEMP') {
+        return { ok: false, error: 'BORRADOR no se puede renombrar' };
+      }
+      const next = String(rawNewName || '').trim().toUpperCase();
+      if (!next) return { ok: false, error: 'Escribe un nombre válido' };
+      if (next === '⚡ TEMP') return { ok: false, error: 'Ese nombre está reservado para BORRADOR' };
+      if (next === oldName) return { ok: false, error: '' };
+      try {
+        const custom = JSON.parse(localStorage.getItem(LS.CUSTOM_PACKS) || '{}');
+        if (!custom || typeof custom !== 'object' || !Object.prototype.hasOwnProperty.call(custom, oldName)) {
+          return { ok: false, error: 'No se encontró el paquete' };
+        }
+        if (Object.prototype.hasOwnProperty.call(custom, next)) {
+          return { ok: false, error: `Ya existe un paquete llamado "${next}"` };
+        }
+        const rebuilt = {};
+        Object.keys(custom).forEach(k => {
+          rebuilt[k === oldName ? next : k] = custom[k];
+        });
+        localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(rebuilt));
+        if (App.State.getPaqueteActual() === oldName) {
+          App.State.setPaqueteActual(next);
+        }
+        window.dispatchEvent(new CustomEvent('sgss-presets-dirty'));
+        return { ok: true, name: next };
+      } catch (e) {
+        return { ok: false, error: 'Error al renombrar el paquete' };
+      }
     },
 
     logParser(entry) {
@@ -3845,10 +3868,10 @@
         btn.className = 'ar-tab-btn' + (isAct ? ' active' : '');
         if (p === '⚡ TEMP') {
           btn.innerHTML = `<span>${ICO.rayo}</span> <span style="margin-left:2px;">BORRADOR</span>`;
-          btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar · Clic derecho: fusionar aquí';
+          btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar';
         } else {
           btn.textContent = p;
-          btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
+          btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: renombrar`;
         }
 
         // Usar mousedown con preventDefault evita que el blur/change de un input mueva la barra antes del clic.
@@ -3908,12 +3931,30 @@
         btn.addEventListener('contextmenu', e => {
           e.preventDefault();
           if (App.UI.bloqueadoPorInyeccion()) return;
-          if (p === App.State.getPaqueteActual()) {
-            App.UI.notificarEstadoTemporal('ℹ️ Clic derecho en OTRA pestaña para fusionarla aquí');
+          if (p === '⚡ TEMP') {
+            App.UI.notificarEstadoTemporal('BORRADOR no se puede renombrar · usa Guardar como nuevo');
             return;
           }
-          const origenItems = App.State.clonarItems(p);
-          App.UI.fusionarFilasEnPaqueteActual(origenItems, p, 'merge');
+          App.UI.abrirDialogoInline({
+            titulo: 'Renombrar paquete',
+            mensaje: `Nuevo nombre para "${p}":`,
+            conInput: true,
+            valorInicial: p,
+            placeholder: 'Ej: CESÁREA, NEUMONÍA, PEDIATRÍA...',
+            textoOk: 'Renombrar',
+            onConfirm: (nom) => {
+              const res = App.State.renombrarPaquete(p, nom);
+              if (res.ok) {
+                App.UI.playSound('pop');
+                App.UI.renderTabs();
+                App.UI.sincronizarMenuAcciones();
+                App.UI.notificarEstadoTemporal(`Renombrado a "${res.name}"`);
+              } else if (res.error) {
+                App.UI.playSound('error');
+                App.UI.notificarEstadoTemporal(res.error);
+              }
+            }
+          });
         });
 
         container.appendChild(btn);
@@ -4831,7 +4872,7 @@
               <ul class="ar-help-list">
                 <li>Busca por nombre, código SAP o término habitual como <code>hipersodio</code>, <code>kalium</code>, <code>dextrosa 5% 100cc</code> o <code>vicryl 3/0</code>, con resaltado Tall Man en pares LASA.</li>
                 <li>Las presentaciones de una misma familia se agrupan en <b>chips</b> navegables con clic o <code>↑↓</code>, <code>←→</code> y <code>Enter</code>.</li>
-                <li><b>1 clic en BORRADOR:</b> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> en otra pestaña la fusiona aquí.</li>
+                <li><b>1 clic en BORRADOR:</b> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> permite renombrar el paquete.</li>
                 <li><b>Clic derecho en un fármaco:</b> cambia de presentación. <b>Ctrl + Clic derecho:</b> personaliza su etiqueta local; déjalo vacío para restaurar el nombre oficial.</li>
               </ul>
             </div>

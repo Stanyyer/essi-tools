@@ -24,7 +24,7 @@
           <img src="icons/icon48.png" alt="">
           <span>ESSI Tools</span>
         </a>
-        <span class="sb-ver">v3.0.5</span>
+        <span class="sb-ver">v3.0.6</span>
       </div>
       <div class="sb-search-wrap">
         <input type="search" id="toc-search" placeholder="Filtrar contenido..." aria-label="Filtrar contenido del manual">
@@ -106,7 +106,7 @@
     <main class="main">
       <article class="article">
         <h1 class="article-title">Manual de ESSI Tools</h1>
-        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome, Microsoft Edge y Mozilla Firefox orientada al sistema ESSI de EsSalud. Versión 3.0.5.</p>
+        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome, Microsoft Edge y Mozilla Firefox orientada al sistema ESSI de EsSalud. Versión 3.0.6.</p>
 
         <section class="doc-sec" id="introduccion">
           <h2>1. Introducción</h2>
@@ -158,7 +158,7 @@
           <h3 id="ar-paquetes">Pestañas y carga diferencial</h3>
           <ul>
             <li>Un clic en <strong>BORRADOR</strong> abre la lista de inmediato. En los paquetes guardados, el doble clic muestra u oculta el editor.</li>
-            <li>El clic derecho sobre otra pestaña fusiona su contenido dentro de la lista abierta.</li>
+            <li>El clic derecho sobre un paquete guardado permite cambiarle el nombre. Para mover o copiar filas entre paquetes se usa <kbd>Ctrl</kbd> + <kbd>C</kbd> y <kbd>Ctrl</kbd> + <kbd>V</kbd>.</li>
             <li>La selección múltiple se realiza desde el icono izquierdo de cada fila: clic simple selecciona una, <kbd>Ctrl</kbd> + clic añade o quita, <kbd>Shift</kbd> + clic marca un rango y clic en el icono de la cabecera marca todas.</li>
             <li>El clic derecho sobre el icono omite o reactiva esa fila durante la carga. El botón <code>↺</code> reinicia las marcas de la corrida.</li>
             <li>Antes de enviar cada elemento, el módulo verifica la grilla de ESSI y omite automáticamente los códigos SAP que ya fueron registrados.</li>
@@ -254,7 +254,7 @@
           <p>Los controles visuales se centralizan en el icono de ESSI Tools:</p>
           <ul>
             <li><strong>Temas:</strong> Claro (predeterminado), Oscuro, Teal y Win95.</li>
-            <li><strong>Iconos:</strong> Noto o Fluent 3D integrados localmente.</li>
+            <li><strong>Iconos:</strong> iconos 3D integrados localmente.</li>
             <li><strong>Sonido:</strong> interruptor general entre Sonido y Silencio.</li>
           </ul>
         </section>
@@ -372,19 +372,22 @@
             <h3>Stanyyer Garcia</h3>
             <p><strong>Stanyyer Isai Garcia Aguilar</strong> es estudiante de Medicina en la <strong>Universidad Nacional de Cajamarca (UNC)</strong>, en Cajamarca, Perú, y autor de ESSI Tools. El proyecto surgió para reducir el tiempo invertido en tareas repetitivas de digitación en el sistema ESSI de EsSalud, priorizando la rapidez en guardia, la privacidad de los pacientes y la compatibilidad con navegadores de escritorio habituales.</p>
             <p>El código fuente y las publicaciones oficiales se mantienen en GitHub de forma gratuita. Para consultas, reportes técnicos o sugerencias puedes escribir a <a href="mailto:sgarciaa20_1@unc.edu.pe">sgarciaa20_1@unc.edu.pe</a>.</p>
-            <div class="support-grid">
-              <div class="yape-box">
-                <img src="icons/yape-qr.png" alt="Código QR de Yape para apoyar ESSI Tools">
-                <span class="yape-badge">Yape / Plin · Perú</span>
+            <div class="support-block" id="apoyar">
+              <p>ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y mantenimiento independiente del proyecto, puedes realizar una donación 100 % voluntaria (no desbloquea funciones ni limita el uso gratuito).</p>
+              <div class="link-row">
+                <button type="button" id="btn-toggle-support" class="btn-link primary" aria-expanded="false" aria-controls="support-drawer">Apoyar el proyecto</button>
+                <a class="btn-link" href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>
+                <a class="btn-link" href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">Descargar última versión</a>
+                <a class="btn-link" href="mailto:sgarciaa20_1@unc.edu.pe">sgarciaa20_1@unc.edu.pe</a>
               </div>
-              <div class="support-copy">
-                <p><strong>Apoyar el proyecto (donación voluntaria)</strong></p>
-                <p>ESSI Tools es gratuito y de código abierto. Si deseas invitar un café y apoyar el desarrollo y mantenimiento independiente del proyecto, puedes colaborar de forma 100 % voluntaria (no desbloquea funciones ni limita el uso gratuito).</p>
-                <div class="link-row">
+              <div id="support-drawer" class="support-drawer" hidden>
+                <div class="yape-box">
+                  <img src="icons/yape-qr.png" width="196" height="196" alt="Código QR de Yape para apoyar ESSI Tools">
+                  <span class="yape-badge">Yape / Plin · Perú</span>
+                </div>
+                <div class="support-copy">
+                  <p>Desde Perú puedes escanear el código con Yape o Plin. Para aportes internacionales está disponible Ko-fi.</p>
                   <a class="btn-link primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Invitar un café en Ko-fi</a>
-                  <a class="btn-link" href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>
-                  <a class="btn-link" href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">Descargar última versión</a>
-                  <a class="btn-link" href="mailto:sgarciaa20_1@unc.edu.pe">sgarciaa20_1@unc.edu.pe</a>
                 </div>
               </div>
             </div>
@@ -392,8 +395,8 @@
         </section>
 
         <footer class="doc-footer">
-          <span>ESSI Tools v3.0.5 · by <a href="#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
-          <span><a href="#faq">FAQ</a> · <a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Ko-fi</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+          <span>ESSI Tools v3.0.6 · by <a href="#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
+          <span><a href="#faq">FAQ</a> · <a href="#apoyar">Apoyar</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
         </footer>
       </article>
     </main>

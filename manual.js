@@ -95,8 +95,31 @@
     });
   }
 
+  const supportBtn = document.getElementById('btn-toggle-support');
+  const supportDrawer = document.getElementById('support-drawer');
+  function setSupportOpen(open) {
+    if (!supportBtn || !supportDrawer) return;
+    supportDrawer.hidden = !open;
+    supportBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    supportBtn.textContent = open ? 'Ocultar QR y enlaces' : 'Apoyar el proyecto';
+  }
+  if (supportBtn && supportDrawer) {
+    supportBtn.addEventListener('click', () => setSupportOpen(supportDrawer.hidden));
+  }
+  function syncSupportFromHash() {
+    if (location.hash === '#apoyar') {
+      setSupportOpen(true);
+      const sec = document.getElementById('apoyar');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
   window.addEventListener('scroll', updateActiveLink, { passive: true });
-  window.addEventListener('hashchange', updateActiveLink);
+  window.addEventListener('hashchange', () => {
+    updateActiveLink();
+    syncSupportFromHash();
+  });
   initTheme();
   updateActiveLink();
+  syncSupportFromHash();
 })();

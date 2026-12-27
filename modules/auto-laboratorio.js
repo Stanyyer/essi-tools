@@ -1,14 +1,14 @@
 // ESSI Tools — Auto-Laboratorio & Imagenología (v2.2 Contrato Real SGSS)
 // Middleware CPOE offline para Patología Clínica e Imagenología (hsolexaauxformhosemev2*)
 // - Soporta Estado 1 (Solicitud == 0: _CPSCOD, _SOLEXDIND, BTN_GRABAR) y Estado 2 Web Component dinámico (_SOLEXDCPSCOD, textarea _SOLEXDIND, *INGRESAR, table[id$="MIGRILLA"])
-// - Paridad visual y funcional con Auto-Receta: 4 Skins en vivo, Iconos Noto/Fluent 3D, arrastrable y redimensionable
-// - Selección estilo Windows, Ctrl+C/V entre paquetes, Fusión 1-clic, Undo/Redo (Ctrl+Z/Y)
+// - Paridad visual y funcional con Auto-Receta: 4 Skins en vivo, Iconos 3D, arrastrable y redimensionable
+// - Selección estilo Windows, Ctrl+C/V entre paquetes, Renombrar con clic derecho, Undo/Redo (Ctrl+Z/Y)
 // - Cola diferencial (salta códigos CPS ya registrados en la grilla SGSS), indicaciones por estudio, frecuencia de uso local
 
 (function () {
   'use strict';
 
-  const APP_VERSION = '3.0.5';
+  const APP_VERSION = '3.0.6';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -269,7 +269,7 @@
   let ignorarGrillaSGSS = false;
   let lastErrorIdx = -1;
   let statusTimer = null;
-  let iconosExternos = { noto: {}, fluent: {} };
+  let iconosExternos = { fluent: {} };
   let ICO = {};
 
   window.addEventListener('beforeunload', () => { isPageUnloading = true; });
@@ -305,15 +305,13 @@
   }
 
   function getIconMode() {
-    const m = localStorage.getItem(LS.ICON_MODE);
-    return m === 'fluent' ? 'fluent' : 'noto';
+    return 'fluent';
   }
 
-  function setIconMode(mode) {
-    const next = mode === 'fluent' ? 'fluent' : 'noto';
-    localStorage.setItem(LS.ICON_MODE, next);
+  function setIconMode() {
+    localStorage.setItem(LS.ICON_MODE, 'fluent');
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      try { chrome.storage.local.set({ suite_icon_mode: next }); } catch {}
+      try { chrome.storage.local.set({ suite_icon_mode: 'fluent' }); } catch {}
     }
   }
 
@@ -342,11 +340,8 @@
   function getViewMode() { return localStorage.getItem(LS.VIEW_MODE) || 'name'; }
 
   function renderIconoOficial(emojiKey, sizePx = 15) {
-    const mode = getIconMode();
-    const altMode = mode === 'noto' ? 'fluent' : 'noto';
     const altKey = emojiKey.includes('\uFE0F') ? emojiKey.replace(/\uFE0F/g, '') : `${emojiKey}\uFE0F`;
-    const src = (iconosExternos[mode] && (iconosExternos[mode][emojiKey] || iconosExternos[mode][altKey])) ||
-                (iconosExternos[altMode] && (iconosExternos[altMode][emojiKey] || iconosExternos[altMode][altKey])) || '';
+    const src = (iconosExternos.fluent && (iconosExternos.fluent[emojiKey] || iconosExternos.fluent[altKey])) || '';
     if (src) {
       return `<img class="al-ico-img" src="${src}" width="${sizePx}" height="${sizePx}" style="width:${sizePx}px;height:${sizePx}px;" alt="${escapeHtml(emojiKey)}" draggable="false">`;
     }
@@ -2139,33 +2134,54 @@
   // ==========================================
   // 7. ACCIONES DE PAQUETES, PORTAPAPELES Y RENDER UI
   // ==========================================
-  function fusionarPaqueteEnActual(origenPack) {
+  function renombrarPaquete(oldName, rawNewName) {
+    if (!oldName || oldName === '⚡ TEMP') {
+      return { ok: false, error: 'BORRADOR no se puede renombrar' };
+    }
+    const next = String(rawNewName || '').trim().toUpperCase();
+    if (!next) return { ok: false, error: 'Escribe un nombre válido' };
+    if (next === '⚡ TEMP') return { ok: false, error: 'Ese nombre está reservado para BORRADOR' };
+    if (next === oldName) return { ok: false, error: '' };
+    const custom = getCustomPacksMap();
+    if (!Object.prototype.hasOwnProperty.call(custom, oldName)) {
+      return { ok: false, error: 'No se encontró el paquete' };
+    }
+    if (Object.prototype.hasOwnProperty.call(custom, next)) {
+      return { ok: false, error: `Ya existe un paquete llamado "${next}"` };
+    }
+    const rebuilt = {};
+    Object.keys(custom).forEach(k => {
+      rebuilt[k === oldName ? next : k] = custom[k];
+    });
+    localStorage.setItem(LS.CUSTOM_PACKS, JSON.stringify(rebuilt));
+    if (getPaqueteActual() === oldName) {
+      setPaqueteActual(next);
+    }
+    try { window.dispatchEvent(new CustomEvent('sgss-presets-dirty')); } catch {}
+    return { ok: true, name: next };
+  }
+
+  let renameTargetPack = null;
+  function abrirModalRenombrar(packName) {
     if (bloqueadoPorInyeccion()) return;
-    const actual = getPaqueteActual();
-    if (origenPack === actual) return;
-    const origenItems = clonarItems(origenPack).filter(x => x.codigo && x.codigo.length >= 3);
-    if (!origenItems.length) {
-      notificarEstadoTemporal(`Paquete "${origenPack}" está vacío`);
+    if (!packName || packName === '⚡ TEMP') {
+      notificarEstadoTemporal('BORRADOR no se puede renombrar · usa Guardar como nuevo');
       return;
     }
-    const items = getItems().filter(x => x.codigo && x.codigo.length >= 3);
-    const existentes = new Set(items.map(x => x.codigo));
-    let sumados = 0;
-    origenItems.forEach(it => {
-      if (!existentes.has(it.codigo)) {
-        existentes.add(it.codigo);
-        items.push({ ...it, omitido: false });
-        sumados++;
-      }
-    });
-    if (!items.length) items.push(EMPTY_ROW());
-    autoGuardar(items, null, `Fusión de ${origenPack}`);
-    sessionStorage.setItem(STORAGE.editor, '1');
-    actualizarEditor();
-    playSound('pop');
-    renderLista();
-    actualizarBotonInicioSegunSGSS();
-    notificarEstadoTemporal(sumados > 0 ? `➕ +${sumados} de "${origenPack}" fusionados` : `Sin nuevos: ya estaban en "${actual}"`);
+    const modal = document.getElementById('al-rename-modal');
+    const inp = document.getElementById('al-rename-input');
+    const lbl = document.getElementById('al-rename-label');
+    if (!modal || !inp) return;
+    renameTargetPack = packName;
+    if (lbl) lbl.textContent = `Nuevo nombre para "${packName}":`;
+    inp.value = packName;
+    closeAllModals();
+    setModalOpenState(true);
+    modal.style.display = 'flex';
+    setTimeout(() => {
+      inp.focus();
+      inp.select();
+    }, 20);
   }
 
   function copiarFilasSeleccionadas() {
@@ -2356,10 +2372,10 @@
       btn.className = 'al-tab-btn' + (isAct ? ' active' : '');
       if (p === '⚡ TEMP') {
         btn.innerHTML = `${ICO.rayo} <span>BORRADOR</span>`;
-        btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar · Clic derecho: fusionar aquí';
+        btn.title = 'Borrador temporal\n1 clic: abrir lista · Doble clic: ocultar';
       } else {
         btn.textContent = p;
-        btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: fusionar aquí`;
+        btn.title = `${p}\nClic: seleccionar · Doble clic: mostrar/ocultar lista · Clic derecho: renombrar`;
       }
 
       btn.addEventListener('mousedown', (e) => {
@@ -2412,7 +2428,7 @@
 
       btn.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        fusionarPaqueteEnActual(p);
+        abrirModalRenombrar(p);
       });
 
       container.appendChild(btn);
@@ -2768,7 +2784,7 @@
   }
 
   function closeAllModals() {
-    ['al-wand-modal', 'al-menu-modal', 'al-help-modal'].forEach(id => {
+    ['al-wand-modal', 'al-rename-modal', 'al-menu-modal', 'al-help-modal'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
@@ -3225,6 +3241,22 @@
         </div>
       </div>
 
+      <!-- Modal Renombrar Paquete -->
+      <div id="al-rename-modal" class="al-modal-overlay" role="dialog" aria-label="Renombrar paquete">
+        <div class="al-modal-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <b style="font-size:12px;">RENOMBRAR PAQUETE</b>
+            <button type="button" id="al-rename-close" class="al-tab-btn" aria-label="Cerrar" style="padding:1px 6px!important;">×</button>
+          </div>
+          <div id="al-rename-label" style="font-size:11.5px;margin-bottom:6px;opacity:0.88;">Nuevo nombre:</div>
+          <input type="text" id="al-rename-input" style="width:100%;padding:6px 8px;font-size:12px;margin-bottom:8px;box-sizing:border-box;" placeholder="Ej: PERFIL HEPÁTICO, NEONATO...">
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button type="button" id="al-rename-cancel" class="al-tab-btn">Cancelar</button>
+            <button type="button" id="al-rename-ok" class="al-tab-btn active">Renombrar</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Modal Menú -->
       <div id="al-menu-modal" class="al-modal-overlay" role="dialog" aria-label="Menú">
         <div class="al-modal-box">
@@ -3262,7 +3294,7 @@
             <button type="button" id="al-menu-factory" class="al-tab-btn al-menu-btn" style="color:#ef4444!important;border-color:rgba(239,68,68,0.45)!important;">${ICO.reset} Restaurar</button>
           </div>
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);text-align:center;font-size:10.5px;opacity:0.78;">
-            Temas, iconos y sonido en el icono de ESSI Tools · v${APP_VERSION}
+            Temas y sonido en el icono de ESSI Tools · v${APP_VERSION}
           </div>
         </div>
       </div>
@@ -3275,7 +3307,7 @@
             <button type="button" id="al-help-close" class="al-tab-btn" style="padding:1px 6px!important;">×</button>
           </div>
           <ul style="margin:0;padding-left:16px;line-height:1.42;font-size:11.5px;">
-            <li><b>Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>BORRADOR</code> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> en otra pestaña la fusiona aquí.</li>
+            <li><b>Pestañas y BORRADOR:</b> <b>1 clic</b> en <code>BORRADOR</code> abre la lista directo. En paquetes guardados, <b>doble clic</b> muestra u oculta la lista y <b>clic derecho</b> permite renombrar el paquete.</li>
             <li><b>Paquetes base:</b> empieza limpio o carga los paquetes base desde el menú en <b>¿Deseas cargar paquetes base?</b>.</li>
             <li><b>Buscador superior:</b> escribe nombre, sigla o código CPS y pulsa <code>Enter</code> para añadir. Muestra primero los exámenes <b>frecuentes</b> (⭐) y, si no hay suficientes, completa solo con el resto del catálogo.</li>
             <li><b>Selección en el icono:</b> <code>Clic</code> marca una fila, <code>Ctrl+Clic</code> suma o quita, <code>Shift+Clic</code> marca un rango y clic en la cabecera selecciona todas.</li>
@@ -3450,6 +3482,44 @@
     document.getElementById('al-help-close').addEventListener('click', closeAllModals);
     document.getElementById('al-wand-close').addEventListener('click', closeAllModals);
     document.getElementById('al-wand-cancel').addEventListener('click', closeAllModals);
+
+    const confirmarRenombrar = () => {
+      const inp = document.getElementById('al-rename-input');
+      const target = renameTargetPack;
+      if (!target || !inp) { closeAllModals(); return; }
+      const val = inp.value;
+      const res = renombrarPaquete(target, val);
+      closeAllModals();
+      renameTargetPack = null;
+      if (res.ok) {
+        playSound('pop');
+        renderTabs();
+        sincronizarMenuAcciones();
+        notificarEstadoTemporal(`Renombrado a "${res.name}"`);
+      } else if (res.error) {
+        playSound('error');
+        notificarEstadoTemporal(res.error);
+      }
+    };
+    const btnRenClose = document.getElementById('al-rename-close');
+    const btnRenCancel = document.getElementById('al-rename-cancel');
+    const btnRenOk = document.getElementById('al-rename-ok');
+    const inpRen = document.getElementById('al-rename-input');
+    if (btnRenClose) btnRenClose.addEventListener('click', () => { renameTargetPack = null; closeAllModals(); });
+    if (btnRenCancel) btnRenCancel.addEventListener('click', () => { renameTargetPack = null; closeAllModals(); });
+    if (btnRenOk) btnRenOk.addEventListener('click', confirmarRenombrar);
+    if (inpRen) {
+      inpRen.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          confirmarRenombrar();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          renameTargetPack = null;
+          closeAllModals();
+        }
+      });
+    }
 
     document.getElementById('al-menu-clone').addEventListener('click', () => {
       if (bloqueadoPorInyeccion()) return;
@@ -3742,7 +3812,6 @@
 
       if (icoObj && typeof icoObj === 'object') {
         iconosExternos = {
-          noto: icoObj.noto || {},
           fluent: icoObj.fluent || {}
         };
       }
