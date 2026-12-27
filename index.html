@@ -23,288 +23,166 @@
       font-display: swap;
       src: url("data/fonts/JetBrainsMono-latin.woff2") format("woff2");
     }
-    :root {
-      --bg: #fafaf9;
-      --surface: #ffffff;
-      --surface-subtle: #f4f4f5;
-      --ink: #0f172a;
-      --muted: #475569;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --accent: #1d4ed8;
-      --accent-hover: #1e40af;
-      --accent-soft: #eff6ff;
-    }
     * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
-    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      background: var(--bg);
-      color: var(--ink);
+      padding: 36px 20px 56px;
+      background: #f8fafc;
+      color: #0f172a;
       font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
       font-size: 15px;
       line-height: 1.6;
     }
-    .nav {
-      border-bottom: 1px solid var(--border);
-      background: rgba(250, 250, 249, 0.92);
-      backdrop-filter: blur(8px);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .nav-inner {
-      max-width: 880px;
-      margin: 0 auto;
-      padding: 12px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      text-decoration: none;
-      color: var(--ink);
-      font-weight: 700;
-      font-size: 15px;
-      letter-spacing: -0.01em;
-    }
-    .brand img {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      display: block;
-    }
-    .ver-pill {
-      font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      padding: 1px 7px;
-      border-radius: 999px;
-    }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      font-size: 13.5px;
-      font-weight: 500;
-    }
-    .nav-links a {
-      color: var(--muted);
-      text-decoration: none;
-    }
-    .nav-links a:hover { color: var(--ink); }
     .wrap {
-      max-width: 880px;
+      max-width: 780px;
       margin: 0 auto;
-      padding: 0 24px 64px;
     }
-    .hero {
-      padding: 56px 0 40px;
-      border-bottom: 1px solid var(--border);
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #cbd5e1;
     }
-    .hero-eyebrow {
-      font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--accent);
-      letter-spacing: 0.02em;
-      margin-bottom: 12px;
+    .header img {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      flex-shrink: 0;
     }
-    .hero h1 {
-      margin: 0 0 14px;
-      font-size: clamp(30px, 4.4vw, 42px);
-      line-height: 1.12;
-      letter-spacing: -0.025em;
-      max-width: 18ch;
+    .header h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.15;
     }
-    .hero-lead {
-      margin: 0 0 26px;
-      font-size: 16.5px;
-      line-height: 1.58;
-      color: var(--muted);
-      max-width: 60ch;
+    .meta {
+      margin-top: 2px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .lead {
+      margin: 18px 0 20px;
+      font-size: 15.5px;
+      color: #1e293b;
     }
     .actions {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
+      margin-bottom: 28px;
     }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 7px;
-      padding: 10px 18px;
+      padding: 9px 16px;
       border-radius: 8px;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 600;
       text-decoration: none;
-      cursor: pointer;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--ink);
-      transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
-    }
-    .btn:hover { border-color: var(--ink); }
-    .btn-primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #ffffff;
-    }
-    .btn-primary:hover {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-      color: #ffffff;
-    }
-    .btn-subtle {
-      padding: 8px 14px;
-      font-size: 13.5px;
-    }
-    .hero-meta {
-      margin-top: 16px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .sec {
-      padding: 40px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .sec:last-of-type { border-bottom: none; }
-    .sec-head {
-      margin: 0 0 20px;
-    }
-    .sec-head h2 {
-      margin: 0 0 4px;
-      font-size: 21px;
-      letter-spacing: -0.015em;
-    }
-    .sec-head p {
-      margin: 0;
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .modules-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      gap: 14px;
-    }
-    .mod-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 18px 18px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .mod-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .mod-title {
-      font-weight: 700;
-      font-size: 15px;
-      color: var(--ink);
-    }
-    .mod-card p {
-      margin: 0;
-      font-size: 13.5px;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-    .mod-wide {
-      grid-column: 1 / -1;
-    }
-    @media (min-width: 780px) {
-      .mod-wide { grid-column: span 2; }
-    }
-    kbd, code {
-      font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 12px;
-      background: var(--surface-subtle);
-      color: var(--ink);
-      padding: 2px 6px;
-      border-radius: 5px;
-      border: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .steps {
-      list-style: none;
-      counter-reset: step;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-    }
-    .steps li {
-      counter-increment: step;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 18px;
-      font-size: 13.5px;
-      color: var(--muted);
-    }
-    .steps li::before {
-      content: "0" counter(step);
-      display: block;
-      font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 11.5px;
       font-weight: 600;
-      color: var(--accent);
-      margin-bottom: 6px;
+      font-size: 14px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
     }
-    .steps strong { color: var(--ink); }
+    .btn:hover { border-color: #2b44b8; color: #2b44b8; }
+    .btn-primary {
+      background: #2b44b8;
+      border-color: #1e3a8a;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #1e3a8a; color: #ffffff; }
+    h2 {
+      font-size: 19px;
+      margin: 26px 0 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-size: 13.5px;
+    }
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      color: #475569;
+    }
+    tr:last-child td { border-bottom: none; }
+    code {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+    ol { padding-left: 22px; margin: 8px 0 0; }
+    li { margin-bottom: 4px; }
+    .footer {
+      margin-top: 38px;
+      padding-top: 14px;
+      border-top: 1px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .support-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+      margin-top: 12px;
+      padding: 16px 18px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+    }
+    .support-card[hidden] { display: none; }
     .support-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      background: var(--surface);
-      border: 1px solid var(--border);
+      gap: 14px;
+      margin-top: 12px;
+      padding: 14px 18px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
       border-radius: 10px;
-      padding: 18px 20px;
     }
-    .support-text {
+    .support-bar p {
+      margin: 0;
       flex: 1;
-      min-width: 240px;
+      min-width: 220px;
       font-size: 14px;
-      color: var(--muted);
+      color: #334155;
     }
-    .support-text strong { color: var(--ink); }
-    .support-drawer {
-      margin-top: 14px;
-      padding: 20px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 22px;
+    button.btn {
+      font-family: inherit;
+      cursor: pointer;
     }
-    .support-drawer[hidden] { display: none; }
     .yape-box {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       padding: 8px;
-      background: #ffffff;
-      border: 1px solid var(--border);
       border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid rgba(116, 34, 132, 0.28);
       flex-shrink: 0;
     }
     .yape-box img {
@@ -314,152 +192,105 @@
       border-radius: 8px;
       image-rendering: -webkit-optimize-contrast;
     }
-    .yape-label {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: #5e186c;
-      letter-spacing: 0.01em;
+    .yape-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffffff;
+      background: #742284;
+      padding: 2px 10px;
+      border-radius: 999px;
     }
-    .support-details {
-      flex: 1;
-      min-width: 220px;
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .support-details p { margin: 0 0 12px; }
-    .footer {
-      margin-top: 12px;
-      padding-top: 20px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .footer a { color: var(--ink); text-decoration: none; font-weight: 500; }
-    .footer a:hover { color: var(--accent); text-decoration: underline; }
-    @media (max-width: 600px) {
-      .nav-inner { padding: 10px 16px; }
-      .nav-links { gap: 12px; font-size: 13px; }
-      .wrap { padding: 0 16px 48px; }
-      .hero { padding: 36px 0 30px; }
-      .support-drawer { justify-content: center; text-align: center; }
-    }
+    .support-copy { flex: 1; min-width: 220px; font-size: 14px; color: #334155; }
+    .footer a { color: #2b44b8; text-decoration: none; font-weight: 600; }
+    .footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-  <nav class="nav" aria-label="Navegación principal">
-    <div class="nav-inner">
-      <a class="brand" href="#inicio">
-        <img src="icons/logo-512.png" alt="">
-        <span>ESSI Tools</span>
-        <span class="ver-pill">v3.0.6</span>
-      </a>
-      <div class="nav-links">
-        <a href="manual.html">Manual</a>
-        <a href="manual.html#faq">FAQ</a>
-        <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a>
+  <main class="wrap">
+    <header class="header">
+      <img src="icons/logo-512.png" alt="Logo de ESSI Tools">
+      <div>
+        <h1>ESSI Tools</h1>
+        <div class="meta">Versión 3.0.6 · Chrome, Edge, Firefox, Brave y Opera · by <a href="manual.html#about-me" style="color:inherit;text-decoration:underline;">Stanyyer Garcia</a></div>
+      </div>
+    </header>
+
+    <p class="lead">ESSI Tools es una extensión gratuita para navegadores Chromium diseñada para agilizar el trabajo diario en el sistema ESSI de EsSalud. Funciona localmente en el equipo del usuario, sin servidores propios ni recolección de datos de pacientes.</p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar última versión</a>
+      <a class="btn" href="manual.html">Abrir manual completo</a>
+      <a class="btn" href="manual.html#faq">Preguntas frecuentes</a>
+      <a class="btn" href="https://github.com/Stanyyer/essi-tools">Ver en GitHub</a>
+      <a class="btn" href="#apoyar">Apoyar el proyecto</a>
+    </div>
+
+    <h2>Módulos incluidos</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Herramienta</th>
+          <th>Acceso</th>
+          <th>Función principal</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Auto-Receta</strong></td>
+          <td><code>Alt + Q</code></td>
+          <td>Carga paquetes de medicamentos e insumos sobre el petitorio local (2,584 ítems), omite duplicados y permite re-recetar desde ESSI.</td>
+        </tr>
+        <tr>
+          <td><strong>Auto-Laboratorio</strong></td>
+          <td><code>Alt + A</code></td>
+          <td>Solicita análisis de Patología Clínica (1,445 ítems) con etiquetas por muestra y salto automático de códigos con aviso.</td>
+        </tr>
+        <tr>
+          <td><strong>Auto-Imágenes</strong></td>
+          <td><code>Alt + A</code></td>
+          <td>Solicita estudios de Imagenología (1,062 ítems) diferenciados por modalidad (RX, ECO, TAC, RMN).</td>
+        </tr>
+        <tr>
+          <td><strong>Editor de Texto</strong></td>
+          <td>Botón <code>Editor</code> / <code>Ctrl + Espacio</code></td>
+          <td>Formatea notas clínicas, inserta SOAP, 9 perfiles de examen físico y textos rápidos con <code>Alt+Shift+1..9</code> o <code>;abreviatura + Tab</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Monitor de Tópico</strong></td>
+          <td>Botón inf. izq.</td>
+          <td>Detecta pacientes pendientes en tópico y envía avisos locales u opcionales al celular mediante canales que rotan a las 08:00 y 20:00.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Instalación rápida</h2>
+    <ol>
+      <li>Descarga el archivo <code>essi-tools-v3.0.6-local.zip</code> (Chrome, Edge, Brave y Opera) o <code>essi-tools-v3.0.6-firefox.zip</code> (Firefox) y descomprímelo.</li>
+      <li>En Chrome o Edge abre <code>chrome://extensions</code> o <code>edge://extensions</code>, activa <strong>Modo de desarrollador</strong> y pulsa <strong>Cargar descomprimida</strong> eligiendo la carpeta con <code>manifest.json</code>.</li>
+      <li>En Firefox abre <code>about:debugging#/runtime/this-firefox</code>, pulsa <strong>Cargar complemento temporal</strong> y selecciona el archivo <code>manifest.json</code>.</li>
+    </ol>
+
+    <p style="margin-top:16px;">Los paquetes personalizados, plantillas y textos rápidos se sincronizan automáticamente mediante la cuenta de Chrome o Edge si se mantiene activa la opción correspondiente en la extensión. Para más detalles, consulta el <a href="manual.html">manual completo</a>, las <a href="manual.html#faq">preguntas frecuentes</a> o la <a href="https://github.com/Stanyyer/essi-tools/blob/main/PRIVACY.md">política de privacidad</a>.</p>
+
+    <h2 id="apoyar">Apoyar el proyecto</h2>
+    <div class="support-bar">
+      <p>ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y mantenimiento independiente del proyecto, puedes hacerlo de manera <strong>100 % voluntaria</strong> (no desbloquea funciones ni limita el uso gratuito).</p>
+      <button type="button" id="btn-toggle-support" class="btn" aria-expanded="false" aria-controls="support-drawer">Apoyar el proyecto</button>
+    </div>
+    <div id="support-drawer" class="support-card" hidden>
+      <div class="yape-box">
+        <img src="icons/yape-qr.png" width="196" height="196" alt="Código QR de Yape para apoyar ESSI Tools">
+        <span class="yape-badge">Yape / Plin · Perú</span>
+      </div>
+      <div class="support-copy">
+        <p style="margin:0 0 10px;">Desde Perú puedes escanear el código con Yape o Plin. Para aportes internacionales está disponible Ko-fi.</p>
+        <a class="btn btn-primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Cómprame un café en Ko-fi</a>
       </div>
     </div>
-  </nav>
-
-  <main class="wrap" id="inicio">
-    <section class="hero">
-      <div class="hero-eyebrow">sgss.essalud · Manifest V3 · Local y sin servidores propios</div>
-      <h1>Menos pasos repetitivos en ESSI de EsSalud</h1>
-      <p class="hero-lead">Extensión gratuita para Chrome, Edge, Firefox, Brave y Opera que agiliza recetas, exámenes auxiliares, notas clínicas y seguimiento de tópico directamente en tu navegador, sin enviar historias clínicas a terceros.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.6</a>
-        <a class="btn" href="manual.html">Abrir manual completo</a>
-        <a class="btn" href="manual.html#faq">Preguntas frecuentes</a>
-      </div>
-      <div class="hero-meta">by <a href="manual.html#about-me" style="color:var(--ink);font-weight:600;text-decoration:none;">Stanyyer Garcia</a> · Universidad Nacional de Cajamarca (UNC), Perú · <a href="https://github.com/Stanyyer/essi-tools/blob/main/PRIVACY.md" style="color:inherit;text-decoration:underline;">Política de privacidad</a></div>
-    </section>
-
-    <section class="sec" id="modulos">
-      <div class="sec-head">
-        <h2>Módulos incluidos</h2>
-        <p>Cinco herramientas independientes activables desde el icono de la extensión.</p>
-      </div>
-      <div class="modules-grid">
-        <div class="mod-card">
-          <div class="mod-top">
-            <span class="mod-title">Auto-Receta</span>
-            <kbd>Alt + Q</kbd>
-          </div>
-          <p>Petitorio local de 2,584 ítems con resaltado Tall Man en pares LASA, chips por presentación, exclusión de vistas no editables y clonación desde recetas previas.</p>
-        </div>
-        <div class="mod-card">
-          <div class="mod-top">
-            <span class="mod-title">Auto-Laboratorio</span>
-            <kbd>Alt + A</kbd>
-          </div>
-          <p>Solicitudes de Patología Clínica (1,445 códigos CPS) con etiquetas de muestra, reinicio automático al cambiar de paciente y confirmación de avisos de examen previo.</p>
-        </div>
-        <div class="mod-card">
-          <div class="mod-top">
-            <span class="mod-title">Auto-Imágenes</span>
-            <kbd>Alt + A</kbd>
-          </div>
-          <p>Estudios de Imagenología (1,062 códigos) identificados por modalidad (<code>RX</code>, <code>ECO</code>, <code>TAC</code>, <code>RMN</code>) con interruptor independiente.</p>
-        </div>
-        <div class="mod-card">
-          <div class="mod-top">
-            <span class="mod-title">Monitor de Tópico</span>
-            <kbd>Inf. izq.</kbd>
-          </div>
-          <p>Detecta pacientes pendientes por Acto Médico y emite avisos locales u opcionales al celular con canales que rotan a las 08:00 y 20:00.</p>
-        </div>
-        <div class="mod-card mod-wide">
-          <div class="mod-top">
-            <span class="mod-title">Editor de Texto</span>
-            <kbd>Ctrl + Espacio</kbd>
-          </div>
-          <p>Formato limpio para notas clínicas, SOAP, 9 perfiles de examen físico editables y hasta 40 textos rápidos insertables con clic, <code>Alt+Shift+1..9</code> o <code>;abreviatura + Tab</code>.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="sec" id="instalar">
-      <div class="sec-head">
-        <h2>Instalación rápida</h2>
-        <p>Lista en menos de dos minutos; sin cuentas externas ni compilación.</p>
-      </div>
-      <ol class="steps">
-        <li>Descarga <code>essi-tools-v3.0.6-local.zip</code> (Chrome, Edge, Brave, Opera) o <code>essi-tools-v3.0.6-firefox.zip</code> (Firefox) y descomprímelo en una carpeta fija.</li>
-        <li><strong>Chrome / Edge:</strong> abre <code>chrome://extensions</code> o <code>edge://extensions</code>, activa <strong>Modo de desarrollador</strong> y pulsa <strong>Cargar descomprimida</strong>.</li>
-        <li><strong>Firefox:</strong> abre <code>about:debugging#/runtime/this-firefox</code>, pulsa <strong>Cargar complemento temporal</strong> y elige <code>manifest.json</code>.</li>
-      </ol>
-    </section>
-
-    <section class="sec" id="apoyar">
-      <div class="sec-head">
-        <h2>Apoyar el proyecto</h2>
-        <p>ESSI Tools es gratuito y de código abierto.</p>
-      </div>
-      <div class="support-bar">
-        <div class="support-text">
-          Si deseas apoyar el desarrollo y mantenimiento independiente del proyecto, puedes realizar una donación <strong>100 % voluntaria</strong> (no desbloquea funciones ni limita el uso gratuito).
-        </div>
-        <button type="button" id="btn-toggle-support" class="btn btn-subtle" aria-expanded="false" aria-controls="support-drawer">Apoyar el proyecto</button>
-      </div>
-      <div id="support-drawer" class="support-drawer" hidden>
-        <div class="yape-box">
-          <img src="icons/yape-qr.png" width="196" height="196" alt="Código QR de Yape para apoyar ESSI Tools">
-          <span class="yape-label">Yape / Plin · Perú</span>
-        </div>
-        <div class="support-details">
-          <p>Desde Perú puedes escanear el código con Yape o Plin. Para aportes internacionales está disponible Ko-fi.</p>
-          <a class="btn btn-primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Invitar un café en Ko-fi</a>
-        </div>
-      </div>
-    </section>
 
     <footer class="footer">
-      <span>ESSI Tools v3.0.6 · by <a href="manual.html#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
-      <span><a href="manual.html">Manual</a> · <a href="manual.html#faq">FAQ</a> · <a href="ntfy.html">Puente ntfy</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+      <span>ESSI Tools · by <a href="manual.html#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
+      <span><a href="manual.html">Manual</a> · <a href="manual.html#faq">FAQ</a> · <a href="ntfy.html">Puente ntfy</a> · <a href="#apoyar">Apoyar</a></span>
     </footer>
   </main>
 

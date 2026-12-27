@@ -91,10 +91,10 @@
 - [x] **Suite NLP clínica en pruebas automáticas y CI (`tests/test_nlp.js`):** integradas 34 pruebas de regresión sobre `modules/auto-receta.js` y el petitorio local de 2,584 ítems (posología, fracciones, mezclas electrolíticas, protección LASA, órdenes de piso y seguridad ante cambio de paciente) dentro de `tests/run_all.py` y GitHub Actions.
 - [x] **Manual de usuario (`manual.html`):** incorporada la sección **11. Preguntas frecuentes (FAQ)** con preguntas desplegables indexadas en el buscador lateral.
 
-## Fase 17 — Iconos 3D Únicos, Renombrado con Clic Derecho y Renovación Web (v3.0.6 — Completada)
+## Fase 17 — Iconos 3D Únicos y Renombrado con Clic Derecho (v3.0.6 — Completada)
 - [x] **Iconos 3D únicos (reducción de peso):** eliminado el paquete `noto` de `data/iconos_essalud.json` (ahorro de ~541 KB) y retirado el selector Noto/3D del popup; todos los módulos usan `fluent` 3D por defecto y migran automáticamente configuraciones previas.
 - [x] **Renombrado de paquetes con clic derecho:** sustituida la fusión en pestañas por el diálogo inline de **Renombrar paquete** (conservando el orden de pestañas y protegiendo `BORRADOR`) tanto en `Auto-Receta` (`abrirDialogoInline`) como en `Auto-Laboratorio` / `Auto-Imágenes` (`#al-rename-modal`); el intercambio de filas entre paquetes queda centralizado en `Ctrl+C` / `Ctrl+V`.
-- [x] **Rediseño web y documentación (`index.html`, `manual.html`, `manual.css`, `README.md`):** aplicada dirección visual minimalista (paleta alabastro/cobalto, jerarquía tipográfica IBM Plex Sans + JetBrains Mono, rejilla de módulos con atajos y secciones desplegables).
+- [x] **Documentación y página pública (`index.html`, `manual.html`, `manual.css`, `README.md`):** conservado el diseño clásico original incorporando únicamente secciones desplegables bajo demanda.
 
 
 
