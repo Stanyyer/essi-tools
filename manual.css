@@ -323,6 +323,55 @@ th {
 }
 tr:last-child td { border-bottom: none; }
 
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+details.faq-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+details.faq-item[open] {
+  border-color: var(--accent);
+}
+details.faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 14px;
+  font-weight: 600;
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  user-select: none;
+}
+details.faq-item summary::-webkit-details-marker { display: none; }
+details.faq-item summary::after {
+  content: "+";
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+  flex-shrink: 0;
+  line-height: 1;
+}
+details.faq-item[open] summary {
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border-soft);
+}
+details.faq-item[open] summary::after { content: "−"; }
+.faq-body {
+  padding: 11px 14px 12px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.faq-body p:last-child { margin-bottom: 0; }
+
 .author-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -362,6 +411,7 @@ tr:last-child td { border-bottom: none; }
   height: 148px;
   display: block;
   border-radius: 8px;
+  image-rendering: -webkit-optimize-contrast;
 }
 .yape-badge {
   font-size: 11px;

@@ -67,7 +67,7 @@
         links.forEach(link => {
           const targetId = (link.getAttribute('href') || '').replace(/^#/, '');
           const targetEl = targetId ? document.getElementById(targetId) : null;
-          const haystack = ((link.textContent || '') + ' ' + (targetEl ? targetEl.textContent.slice(0, 600) : ''))
+          const haystack = ((link.textContent || '') + ' ' + (targetEl ? targetEl.textContent.slice(0, 4000) : ''))
             .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
           const match = !q || haystack.includes(q);
           link.classList.toggle('sec-hidden', !match);

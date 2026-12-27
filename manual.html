@@ -24,7 +24,7 @@
           <img src="icons/icon48.png" alt="">
           <span>ESSI Tools</span>
         </a>
-        <span class="sb-ver">v3.0.4</span>
+        <span class="sb-ver">v3.0.5</span>
       </div>
       <div class="sb-search-wrap">
         <input type="search" id="toc-search" placeholder="Filtrar contenido..." aria-label="Filtrar contenido del manual">
@@ -90,7 +90,10 @@
           <a class="toc-link" href="#privacidad">10. Privacidad y alcance</a>
         </div>
         <div class="toc-group">
-          <a class="toc-link" href="#about-me">11. Sobre el autor</a>
+          <a class="toc-link" href="#faq">11. Preguntas frecuentes (FAQ)</a>
+        </div>
+        <div class="toc-group">
+          <a class="toc-link" href="#about-me">12. Sobre el autor</a>
         </div>
         <div class="toc-empty" id="toc-empty">Sin coincidencias en el índice.</div>
       </nav>
@@ -103,7 +106,7 @@
     <main class="main">
       <article class="article">
         <h1 class="article-title">Manual de ESSI Tools</h1>
-        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome, Microsoft Edge y Mozilla Firefox orientada al sistema ESSI de EsSalud. Versión 3.0.4.</p>
+        <p class="article-lead">Documentación técnica y guía de uso de la extensión para Google Chrome, Microsoft Edge y Mozilla Firefox orientada al sistema ESSI de EsSalud. Versión 3.0.5.</p>
 
         <section class="doc-sec" id="introduccion">
           <h2>1. Introducción</h2>
@@ -294,8 +297,77 @@
           <p>El usuario mantiene en todo momento la responsabilidad de revisar y confirmar cada medicamento, examen auxiliar y texto clínico antes de grabarlo o imprimirlo en ESSI. La política completa está disponible en <a href="https://github.com/Stanyyer/essi-tools/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">PRIVACY.md</a>.</p>
         </section>
 
+        <section class="doc-sec" id="faq">
+          <h2>11. Preguntas frecuentes (FAQ)</h2>
+          <p>Respuestas rápidas sobre privacidad, instalación, actualización, sincronización y comportamiento diario en ESSI.</p>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>¿ESSI Tools guarda o envía datos de pacientes a internet?</summary>
+              <div class="faq-body">
+                <p>No. La extensión funciona de manera local dentro del navegador y no tiene servidores propios. Ni los nombres, ni el DNI, ni las historias clínicas salen de tu equipo. Si activas el Monitor de Tópico con <code>ntfy.sh</code>, se aplica un filtro estricto para enviar únicamente un aviso genérico sin identificadores personales.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Por qué pide activar «Modo de desarrollador» al instalarla?</summary>
+              <div class="faq-body">
+                <p>Mientras la extensión se distribuye directamente desde GitHub Releases (antes de su publicación en Chrome Web Store), Chrome y Edge exigen activar el <em>Modo de desarrollador</em> para cargar carpetas locales con <code>manifest.json</code>. Todo el código fuente es abierto y auditable en GitHub.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Cómo actualizo a una nueva versión sin perder mis paquetes ni plantillas?</summary>
+              <div class="faq-body">
+                <p>Descarga el nuevo <code>.zip</code>, descomprímelo reemplazando los archivos en la misma carpeta fija donde la instalaste y pulsa el icono de <strong>Recargar (↻)</strong> en <code>chrome://extensions</code> o <code>edge://extensions</code>. Tus paquetes, textos rápidos y plantillas se conservan; por precaución puedes descargar antes un respaldo <code>.json</code> desde el popup.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Puedo llevar mis paquetes de la PC del hospital a mi laptop personal?</summary>
+              <div class="faq-body">
+                <p>Sí. Si inicias sesión con la misma cuenta en Chrome o Edge y mantienes activa la <strong>Sincronización en la nube</strong> en el popup, tus paquetes, plantillas de examen físico y textos rápidos se sincronizan automáticamente mediante <code>chrome.storage.sync</code> (hasta 90 KB, sin datos clínicos ni canales <code>ntfy</code>). Si usas equipos sin cuenta sincronizada, puedes exportar e importar un archivo <code>.json</code>.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Qué pasa si un medicamento o examen sale en rojo o es omitido durante la carga?</summary>
+              <div class="faq-body">
+                <p>Cuando ESSI devuelve un error de stock cero, almacén bloqueado o código duplicado, Auto-Receta y Auto-Laboratorio registran el aviso y continúan con el siguiente ítem sin detener toda la orden. En Auto-Laboratorio/Imágenes, si ESSI muestra la advertencia de que el paciente ya tuvo un resultado previo del mismo código y pide presionar <em>Grabar</em> nuevamente, la extensión confirma el segundo clic de forma automática.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Cómo funciona «Re-recetar desde ESSI» con recetas antiguas?</summary>
+              <div class="faq-body">
+                <p>Al abrir una receta histórica en <code>hrecetaregmed</code>, Auto-Receta se habilita en modo solo lectura. Desde su menú puedes elegir <strong>Re-recetar desde ESSI</strong> para clonar los ítems visibles hacia <strong>BORRADOR</strong>; luego, al abrir una receta nueva editable (<code>hregrecetaemer</code> u otra pantalla de prescripción), ese borrador se transfiere automáticamente listo para revisar y cargar.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Por qué el botón de abrir en app ntfy no funciona igual en iPhone que en Android?</summary>
+              <div class="faq-body">
+                <p>En Android la app oficial de <code>ntfy</code> soporta el enlace directo <code>ntfy://</code>, por lo que al escanear el QR se abre inmediatamente. En iPhone/iPad Safari no admite ese esquema en la app oficial, así que <code>ntfy.html</code> oculta ese botón y prioriza <strong>Copiar canal</strong> para pegarlo en un toque dentro de la app <code>ntfy</code> (botón <code>+</code> → Suscribirse).</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿Qué ocurre si la red del hospital bloquea ntfy.sh?</summary>
+              <div class="faq-body">
+                <p>Las notificaciones en el celular son completamente opcionales. Si el firewall del establecimiento bloquea <code>ntfy.sh</code>, el Monitor de Tópico sigue detectando llegadas de pacientes y emitiendo las alertas visuales y sonoras directamente en la computadora, sin afectar a ninguno de los otros módulos.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>¿En qué navegadores funciona ESSI Tools?</summary>
+              <div class="faq-body">
+                <p>Es compatible con <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Brave</strong>, <strong>Opera</strong> (paquete <code>local.zip</code> o <code>chrome-edge.zip</code>) y <strong>Mozilla Firefox 140+</strong> (paquete <code>firefox.zip</code>).</p>
+              </div>
+            </details>
+          </div>
+        </section>
+
         <section class="doc-sec" id="about-me">
-          <h2>11. Sobre el autor</h2>
+          <h2>12. Sobre el autor</h2>
           <div class="author-card">
             <h3>Stanyyer Garcia</h3>
             <p><strong>Stanyyer Isai Garcia Aguilar</strong> es estudiante de Medicina en la <strong>Universidad Nacional de Cajamarca (UNC)</strong>, en Cajamarca, Perú, y autor de ESSI Tools. El proyecto surgió para reducir el tiempo invertido en tareas repetitivas de digitación en el sistema ESSI de EsSalud, priorizando la rapidez en guardia, la privacidad de los pacientes y la compatibilidad con navegadores de escritorio habituales.</p>
@@ -306,10 +378,10 @@
                 <span class="yape-badge">Yape / Plin · Perú</span>
               </div>
               <div class="support-copy">
-                <p><strong>Apoya el proyecto (100 % voluntario)</strong></p>
-                <p>Si ESSI Tools te ahorra tiempo en guardia o consulta, puedes apoyar su mantenimiento de forma voluntaria. No desbloquea funciones ni restringe el uso gratuito de la extensión.</p>
+                <p><strong>Apoyar el proyecto (donación voluntaria)</strong></p>
+                <p>ESSI Tools es gratuito y de código abierto. Si deseas invitar un café y apoyar el desarrollo y mantenimiento independiente del proyecto, puedes colaborar de forma 100 % voluntaria (no desbloquea funciones ni limita el uso gratuito).</p>
                 <div class="link-row">
-                  <a class="btn-link primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi</a>
+                  <a class="btn-link primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Invitar un café en Ko-fi</a>
                   <a class="btn-link" href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">Repositorio en GitHub</a>
                   <a class="btn-link" href="https://github.com/Stanyyer/essi-tools/releases/latest" target="_blank" rel="noopener noreferrer">Descargar última versión</a>
                   <a class="btn-link" href="mailto:sgarciaa20_1@unc.edu.pe">sgarciaa20_1@unc.edu.pe</a>
@@ -320,8 +392,8 @@
         </section>
 
         <footer class="doc-footer">
-          <span>ESSI Tools v3.0.4 · by <a href="#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
-          <span><a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar el proyecto en Ko-fi</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+          <span>ESSI Tools v3.0.5 · by <a href="#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>
+          <span><a href="#faq">FAQ</a> · <a href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Ko-fi</a> · <a href="https://github.com/Stanyyer/essi-tools" target="_blank" rel="noopener noreferrer">GitHub</a></span>
         </footer>
       </article>
     </main>

@@ -4,14 +4,16 @@ Esta carpeta funciona como un **control de calidad automático** antes de empaqu
 
 ## Qué hay aquí
 
-- **`run_all.py`** — El botón de encendido. Corre las 3 revisiones en orden y al final te dice si todo pasó (`[PASS]`) o si algo falló (`[FAIL]`).
+- **`run_all.py`** — El botón de encendido. Corre las 4 revisiones en orden y al final te dice si todo pasó (`[PASS]`) o si algo falló (`[FAIL]`).
+- **`test_nlp.js`** — Suite de **34 pruebas de regresión clínica y posológica** en Node.js sobre `modules/auto-receta.js` y el petitorio local real (`data/diccionario_maestro_essalud.json`): valida fracciones (`1/2`, `1 y 1/2`), mezclas electrolíticas, protección de pares LASA (`ClNa 0.9%` vs `Hipersodio 20%`, `Warfarina 5 mg` vs `1 mg`, `Furosemida VO` vs ampolla, `Fenoterol` fuera de petitorio), filtrado de órdenes de piso y cancelación de corrida si cambia el paciente.
 - **`e2e_essi_tools.py`** — Un navegador robot (Playwright) que carga tu extensión real en Chromium y prueba los flujos más importantes:
   1. **Popup:** versión igual a `manifest.json` y enlace a GitHub.
-  2. **Auto-Receta (histórica + Re-recetar):** lee una receta antigua (`hrecetaregmed`), clona 3 medicamentos ficticios, bloquea el envío en modo solo lectura y comprueba que se pasen solos a `BORRADOR` en una receta nueva (`hregrecetaemer`).
-  3. **Asa de redimensionado (3 líneas):** comprueba que esté en la esquina inferior izquierda, se pueda arrastrar para ensanchar y guarde el ancho en Auto-Receta y Auto-Lab.
-  4. **Icono 3D en menú:** confirma que el rayo de `BORRADOR` dentro del menú sea un icono oficial/3D y no texto plano.
-  5. **Monitor de Tópico:** cambia de *Pendientes → Atendidos → Pendientes* y verifica que el contador no se bloquee ni dispare falsas alertas.
-  6. **Puente `ntfy.html`:** simula un iPhone (oculta `ntfy://` y prioriza *Copiar*) y un Android (mantiene `ntfy://`).
+  2. **Auto-Receta (histórica + Re-recetar + exclusiones):** lee una receta antigua (`hrecetaregmed`), clona 3 medicamentos ficticios, bloquea el envío en modo solo lectura, verifica la transferencia a `BORRADOR` en `hregrecetaemer` y confirma que **no se monta** en `hviewatenactmed`, `hepicrisis` ni pantallas sin formulario editable.
+  3. **Auto-Laboratorio (`#TXB_MSG`):** verifica la auto-confirmación con 2.º clic en *Grabar* cuando ESSI advierte que el paciente ya tuvo un resultado previo del examen.
+  4. **Asa de redimensionado (3 líneas):** comprueba que esté en la esquina inferior izquierda, se pueda arrastrar para ensanchar y guarde el ancho en Auto-Receta y Auto-Lab.
+  5. **Icono 3D en menú:** confirma que el rayo de `BORRADOR` dentro del menú sea un icono oficial/3D y no texto plano.
+  6. **Monitor de Tópico:** cambia de *Pendientes → Atendidos → Pendientes* y verifica que el contador no se bloquee ni dispare falsas alertas.
+  7. **Manual y puente `ntfy.html`:** verifica la sección de Preguntas Frecuentes (`#faq`), simula un iPhone (oculta `ntfy://` y prioriza *Copiar*) y un Android (mantiene `ntfy://`).
 
 ## Instalación (solo una vez en tu PC)
 
