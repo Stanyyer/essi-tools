@@ -14,16 +14,16 @@
 }
 
 :root {
-  --bg: #fafaf9;
+  --bg: #f8fafc;
   --surface: #ffffff;
-  --surface-alt: #f4f4f5;
+  --surface-alt: #f1f5f9;
   --text: #0f172a;
   --text-muted: #475569;
-  --border: #e2e8f0;
-  --border-soft: #eef0f3;
-  --accent: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --code-bg: #f4f4f5;
+  --border: #cbd5e1;
+  --border-soft: #e2e8f0;
+  --accent: #2b44b8;
+  --accent-soft: #eef2ff;
+  --code-bg: #f1f5f9;
   --sidebar-w: 276px;
 }
 

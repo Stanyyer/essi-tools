@@ -1,48 +1,53 @@
 <p align="center">
-  <img src="icons/logo-512.png" alt="ESSI Tools" width="80" height="80">
+  <img src="icons/logo-512.png" alt="ESSI Tools" width="84" height="84">
 </p>
 
 <h1 align="center">ESSI Tools</h1>
 
 <p align="center">
-  Extensión para Chrome, Edge, Firefox, Brave y Opera orientada al sistema ESSI de EsSalud.<br>
+  Extensión para Chrome, Edge, Firefox, Brave y Opera diseñada para agilizar el flujo de trabajo en el sistema ESSI de EsSalud.<br>
   <a href="https://stanyyer.github.io/essi-tools/">Sitio web</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html">Manual completo</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html#faq">FAQ</a> ·
-  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.6</a>
+  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.6</a> ·
+  <a href="https://ko-fi.com/stanyyergarcia">Apoyar en Ko-fi</a>
 </p>
 
-**ESSI Tools** es una extensión gratuita desarrollada en JavaScript nativo (Manifest V3) para navegadores Chromium (Google Chrome, Microsoft Edge, Brave y Opera) y **Mozilla Firefox**. Reduce pasos repetitivos en la prescripción de recetas, solicitud de exámenes auxiliares, notas clínicas y seguimiento de tópico dentro de `sgss.essalud`.
+<p align="center">
+  <a href="https://ko-fi.com/stanyyergarcia"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Cómprame un café en Ko-fi" height="36"></a>
+</p>
 
-Todo se procesa de forma local en el navegador del usuario y no se envían historias clínicas a servidores externos.
+**ESSI Tools** es una extensión gratuita desarrollada en JavaScript nativo (Manifest V3) compatible con navegadores Chromium (Google Chrome, Microsoft Edge, Brave y Opera) y con **Mozilla Firefox**. Su objetivo es reducir la repetición de pasos en la prescripción de recetas, la solicitud de exámenes auxiliares, la redacción de notas clínicas y el seguimiento de pacientes en tópico dentro de `sgss.essalud`.
+
+El procesamiento ocurre de forma local en el navegador del usuario y no envía historias clínicas a servidores externos.
 
 ## Cómo instalarla
 
-1. Descarga el paquete correspondiente desde [Releases](https://github.com/Stanyyer/essi-tools/releases/latest):
+1. Descargar el paquete correspondiente desde la sección de [Releases](https://github.com/Stanyyer/essi-tools/releases/latest):
    - `essi-tools-v3.0.6-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
-   - `essi-tools-v3.0.6-firefox.zip` para Mozilla Firefox 140+.
-   - `essi-tools-v3.0.6-chrome-edge.zip` para Chrome Web Store y Microsoft Edge Add-ons.
-2. Descomprime el archivo en una carpeta fija del equipo.
-3. **Chrome, Edge, Brave u Opera:** abre `chrome://extensions` o `edge://extensions`, activa **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige la carpeta con `manifest.json`.
-4. **Firefox:** abre `about:debugging#/runtime/this-firefox`, pulsa **Cargar complemento temporal** y selecciona `manifest.json`.
+   - `essi-tools-v3.0.6-firefox.zip` para Mozilla Firefox.
+   - `essi-tools-v3.0.6-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
+2. Descomprimir el contenido en una carpeta fija del equipo.
+3. **En Chrome, Edge, Brave u Opera:** abrir `chrome://extensions` o `edge://extensions`, activar **Modo de desarrollador**, pulsar **Cargar descomprimida** y seleccionar la carpeta que contiene `manifest.json`.
+4. **En Firefox:** abrir `about:debugging#/runtime/this-firefox`, pulsar **Cargar complemento temporal** y seleccionar el archivo `manifest.json` dentro del paquete de Firefox.
 
-Para probar fuera de la red del hospital, activa *Permitir acceso a URL de archivos* y abre `simulador/simulador-sgss-v4.html`.
+Para probar la extensión fuera de la red del hospital, se puede habilitar *Permitir acceso a URL de archivos* y abrir `simulador/simulador-sgss-v4.html`.
 
-## Primer uso
+## Cómo empezar a usarla
 
-Auto-Receta, Auto-Laboratorio y Auto-Imágenes inician únicamente con la pestaña **BORRADOR** para evitar barras recargadas. Si deseas cargar ejemplos iniciales, usa **¿Deseas cargar paquetes base?** en el menú de ajustes de cada módulo. Para renombrar un paquete guardado, haz **clic derecho** sobre su pestaña.
+Al instalar la extensión, Auto-Receta, Auto-Laboratorio y Auto-Imágenes inician únicamente con la pestaña **BORRADOR**, que se abre con un solo clic. Esto permite armar órdenes temporales sin llenar la barra de pestañas con paquetes innecesarios. Si se desean ejemplos iniciales, el menú de ajustes de cada módulo incluye la opción **¿Deseas cargar paquetes base?**. Para renombrar un paquete guardado, haz **clic derecho** sobre su pestaña.
 
-Los paquetes personalizados, plantillas de examen físico, textos rápidos y temas se sincronizan opcionalmente mediante `chrome.storage.sync`. También puedes respaldar y restaurar todo en un archivo `.json` arrastrándolo sobre el popup.
+Los paquetes personalizados, plantillas de examen físico, textos rápidos programados y preferencias de tema se sincronizan opcionalmente con la cuenta del navegador mediante `chrome.storage.sync`. También pueden respaldarse y restaurarse en un archivo `.json` arrastrándolo sobre el popup de la extensión.
 
-## Módulos
+## Qué hace cada herramienta
 
-- **Auto-Receta (`Alt + Q`):** petitorio local de 2,584 ítems con códigos SAP, alias frecuentes y resaltado Tall Man en pares LASA. Agrupa presentaciones en chips navegables por teclado, omite duplicados presentes en ESSI, excluye vistas no editables (`hepicrisis`, `hviewatenactmed`, etc.) y clona recetas previas desde `hrecetaregmed` hacia **BORRADOR**.
-- **Auto-Laboratorio (`Alt + A`):** solicitudes de Patología Clínica (1,445 códigos CPS, excluye Anatomía Patológica) con etiquetas por muestra (`SANG`, `ORI`, `HEC`, `LCR`), reinicio por paciente y confirmación automática de la advertencia `#TXB_MSG` de resultado previo.
-- **Auto-Imágenes (`Alt + A`):** estudios de Imagenología (1,062 códigos) identificados por modalidad (`RX`, `ECO`, `TAC`, `RMN`) con interruptor propio en el popup.
-- **Editor de Texto (`Editor` o `Ctrl + Espacio`):** listas numeradas y con guiones, rotación de mayúsculas, limpieza de saltos duplicados, contador de caracteres, visor de saltos ocultos, SOAP, 9 perfiles de examen físico editables y hasta 40 textos rápidos (`Alt + Shift + 1..9` o `;abreviatura + Tab`).
-- **Monitor de Tópico:** detecta pacientes pendientes en `hbusatentopico` por Acto Médico y distingue *Pendientes* de *Atendidos*. Lee dinámicamente los tópicos del selector de ESSI.
+- **Auto-Receta (`Alt + Q`):** busca sobre un petitorio local de 2,584 ítems con códigos SAP, alias frecuentes y resaltado Tall Man en pares LASA. Agrupa presentaciones en chips navegables por teclado, omite códigos ya presentes en la grilla de ESSI, advierte sobre saldo cero o bloqueos de almacén y permite clonar una receta visible hacia **BORRADOR** mediante *Re-recetar desde ESSI*.
+- **Auto-Laboratorio (`Alt + A`):** trabaja exclusivamente en solicitudes de Patología Clínica (1,445 análisis CPS) y excluye Anatomía Patológica. Prioriza exámenes frecuentes, etiqueta el tipo de muestra (`SANG`, `ORI`, `HEC`, `LCR`) editable con clic derecho, reinicia el borrador al cambiar de paciente y salta los códigos con error sin abortar el resto de la lista.
+- **Auto-Imágenes (`Alt + A`):** solicita estudios de Imagenología (1,062 ítems) identificados por modalidad (`RX`, `ECO`, `TAC`, `RMN`) con un interruptor independiente en el popup.
+- **Editor de Texto (botón `Editor` o `Ctrl + Espacio`):** se abre desde la pestaña flotante inferior derecha o con teclado dentro de cualquier nota clínica. Incluye listas numeradas y con guiones, rotación de mayúsculas, limpieza de saltos duplicados al pegar, contador de caracteres, visor de saltos ocultos, plantilla SOAP y 9 perfiles de examen físico (Emergencia y Hospitalización) editables y con memoria por estación. Además permite programar hasta 40 **textos rápidos** insertables mediante clic, `Alt + Shift + 1..9` o abreviaturas tipo `;alta` + `Tab`.
+- **Monitor de Tópico:** detecta la llegada de pacientes pendientes en `hbusatentopico` utilizando el número de Acto Médico y distingue el modo *Pendientes* del modo *Atendidos* para evitar falsas alertas. Lee dinámicamente los tópicos del selector de ESSI para adaptarse a distintos hospitales.
 
-Más detalles y [preguntas frecuentes (FAQ)](https://stanyyer.github.io/essi-tools/manual.html#faq) en el [Manual de ESSI Tools](https://stanyyer.github.io/essi-tools/manual.html).
+El detalle completo de cada función y las [preguntas frecuentes (FAQ)](https://stanyyer.github.io/essi-tools/manual.html#faq) se encuentran en el [Manual de ESSI Tools](https://stanyyer.github.io/essi-tools/manual.html).
 
 ## Atajos de teclado
 
@@ -58,22 +63,22 @@ Más detalles y [preguntas frecuentes (FAQ)](https://stanyyer.github.io/essi-too
 | Editor de Texto | `Alt + 1` / `Alt + -` | Numerar o poner guiones |
 | Editor de Texto | `Alt + U` / `Alt + L` / `Alt + P` | Rotar mayúsculas / limpiar saltos / ver saltos ocultos |
 | Editor de Texto | `Alt + S` / `Alt + X` | Insertar SOAP / examen físico |
-| Editor de Texto | `Alt + Shift + 1..9` | Insertar texto rápido por orden |
-| Editor de Texto | `;abreviatura` + `Tab` | Expandir texto rápido |
+| Editor de Texto | `Alt + Shift + 1..9` | Insertar texto rápido programado según orden |
+| Editor de Texto | `;abreviatura` + `Tab` | Expandir texto rápido programado |
 
-## Alertas móviles del Monitor de Tópico
+## Monitor de Tópico y alertas móviles
 
-Opcionalmente puedes recibir avisos en Android o iPhone con `ntfy.sh`. Cada tópico tiene su propio canal y rota automáticamente a las **08:00** y **20:00** (o manualmente en cualquier relevo).
+El Monitor de Tópico ofrece notificaciones opcionales en teléfonos Android e iPhone mediante `ntfy.sh`. Cada tópico recibe un canal propio que rota automáticamente en cada cambio de guardia (**08:00** y **20:00**) y puede renovarse manualmente en cualquier relevo.
 
-Al pulsar **QR** se abre [ntfy.html](https://stanyyer.github.io/essi-tools/ntfy.html), que prioriza `ntfy://` en Android y **Copiar canal** en iPhone/Safari. Antes de enviar cualquier aviso se filtran nombres, DNI y número de historia clínica. Si la red del hospital bloquea `ntfy.sh`, se mantienen las alertas locales en la computadora.
+Al pulsar **QR**, se genera un código que abre [ntfy.html](https://stanyyer.github.io/essi-tools/ntfy.html) con acceso directo a la app `ntfy`, botón para copiar el canal y vista en navegador. Antes de enviar cualquier aviso se filtran nombres, DNI, carnet de extranjería e historia clínica; solo se emite un aviso operativo genérico. Si la red del hospital bloquea `ntfy.sh`, se conservan las alertas locales y el sonido en la computadora.
 
 ## Privacidad
 
-ESSI Tools no tiene servidores propios ni recopila datos de pacientes. La sincronización en la nube se limita a paquetes, plantillas, textos rápidos y preferencias en `chrome.storage.sync`. Ver [PRIVACY.md](PRIVACY.md).
+ESSI Tools no tiene servidores propios ni recopila datos personales de pacientes. La sincronización en la nube se limita a paquetes, plantillas, textos rápidos y preferencias de interfaz mediante `chrome.storage.sync`. Los detalles completos se encuentran en [PRIVACY.md](PRIVACY.md).
 
 ## Apoyar el proyecto
 
-ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y mantenimiento independiente del proyecto, puedes hacer una donación 100 % voluntaria (no desbloquea funciones ni limita el uso gratuito).
+ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y mantenimiento independiente del proyecto, puedes realizar una donación **100 % voluntaria** (no desbloquea funciones ni limita el uso gratuito). Los aportes ayudan a cubrir el registro en **Chrome Web Store**, el mantenimiento de los catálogos locales y la compatibilidad continua con Chrome, Edge y Firefox.
 
 <details>
   <summary><strong>Apoyar el proyecto</strong></summary>
@@ -83,6 +88,11 @@ ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y ma
   </p>
   <p align="center">
     <strong>Yape / Plin (Perú)</strong> · Donación internacional en <a href="https://ko-fi.com/stanyyergarcia"><strong>ko-fi.com/stanyyergarcia</strong></a>
+  </p>
+  <p align="center">
+    <a href="https://ko-fi.com/stanyyergarcia">
+      <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Cómprame un café en Ko-fi" height="40">
+    </a>
   </p>
 </details>
 
@@ -106,7 +116,7 @@ ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y ma
 ├── tests/                   # Suite automática: JSON, sintaxis JS, 34 pruebas NLP y Playwright E2E
 ├── simulador/               # Simulador local multi-pantalla
 ├── PRIVACY.md               # Política de privacidad
-└── ROADMAP.md               # Registro técnico de versiones
+└── ROADMAP.md               # Registro de versiones
 ```
 
 ---
