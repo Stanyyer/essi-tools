@@ -139,6 +139,43 @@
       font-size: 13px;
       color: #475569;
     }
+    .support-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+      margin-top: 12px;
+      padding: 16px 18px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+    }
+    .yape-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 10px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid rgba(116, 34, 132, 0.28);
+      flex-shrink: 0;
+    }
+    .yape-box img {
+      width: 148px;
+      height: 148px;
+      display: block;
+      border-radius: 8px;
+    }
+    .yape-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffffff;
+      background: #742284;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+    .support-copy { flex: 1; min-width: 220px; font-size: 14px; color: #334155; }
     .footer a { color: #2b44b8; text-decoration: none; font-weight: 600; }
     .footer a:hover { text-decoration: underline; }
   </style>
@@ -149,7 +186,7 @@
       <img src="icons/logo-512.png" alt="Logo de ESSI Tools">
       <div>
         <h1>ESSI Tools</h1>
-        <div class="meta">Versión 3.0.3 · Chrome, Edge, Firefox, Brave y Opera · by <a href="manual.html#about-me" style="color:inherit;text-decoration:underline;">Stanyyer Garcia</a></div>
+        <div class="meta">Versión 3.0.4 · Chrome, Edge, Firefox, Brave y Opera · by <a href="manual.html#about-me" style="color:inherit;text-decoration:underline;">Stanyyer Garcia</a></div>
       </div>
     </header>
 
@@ -202,12 +239,24 @@
 
     <h2>Instalación rápida</h2>
     <ol>
-      <li>Descarga el archivo <code>essi-tools-v3.0.3-local.zip</code> (Chrome, Edge, Brave y Opera) o <code>essi-tools-v3.0.3-firefox.zip</code> (Firefox) y descomprímelo.</li>
+      <li>Descarga el archivo <code>essi-tools-v3.0.4-local.zip</code> (Chrome, Edge, Brave y Opera) o <code>essi-tools-v3.0.4-firefox.zip</code> (Firefox) y descomprímelo.</li>
       <li>En Chrome o Edge abre <code>chrome://extensions</code> o <code>edge://extensions</code>, activa <strong>Modo de desarrollador</strong> y pulsa <strong>Cargar descomprimida</strong> eligiendo la carpeta con <code>manifest.json</code>.</li>
       <li>En Firefox abre <code>about:debugging#/runtime/this-firefox</code>, pulsa <strong>Cargar complemento temporal</strong> y selecciona el archivo <code>manifest.json</code>.</li>
     </ol>
 
     <p style="margin-top:16px;">Los paquetes personalizados, plantillas y textos rápidos se sincronizan automáticamente mediante la cuenta de Chrome o Edge si se mantiene activa la opción correspondiente en la extensión. Para más detalles, consulta el <a href="manual.html">manual completo</a> o la <a href="https://github.com/Stanyyer/essi-tools/blob/main/PRIVACY.md">política de privacidad</a>.</p>
+
+    <h2>Apoyar el proyecto</h2>
+    <div class="support-card">
+      <div class="yape-box">
+        <img src="icons/yape-qr.png" alt="Código QR de Yape para apoyar ESSI Tools">
+        <span class="yape-badge">Yape / Plin · Perú</span>
+      </div>
+      <div class="support-copy">
+        <p style="margin:0 0 8px;">ESSI Tools es gratuito y se mantiene de forma independiente. Si te ahorra tiempo en guardia o consulta, puedes apoyarlo de manera <strong>100 % voluntaria</strong> (no desbloquea funciones).</p>
+        <a class="btn btn-primary" href="https://ko-fi.com/stanyyergarcia" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi (internacional)</a>
+      </div>
+    </div>
 
     <footer class="footer">
       <span>ESSI Tools · by <a href="manual.html#about-me">Stanyyer Garcia</a> · UNC, Cajamarca, Perú</span>

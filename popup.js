@@ -286,6 +286,12 @@
       chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
     });
   }
+  const elBtnOpenSupport = document.getElementById('btn_open_support');
+  if (elBtnOpenSupport) {
+    elBtnOpenSupport.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'SGSS_OPEN_MANUAL', section: 'about-me' });
+    });
+  }
 
   if (elBtnWelcomeOk) {
     elBtnWelcomeOk.addEventListener('click', () => {

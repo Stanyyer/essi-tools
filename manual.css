@@ -337,6 +337,46 @@ tr:last-child td { border-bottom: none; }
   gap: 8px;
   margin-top: 12px;
 }
+.support-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+.yape-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(116, 34, 132, 0.28);
+  flex-shrink: 0;
+}
+.yape-box img {
+  width: 148px;
+  height: 148px;
+  display: block;
+  border-radius: 8px;
+}
+.yape-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #742284;
+  padding: 2px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.2px;
+}
+.support-copy {
+  flex: 1;
+  min-width: 220px;
+  font-size: 13.5px;
+}
 .btn-link {
   display: inline-flex;
   align-items: center;

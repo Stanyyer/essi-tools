@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '3.0.3';
+  const APP_VERSION = '3.0.4';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -58,7 +58,7 @@
       'input[value="Grabar"]',
       'input[type="button"][value*="Grabar"]'
     ],
-    errorViewer: ['#gxErrorViewer', '.ErrorViewer', '.gx-warning-message', '.ErrorMessages', '.gx_ev'],
+    errorViewer: ['#gxErrorViewer', '.ErrorViewer', '.gx-warning-message', '.ErrorMessages', '.gx_ev', '#TXB_MSG', 'span[id$="TXB_MSG"]'],
     grillaSolicitados: ['table[id$="MIGRILLA"] tbody tr', '#GridLabTbl tbody tr', 'table[id*="MIGRILLA"] tbody tr']
   };
 
@@ -1478,9 +1478,16 @@
     return /\b(ES\s+V[AÁ]LID[OA]|INGRESADO\s+ES\s+V[AÁ]LID[OA]|SE\s+GRAB[OÓ]\s+CON\s+[EÉ]XITO|GRAB[OÓ]\s+CORRECTAMENTE|REGISTR[OÓ]\s+CON\s+[EÉ]XITO|C[OÓ]DIGO\s+DE\s+EX[AÁ]MEN\s+GRABADO|EX[AÁ]MEN\s+GRABADO|AGREGADO\s+CORRECTAMENTE)\b/i.test(t);
   }
 
+  function esConfirmacionReintentoGX(txt) {
+    const t = String(txt || '').trim();
+    if (!t) return false;
+    return /debe\s+confirmar\s+si\s+desea\s+volver\s+a\s+solicitar|presionando\s+nuevamente\s+el\s+bot[oó]n|volver\s+a\s+solicitar\s+el\s+mismo\s+ex[aá]men/i.test(t)
+      || (/se\s+encontr[oó]\s+este\s+c[oó]digo\s+de\s+ex[aá]men/i.test(t) && /confirmar|nuevamente|grabar|agregar/i.test(t));
+  }
+
   function esErrorRealGeneXus(txt) {
     const t = String(txt || '').trim();
-    if (!t || esMensajePositivoGX(t)) return false;
+    if (!t || esMensajePositivoGX(t) || esConfirmacionReintentoGX(t)) return false;
     return /\b(NO\s+EXISTE|NO\s+ENCONTRAD|INEXISTENTE|INV[AÁ]LID|NO\s+ES\s+V[AÁ]LID|NO\s+V[AÁ]LID|OTRO\s+TIPO|NO\s+INGRESAD|YA\s+EXISTE|DUPLICAD|YA\s+SE\s+ENCUENTRA|YA\s+FUE|OBLIGATORI|DEBE\s+INGRESAR|DEBE\s+SELECCIONAR|INDIQUE|INACTIV|ANULAD|BLOQUEAD|NO\s+CORRESPONDE|NO\s+PERMITID|NO\s+PUEDE|SIN\s+STOCK|ERROR|SESI[OÓ]N\s+EXPIRAD|NO\s+EST[AÁ]\s+ACTIVO)\b/i.test(t);
   }
 
@@ -1541,6 +1548,20 @@
       }
     }
     return null;
+  }
+
+  function detectarConfirmacionReintentoGX() {
+    const viewers = queryAllUnique(SELECTORS.errorViewer);
+    for (const v of viewers) {
+      if (v.closest && v.closest(EXT_UI_SELECTOR)) continue;
+      const style = window.getComputedStyle(v);
+      const visible = style.display !== 'none' && style.visibility !== 'hidden' && v.offsetParent !== null;
+      const txt = (v.innerText || v.textContent || '').replace(/\s+/g, ' ').trim();
+      if (visible && txt && esConfirmacionReintentoGX(txt)) return txt;
+    }
+    const textoDoc = obtenerTextoHostSinExtension();
+    const m = textoDoc.match(/Se\s+encontr[oó]\s+este\s+c[oó]digo\s+de\s+ex[aá]men[^\n\r]{0,280}(?:Grabar|Agregar)/i);
+    return m ? m[0].replace(/\s+/g, ' ').trim() : null;
   }
 
   async function esperarRespuestaValidacion(prevDesc, prevErr, prevViewer, maxWaitMs) {
@@ -1686,8 +1707,19 @@
     }
 
     const prevErr = detectarMensajeErrorGeneXus();
+    const prevConfirm = detectarConfirmacionReintentoGX();
     const prevGridSize = obtenerCodigosGrabadosSGSS().size;
+    const pendingReconfirmKey = `al_reconfirm_${TID}`;
     const siguienteStep = stepIdx + 1;
+    try {
+      sessionStorage.setItem(pendingReconfirmKey, JSON.stringify({
+        stepIdx,
+        realIdx,
+        codigo: item.codigo,
+        tried: false,
+        ts: Date.now()
+      }));
+    } catch {}
     sessionStorage.setItem(STORAGE.idx, String(siguienteStep));
     sessionStorage.setItem(STORAGE.fase, siguienteStep >= queue.length ? 'DONE' : 'CODIGO');
 
@@ -1700,9 +1732,10 @@
     const tSave = performance.now();
     hacerClicRobusto(btnAccion);
 
-    // Esperar confirmación real (recarga POST, error real, aparición en grilla, o limpieza del campo CPS)
+    // Esperar confirmación real (recarga POST, advertencia de reconfirmar, error real, grilla o limpieza del campo CPS)
     let saveOutcome = 'TIMEOUT';
-    const saveDeadline = performance.now() + 6000;
+    let yaReconfirmado = false;
+    let saveDeadline = performance.now() + 6000;
     while (performance.now() < saveDeadline) {
       if (isPageUnloading || !getActivo()) return;
       const postSaveErr = detectarMensajeErrorGeneXus();
@@ -1718,6 +1751,35 @@
         } catch {}
         break;
       }
+      const confirmNow = detectarConfirmacionReintentoGX();
+      if (confirmNow && !yaReconfirmado && (confirmNow !== prevConfirm || (performance.now() - tSave) > 350)) {
+        yaReconfirmado = true;
+        try {
+          sessionStorage.setItem(pendingReconfirmKey, JSON.stringify({
+            stepIdx,
+            realIdx,
+            codigo: item.codigo,
+            tried: true,
+            ts: Date.now()
+          }));
+        } catch {}
+        await wait(180);
+        if (isPageUnloading || !getActivo()) return;
+        const btnRetryAgregar = queryFirst(SELECTORS.btnAgregarExamen, true);
+        const btnRetryGrabar = queryFirst(SELECTORS.btnGrabar, true);
+        const btnReconfirm = (btnRetryAgregar && !btnRetryAgregar.disabled)
+          ? btnRetryAgregar
+          : ((btnRetryGrabar && !btnRetryGrabar.disabled) ? btnRetryGrabar : null);
+        if (btnReconfirm) {
+          debugLog('AUTO_RECONFIRM', `cod=${item.codigo} btn=${btnReconfirm.name || btnReconfirm.value}`);
+          showToast(`ℹ️ [${item.codigo}] ya tenía resultado previo · confirmando 2.º clic`, 'info');
+          playSound('click');
+          hacerClicRobusto(btnReconfirm);
+          saveDeadline = performance.now() + 6000;
+          await wait(120);
+          continue;
+        }
+      }
       const curSet = obtenerCodigosGrabadosSGSS();
       if (curSet.has(item.codigo) || curSet.size > prevGridSize) {
         saveOutcome = 'GRID_OK';
@@ -1732,7 +1794,8 @@
     }
 
     if (isPageUnloading || !getActivo()) return;
-    debugLog('SAVE_DONE', `cod=${item.codigo} outcome=${saveOutcome} ms=${Math.round(performance.now() - tSave)} viewer="${leerViewerGeneXus()}"`);
+    try { sessionStorage.removeItem(pendingReconfirmKey); } catch {}
+    debugLog('SAVE_DONE', `cod=${item.codigo} outcome=${saveOutcome} reconfirmed=${yaReconfirmado} ms=${Math.round(performance.now() - tSave)} viewer="${leerViewerGeneXus()}"`);
     await wait(Math.max(getPauseMs(), 220));
     if (isPageUnloading || !getActivo()) return;
 
@@ -1753,8 +1816,64 @@
     }
   }
 
+  async function intentarReconfirmacionTrasRecarga() {
+    const pendingReconfirmKey = `al_reconfirm_${TID}`;
+    let pending = null;
+    try {
+      const raw = sessionStorage.getItem(pendingReconfirmKey);
+      if (raw) pending = JSON.parse(raw);
+    } catch {}
+    if (!pending || pending.tried || (Date.now() - Number(pending.ts || 0)) > 20000) {
+      if (pending) {
+        try { sessionStorage.removeItem(pendingReconfirmKey); } catch {}
+      }
+      return false;
+    }
+    const confirmTxt = detectarConfirmacionReintentoGX();
+    if (!confirmTxt) {
+      try { sessionStorage.removeItem(pendingReconfirmKey); } catch {}
+      return false;
+    }
+    const inputCodNow = queryFirst(SELECTORS.codigoInput, true);
+    const codEnCampo = inputCodNow ? String(inputCodNow.value || '').trim().toUpperCase() : '';
+    const codEsperado = String(pending.codigo || '').trim().toUpperCase();
+    if (!codEnCampo || (codEsperado && codEnCampo !== codEsperado && !confirmTxt.includes(codEsperado))) {
+      try { sessionStorage.removeItem(pendingReconfirmKey); } catch {}
+      return false;
+    }
+    const btnRetryAgregar = queryFirst(SELECTORS.btnAgregarExamen, true);
+    const btnRetryGrabar = queryFirst(SELECTORS.btnGrabar, true);
+    const btnReconfirm = (btnRetryAgregar && !btnRetryAgregar.disabled)
+      ? btnRetryAgregar
+      : ((btnRetryGrabar && !btnRetryGrabar.disabled) ? btnRetryGrabar : null);
+    if (!btnReconfirm) return false;
+
+    try {
+      sessionStorage.setItem(pendingReconfirmKey, JSON.stringify({ ...pending, tried: true, ts: Date.now() }));
+    } catch {}
+    debugLog('AUTO_RECONFIRM_POSTLOAD', `cod=${codEsperado} btn=${btnReconfirm.name || btnReconfirm.value}`);
+    showToast(`ℹ️ [${codEsperado}] ya tenía resultado previo · confirmando 2.º clic`, 'info');
+    playSound('click');
+    hacerClicRobusto(btnReconfirm);
+
+    const prevGridSize = obtenerCodigosGrabadosSGSS().size;
+    const deadline = performance.now() + 6000;
+    while (performance.now() < deadline) {
+      if (isPageUnloading || !getActivo()) return true;
+      const curSet = obtenerCodigosGrabadosSGSS();
+      if ((codEsperado && curSet.has(codEsperado)) || curSet.size > prevGridSize) break;
+      const curCodEl = queryFirst(SELECTORS.codigoInput, true);
+      if (curCodEl && !String(curCodEl.value || '').trim()) break;
+      await wait(45);
+    }
+    try { sessionStorage.removeItem(pendingReconfirmKey); } catch {}
+    return false;
+  }
+
   async function ejecutar() {
     if (!getActivo()) return;
+    const reconfirmHandled = await intentarReconfirmacionTrasRecarga();
+    if (reconfirmHandled || isPageUnloading || !getActivo()) return;
     const queue = getExecutionQueue();
     const stepIdx = getStepIdx();
 
@@ -1764,6 +1883,7 @@
       sessionStorage.removeItem(STORAGE.activo);
       sessionStorage.removeItem(STORAGE.queue);
       sessionStorage.removeItem(FAILED_SET_KEY);
+      try { sessionStorage.removeItem(`al_reconfirm_${TID}`); } catch {}
       ignorarGrillaSGSS = false;
       lastErrorIdx = -1;
       const okCount = Math.max(0, queue.length - failedList.length);
