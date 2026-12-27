@@ -82,9 +82,14 @@
 - [x] **Safari / iOS en `ntfy.html`:** en iPhone/iPad oculta `ntfy://` (no soportado por la app oficial iOS), promueve **Copiar canal** con respaldo `execCommand('copy')` y muestra guía específica.
 - [x] **Logos limpios desde SVG:** regenerados `logo-512.png`, `icon128.png`, `icon48.png`, `icon16.png` y `favicon.ico` sin estrellas ni manchas de borrado en la trama holográfica.
 
-## Fase 15 — Filtro de Vista Histórica, Auto-Confirmación en Laboratorio y QR de Yape (v3.0.4 — Completada)
+## Fase 15 — Filtro de Vista Histórica y Auto-Confirmación en Laboratorio (v3.0.4 — Completada)
 - [x] **Auto-Receta:** excluida explícitamente la vista `hviewatenactmed` y restringido el montaje histórico de solo lectura únicamente a `hrecetaregmed` (mantiene las pantallas editables habituales intactas).
 - [x] **Auto-Laboratorio / Auto-Imágenes:** detección automática de la advertencia `#TXB_MSG` (*"Se encontró este código de examen... presionando nuevamente el botón 'Grabar'"*) con segundo clic automático (compatible con AJAX y recarga POST) sin detener ni marcar como error el examen.
-- [x] **Apoyo voluntario (Yape / Ko-fi):** añadido código QR de Yape recortado y limpio (`icons/yape-qr.png`, sin número de teléfono) en `README.md`, `index.html` y `manual.html#about-me`, con enlace discreto en el pie del popup.
+
+## Fase 16 — Blindaje de Pantallas en Auto-Receta, Suite NLP y FAQ (v3.0.5 — Completada)
+- [x] **Auto-Receta (exclusión de Epicrisis y vistas no editables):** se exige que `MATCOD` sea un campo visible y editable acompañado de controles reales de prescripción (`CANTSOL`/`SOLMADCAN`/`DIASCAN`/`BTNCONFMAT`), eliminando la coincidencia genérica con `a[onclick*="EENTER"]` y excluyendo explícitamente `hepicris*`, `hatencmed`, `hatenceme`, `hbusatentopico`, `hregalt`, `hintercon` y `hinform`.
+- [x] **Suite NLP clínica en pruebas automáticas y CI (`tests/test_nlp.js`):** integradas 34 pruebas de regresión sobre `modules/auto-receta.js` y el petitorio local de 2,584 ítems (posología, fracciones, mezclas electrolíticas, protección LASA, órdenes de piso y seguridad ante cambio de paciente) dentro de `tests/run_all.py` y GitHub Actions.
+- [x] **Manual de usuario (`manual.html`):** incorporada la sección **11. Preguntas frecuentes (FAQ)** con preguntas desplegables indexadas en el buscador lateral.
+
 
 

@@ -65,7 +65,10 @@
     return __mv3AssetsPromise;
   }
   function __getResourceText(name) {
-    if (name === 'PETITORIO_JSON' && __mv3Assets.petitorio) return __mv3Assets.petitorio;
+    if (name === 'PETITORIO_JSON') {
+      if (__mv3Assets.petitorio) return __mv3Assets.petitorio;
+      if (typeof globalThis !== 'undefined' && globalThis.__AR_TEST_PETITORIO__) return globalThis.__AR_TEST_PETITORIO__;
+    }
     if (name === 'ICONOS_JSON' && __mv3Assets.iconos) return __mv3Assets.iconos;
     if (name === 'SKINS_CSS' && __mv3Assets.skins) return __mv3Assets.skins;
     if (name === 'PRESETS_JSON' && __mv3Assets.presets) return __mv3Assets.presets;
@@ -5227,7 +5230,7 @@
         App.UI.renderLista();
         App.UI.actualizarBotonInicioSegunSGSS(clonados);
         App.UI.playSound('done');
-        const esSoloLectura = !App.Engine.getCampo('MATCOD');
+        const esSoloLectura = !esInputRecetaVisible(App.Engine.getCampo('MATCOD'));
         App.UI.notificarEstadoTemporal(
           esSoloLectura
             ? `${clonados.length} clonados a BORRADOR · abre una receta nueva para cargar`
@@ -5441,7 +5444,7 @@
 
       function iniciarSecuenciaSegura(panelRef) {
         App.UI.hideAutocomplete();
-        if (!App.Engine.getCampo('MATCOD')) {
+        if (!esInputRecetaVisible(App.Engine.getCampo('MATCOD'))) {
           App.UI.playSound('pop');
           App.UI.notificarEstadoTemporal('Solo lectura · abre una receta nueva para cargar este BORRADOR');
           return;
@@ -5602,7 +5605,7 @@
 
   function aplicarHandoffRerecetarSiAplica(forceFromEvent = false) {
     if (!uiHydrated || isPageUnloading) return false;
-    if (!App.Engine.getCampo('MATCOD')) return false;
+    if (!esInputRecetaVisible(App.Engine.getCampo('MATCOD'))) return false;
     if (App.State.getActivo()) return false;
     let payload = null;
     try {
@@ -5684,9 +5687,20 @@
     });
   }
 
+  const RUTAS_NO_RECETA_RE = /hbusmatselreccas|hsolexaaux|hviewatenact|hepicris|hbusatentopico|hatencmed|hatenceme|hregalt|hintercon|hinform/i;
+
+  function esInputRecetaVisible(el) {
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag && tag !== 'INPUT') return false;
+    const type = String(el.type || 'text').toLowerCase();
+    if (type === 'hidden') return false;
+    return el.offsetParent !== null;
+  }
+
   function tieneTablaRecetaHistorica() {
     const path = location.pathname || '';
-    if (/hbusmatselreccas|hsolexaaux|hviewatenact/i.test(path)) return false;
+    if (RUTAS_NO_RECETA_RE.test(path)) return false;
     if (document.querySelector('#_CPSCOD, input[id$="_SOLEXDCPSCOD"], #_SOLEXATIPEXACOD')) return false;
     // Mostrar en vista histórica de solo lectura únicamente en hrecetaregmed
     if (!/hrecetaregmed/i.test(path)) return false;
@@ -5714,31 +5728,44 @@
   }
 
   function esPantallaRecetaValida() {
-    if (/hbusmatselreccas|hsolexaaux|hviewatenact/i.test(location.pathname || '')) return false;
+    const path = location.pathname || '';
+    if (RUTAS_NO_RECETA_RE.test(path)) return false;
     // Evitar montar en pantallas de Exámenes Auxiliares (Patología Clínica / Imagenología / Anatomía Patológica)
     if (document.querySelector('#_CPSCOD, input[id$="_SOLEXDCPSCOD"], #_SOLEXATIPEXACOD')) return false;
-    // Evitar montar en popups de búsqueda que solo tienen _MATCOD/_MATDES + BTN_CANCEL
-    const tieneCantidadODias = Boolean(
-      App.Engine.getCampo('CANTSOL') ||
-      App.Engine.getCampo('SOLMADCAN') ||
-      App.Engine.getCampo('DIASCAN') ||
+    // Exigir un campo MATCOD visible/editable más controles reales de receta (evita Epicrisis, vistas resumen y popups con EENTER genérico)
+    const tieneMatCodVisible = esInputRecetaVisible(App.Engine.getCampo('MATCOD'));
+    const tieneCantidadODias = [
+      App.Engine.getCampo('CANTSOL'),
+      App.Engine.getCampo('SOLMADCAN'),
+      App.Engine.getCampo('DIASCAN'),
       App.Engine.getCampo('SOLMADDIASCAN')
+    ].some(esInputRecetaVisible);
+    const tieneBtnGrabarReceta = Boolean(
+      document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"]')
     );
-    const tieneGrabarOEenter = Boolean(
-      document.querySelector('input[name="BTNCONFMAT"], input[value="Graba Medicina"], a[onclick*="EENTER"]')
-    );
-    return tieneCantidadODias || tieneGrabarOEenter || tieneTablaRecetaHistorica();
+    return (tieneMatCodVisible && (tieneCantidadODias || tieneBtnGrabarReceta)) || tieneTablaRecetaHistorica();
   }
 
   async function init() {
     try {
       const rs = App.State.getRunState();
+      const path = location.pathname || '';
+      if (RUTAS_NO_RECETA_RE.test(path)) {
+        if (rs.status === 'RUNNING') App.State.resetRunState();
+        return;
+      }
+
       let camCod = App.Engine.getCampo('MATCOD');
+      if (camCod && !esInputRecetaVisible(camCod)) camCod = null;
 
       // Si MATCOD tarda en montarse en SGSS (en corrida activa o carga inicial lenta), esperar antes de desistir
       if (!camCod && !tieneTablaRecetaHistorica()) {
         camCod = await App.Engine.waitForCondition(
-          () => App.Engine.getCampo('MATCOD') || (tieneTablaRecetaHistorica() ? '__HIST__' : null),
+          () => {
+            const el = App.Engine.getCampo('MATCOD');
+            if (esInputRecetaVisible(el)) return el;
+            return tieneTablaRecetaHistorica() ? '__HIST__' : null;
+          },
           { timeoutMs: 2500, pollMs: 35, allowWhenIdle: true }
         );
         if (camCod === '__HIST__') camCod = null;

@@ -110,8 +110,24 @@ def check_js_syntax() -> bool:
     return ok
 
 
+def run_nlp_tests() -> bool:
+    print("\n=== 3. Ejecutando pruebas NLP y seguridad clínica de Auto-Receta (Node) ===")
+    node_bin = shutil.which("node")
+    if not node_bin:
+        print("[FAIL] No se encontró 'node' instalado en este equipo.")
+        return False
+
+    nlp_script = Path(__file__).resolve().parent / "test_nlp.js"
+    if not nlp_script.exists():
+        print("[FAIL] No se encontró tests/test_nlp.js.")
+        return False
+
+    res = subprocess.run([node_bin, str(nlp_script)], cwd=str(ROOT))
+    return res.returncode == 0
+
+
 def run_playwright_e2e() -> bool:
-    print("\n=== 3. Ejecutando pruebas en navegador real (Playwright) ===")
+    print("\n=== 4. Ejecutando pruebas en navegador real (Playwright) ===")
     try:
         import playwright  # noqa: F401
     except ImportError:
@@ -131,6 +147,7 @@ def main() -> int:
     results = [
         ("Manifest y JSON", check_json_and_manifest()),
         ("Sintaxis JS", check_js_syntax()),
+        ("Pruebas NLP Auto-Receta", run_nlp_tests()),
     ]
     if not quick:
         results.append(("Pruebas Playwright", run_playwright_e2e()))

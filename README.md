@@ -8,12 +8,13 @@
   Extensión para Chrome, Edge, Firefox, Brave y Opera diseñada para agilizar el flujo de trabajo en el sistema ESSI de EsSalud.<br>
   <a href="https://stanyyer.github.io/essi-tools/">Sitio web</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html">Manual completo</a> ·
-  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.4</a> ·
-  <a href="https://ko-fi.com/stanyyergarcia">Apoyar el proyecto en Ko-fi</a>
+  <a href="https://stanyyer.github.io/essi-tools/manual.html#faq">FAQ</a> ·
+  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.5</a> ·
+  <a href="https://ko-fi.com/stanyyergarcia">Apoyar en Ko-fi</a>
 </p>
 
 <p align="center">
-  <a href="https://ko-fi.com/stanyyergarcia"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Apoyar el proyecto en Ko-fi" height="36"></a>
+  <a href="https://ko-fi.com/stanyyergarcia"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Invitar un café en Ko-fi" height="36"></a>
 </p>
 
 **ESSI Tools** es una extensión gratuita desarrollada en JavaScript nativo (Manifest V3) compatible con navegadores Chromium (Google Chrome, Microsoft Edge, Brave y Opera) y con **Mozilla Firefox**. Su objetivo es reducir la repetición de pasos en la prescripción de recetas, la solicitud de exámenes auxiliares, la redacción de notas clínicas y el seguimiento de pacientes en tópico dentro de `sgss.essalud`.
@@ -23,9 +24,9 @@ El procesamiento ocurre de forma local en el navegador del usuario y no envía h
 ## Cómo instalarla
 
 1. Descargar el paquete correspondiente desde la sección de [Releases](https://github.com/Stanyyer/essi-tools/releases/latest):
-   - `essi-tools-v3.0.4-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
-   - `essi-tools-v3.0.4-firefox.zip` para Mozilla Firefox.
-   - `essi-tools-v3.0.4-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
+   - `essi-tools-v3.0.5-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
+   - `essi-tools-v3.0.5-firefox.zip` para Mozilla Firefox.
+   - `essi-tools-v3.0.5-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
 2. Descomprimir el contenido en una carpeta fija del equipo.
 3. **En Chrome, Edge, Brave u Opera:** abrir `chrome://extensions` o `edge://extensions`, activar **Modo de desarrollador**, pulsar **Cargar descomprimida** y seleccionar la carpeta que contiene `manifest.json`.
 4. **En Firefox:** abrir `about:debugging#/runtime/this-firefox`, pulsar **Cargar complemento temporal** y seleccionar el archivo `manifest.json` dentro del paquete de Firefox.
@@ -46,7 +47,7 @@ Los paquetes personalizados, plantillas de examen físico, textos rápidos progr
 - **Editor de Texto (botón `Editor` o `Ctrl + Espacio`):** se abre desde la pestaña flotante inferior derecha o con teclado dentro de cualquier nota clínica. Incluye listas numeradas y con guiones, rotación de mayúsculas, limpieza de saltos duplicados al pegar, contador de caracteres, visor de saltos ocultos, plantilla SOAP y 9 perfiles de examen físico (Emergencia y Hospitalización) editables y con memoria por estación. Además permite programar hasta 40 **textos rápidos** insertables mediante clic, `Alt + Shift + 1..9` o abreviaturas tipo `;alta` + `Tab`.
 - **Monitor de Tópico:** detecta la llegada de pacientes pendientes en `hbusatentopico` utilizando el número de Acto Médico y distingue el modo *Pendientes* del modo *Atendidos* para evitar falsas alertas. Lee dinámicamente los tópicos del selector de ESSI para adaptarse a distintos hospitales.
 
-El detalle completo de cada función se encuentra en el [Manual de ESSI Tools](https://stanyyer.github.io/essi-tools/manual.html).
+El detalle completo de cada función y las [preguntas frecuentes (FAQ)](https://stanyyer.github.io/essi-tools/manual.html#faq) se encuentran en el [Manual de ESSI Tools](https://stanyyer.github.io/essi-tools/manual.html).
 
 ## Atajos de teclado
 
@@ -75,20 +76,20 @@ Al pulsar **QR**, se genera un código que abre [ntfy.html](https://stanyyer.git
 
 ESSI Tools no tiene servidores propios ni recopila datos personales de pacientes. La sincronización en la nube se limita a paquetes, plantillas, textos rápidos y preferencias de interfaz mediante `chrome.storage.sync`. Los detalles completos se encuentran en [PRIVACY.md](PRIVACY.md).
 
-## Apoyar el proyecto (Yape / Ko-fi)
+## Apoyar el proyecto (Buy Me a Coffee / Yape)
 
-ESSI Tools es gratuito y se mantiene de forma independiente. Si la extensión te ahorra tiempo en guardia o consulta, puedes apoyar el proyecto de manera **100 % voluntaria** (no desbloquea funciones ni limita el uso gratuito). Los aportes se destinan al registro único en **Chrome Web Store**, al mantenimiento de los catálogos locales y a la compatibilidad continua con Chrome, Edge y Firefox.
+ESSI Tools es gratuito y de código abierto. Si deseas invitar un café y apoyar el desarrollo y mantenimiento independiente del proyecto, puedes realizar una donación **100 % voluntaria** (no desbloquea funciones ni limita el uso gratuito). Los aportes ayudan a cubrir el registro en **Chrome Web Store**, el mantenimiento de los catálogos locales y la compatibilidad continua con Chrome, Edge y Firefox.
 
 <p align="center">
   <img src="icons/yape-qr.png" alt="Código QR de Yape para apoyar ESSI Tools" width="190">
 </p>
 <p align="center">
-  <strong>Yape / Plin (Perú)</strong> · También puedes apoyar de forma internacional en <a href="https://ko-fi.com/stanyyergarcia"><strong>ko-fi.com/stanyyergarcia</strong></a>
+  <strong>Yape / Plin (Perú)</strong> · Donación internacional en <a href="https://ko-fi.com/stanyyergarcia"><strong>ko-fi.com/stanyyergarcia</strong></a>
 </p>
 
 <p align="center">
   <a href="https://ko-fi.com/stanyyergarcia">
-    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Apoyar el proyecto en Ko-fi" height="44">
+    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Invitar un café en Ko-fi" height="44">
   </a>
 </p>
 
@@ -96,10 +97,10 @@ ESSI Tools es gratuito y se mantiene de forma independiente. Si la extensión te
 
 ```text
 .
-├── manifest.json            # Configuración MV3 base (v3.0.4)
+├── manifest.json            # Configuración MV3 base (v3.0.5)
 ├── background.js            # Service Worker: ntfy por tópico/turno, sync en la nube y apertura de manual
 ├── popup.html / popup.js    # Panel global, selector de tópico, QR, respaldo y sincronización
-├── manual.html / .css / .js # Manual en formato biblioteca con índice lateral y sección del autor
+├── manual.html / .css / .js # Manual en formato biblioteca con índice lateral, FAQ y sección del autor
 ├── index.html               # Página pública para GitHub Pages
 ├── ntfy.html                # Página puente móvil para abrir o copiar el canal ntfy
 ├── favicon.ico              # Icono multi-resolución (16×16 y 48×48)

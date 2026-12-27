@@ -148,6 +148,35 @@ def create_mock_site(mock_dir: Path) -> None:
         encoding="utf-8",
     )
 
+    # 3c. Epicrisis y vista clínica genérica con _MATCOD oculto + EENTER (NO deben montar Auto-Receta)
+    (servlet_dir / "hepicrisis").write_text(
+        """<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Epicrisis</title></head>
+<body>
+  <input type="hidden" id="_MATCOD" name="_MATCOD" value="">
+  <a href="#" onclick="gx.evt.execEvt('EENTER',this);">Buscar</a>
+  <table>
+    <tr><th>Código</th><th>Descripción</th><th>Cantidad</th></tr>
+    <tr><td>010050035</td><td>PARACETAMOL 500 MG</td><td>6,00</td></tr>
+  </table>
+</body>
+</html>""",
+        encoding="utf-8",
+    )
+
+    (servlet_dir / "hresumen_clinico").write_text(
+        """<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Resumen Clínico</title></head>
+<body>
+  <input type="hidden" id="_MATCOD" name="_MATCOD" value="">
+  <a href="#" onclick="gx.evt.execEvt('EENTER',this);">Buscar</a>
+</body>
+</html>""",
+        encoding="utf-8",
+    )
+
     # 4. Monitor de Tópico con radios Pendientes/Atendidos en el mismo <td>
     (servlet_dir / "hbusatentopico").write_text(
         """<!doctype html>
@@ -413,25 +442,29 @@ def main() -> int:
             assert "omitidos" not in btn_smart_txt.lower(), f"El examen no debió omitirse: {btn_smart_txt}"
             print(f"[PASS] Auto-Lab: advertencia #TXB_MSG confirmada automáticamente ({grabar_clicks} clics en Grabar)")
 
-            # 4d. Auto-Receta NO debe montarse en hviewatenactmed
-            hv = ctx.new_page()
-            hv.set_viewport_size({"width": 1280, "height": 800})
-            hv.on("pageerror", lambda e: errors.append(f"hviewatenactmed: {e}"))
-            hv.goto(f"{base_url}/sgss/servlet/hviewatenactmed", wait_until="networkidle")
-            hv.wait_for_timeout(1200)
-            assert hv.locator("#ar-panel").count() == 0, "Auto-Receta no debe mostrarse en hviewatenactmed"
-            print("[PASS] Auto-Receta: oculta correctamente en hviewatenactmed")
+            # 4d. Auto-Receta NO debe montarse en hviewatenactmed, hepicrisis ni pantallas con _MATCOD oculto
+            for non_rec_route in ("hviewatenactmed", "hepicrisis", "hresumen_clinico"):
+                hv = ctx.new_page()
+                hv.set_viewport_size({"width": 1280, "height": 800})
+                hv.on("pageerror", lambda e, r=non_rec_route: errors.append(f"{r}: {e}"))
+                hv.goto(f"{base_url}/sgss/servlet/{non_rec_route}", wait_until="networkidle")
+                hv.wait_for_timeout(1200)
+                assert hv.locator("#ar-panel").count() == 0, f"Auto-Receta no debe mostrarse en {non_rec_route}"
+                hv.close()
+            print("[PASS] Auto-Receta: oculta correctamente en hviewatenactmed, hepicrisis y vistas no editables")
 
-            # 4e. Manual y QR de Yape cargan correctamente sin errores
+            # 4e. Manual: sección FAQ y QR de Yape cargan correctamente sin errores
             man = ctx.new_page()
-            man.goto(f"chrome-extension://{ext_id}/manual.html#about-me", wait_until="load")
+            man.goto(f"chrome-extension://{ext_id}/manual.html#faq", wait_until="load")
             man.wait_for_timeout(300)
+            faq_count = man.locator("#faq details.faq-item").count()
+            assert faq_count >= 6, f"Se esperaban >= 6 preguntas frecuentes en #faq, encontradas: {faq_count}"
             qr_ok = man.evaluate("""() => {
                 const img = document.querySelector('#about-me img[src="icons/yape-qr.png"]');
-                return Boolean(img && img.complete && img.naturalWidth > 0);
+                return Boolean(img && img.complete && img.naturalWidth >= 600);
             }""")
-            assert qr_ok, "icons/yape-qr.png no cargó correctamente en manual.html"
-            print("[PASS] Manual: código QR de Yape cargado correctamente")
+            assert qr_ok, "icons/yape-qr.png no cargó en alta resolución en manual.html"
+            print(f"[PASS] Manual: sección FAQ ({faq_count} ítems) y recursos cargados correctamente")
 
             # 5. Monitor de Tópico: radios compartidos Pendientes -> Atendidos -> Pendientes
             mon = ctx.new_page()
