@@ -114,16 +114,35 @@ def create_mock_site(mock_dir: Path) -> None:
         encoding="utf-8",
     )
 
-    # 3. Solicitud de Patología Clínica (Auto-Laboratorio)
+    # 3. Solicitud de Patología Clínica (Auto-Laboratorio) con advertencia #TXB_MSG de resultado previo
     (servlet_dir / "hsolexaauxformhosemev2").write_text(
         """<!doctype html>
 <html lang="es">
 <head><meta charset="utf-8"><title>Patología Clínica</title></head>
 <body>
+  <div>SOLICITUD DE EXAMENES AUXILIARES HOSPITALIZACION - PATOLOGIA CLINICA</div>
   <input type="hidden" id="_SOLEXATIPEXACOD" value="2">
   <input id="_CPSCOD" name="_CPSCOD" value="">
-  <input id="_CPSDES" name="_CPSDES" value="">
-  <input type="button" name="BTNAGREGAR" value="Agregar Examen">
+  <img id="BUSDESCODIGO" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="18" height="18" alt="Validar" style="cursor:pointer;" onclick="if(document.getElementById('_CPSCOD').value==='82251'){ document.getElementById('span__CPSDES').textContent='BILIRRUBINA; TOTAL Y DIRECTA'; }">
+  <span id="span__CPSDES"></span>
+  <span id="TXB_MSG" class="TextBlock" style="display:none;color:#FF0000;font-weight:bold;"></span>
+  <input type="button" name="BTN_GRABAR" id="BTN_GRABAR" value="Grabar" onclick="window.__grabarClicks=(window.__grabarClicks||0)+1; var cod=document.getElementById('_CPSCOD'); var msg=document.getElementById('TXB_MSG'); if(window.__grabarClicks===1 && cod.value==='82251'){ document.getElementById('span__CPSDES').textContent='BILIRRUBINA; TOTAL Y DIRECTA'; msg.textContent='Se encontró este código de examen: (82251) con resultado de fecha 01/01/2026 10:00:00 en la solicitud 000123,debe confirmar si desea volver a solicitar el mismo examen presionando nuevamente el botón &quot;Grabar&quot;'; msg.style.display='inline'; } else if(window.__grabarClicks>=2){ msg.style.display='none'; cod.value=''; }">
+</body>
+</html>""",
+        encoding="utf-8",
+    )
+
+    # 3b. Visualiza Atenciones del Acto Médico (NO debe montar Auto-Receta aunque haya tabla similar)
+    (servlet_dir / "hviewatenactmed").write_text(
+        """<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Visualiza Atenciones del Acto medico</title></head>
+<body>
+  <input type="hidden" name="W0010_CMPPGM" value="hwcmedrecetadosmod">
+  <table>
+    <tr><th>Código</th><th>Descripción</th><th>Cantidad</th></tr>
+    <tr><td>010400009</td><td>CAPTOPRIL 25 MG</td><td>3,00</td></tr>
+  </table>
 </body>
 </html>""",
         encoding="utf-8",
@@ -351,6 +370,68 @@ def main() -> int:
             }""")
             assert al_menu_info["hasImg"] and "⚡" not in al_menu_info["text"], f"Menú Lab sin icono 3D: {al_menu_info}"
             print(f"[PASS] Auto-Lab: asa inferior izquierda ({round(al_resize['panelW'])} -> {new_al_w}px) y rayo 3D")
+
+            # 4c. Auto-Lab: advertencia #TXB_MSG de resultado previo -> 2.º clic automático en Grabar
+            lab.locator("#al-menu-close").click()
+            lab.wait_for_timeout(150)
+            lab.evaluate("""() => {
+                const cod = document.getElementById('_CPSCOD');
+                if (cod) cod.value = '';
+                const inp = document.querySelector('#al-lista input[data-kind="codigo"], #al-lista .al-cod-input, #al-lista input[type="text"]');
+                if (inp) {
+                    inp.value = '82251';
+                    inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    inp.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }""")
+            lab.wait_for_timeout(200)
+            # Asegurar que el ítem 82251 esté en la lista actual si el selector del editor difiere
+            lab_items = lab.evaluate("""() => {
+                const k = Object.keys(localStorage).find(x => x === 'al_custom_packs');
+                const sk = Object.keys(sessionStorage).find(x => x.startsWith('al_items_'));
+                return sk ? JSON.parse(sessionStorage.getItem(sk)) : null;
+            }""")
+            if not lab_items or not any(str(x.get("codigo", "")) == "82251" for x in lab_items):
+                lab.evaluate("""() => {
+                    const sk = Object.keys(sessionStorage).find(x => x.startsWith('al_items_'));
+                    const arr = [{ codigo: '82251', nombre: 'BILIRRUBINA; TOTAL Y DIRECTA', indicacion: '', omitido: false }];
+                    if (sk) sessionStorage.setItem(sk, JSON.stringify(arr));
+                    localStorage.setItem('al_custom_packs', JSON.stringify({ '⚡ TEMP': arr }));
+                }""")
+                lab.reload(wait_until="networkidle")
+                lab.wait_for_selector("#al-panel", timeout=10000)
+                if lab.locator("#al-panel.al-minimized").count() > 0:
+                    lab.locator("#al-mini-bolt").click()
+                    lab.wait_for_timeout(200)
+            lab.locator("#al-btn-smart").click()
+            lab.wait_for_timeout(2200)
+            grabar_clicks = lab.evaluate("() => window.__grabarClicks || 0")
+            cod_after = lab.evaluate("() => document.getElementById('_CPSCOD').value")
+            btn_smart_txt = lab.locator("#al-btn-smart").inner_text()
+            assert grabar_clicks == 2, f"Se esperaban 2 clics automáticos en Grabar por #TXB_MSG, hubo {grabar_clicks}"
+            assert cod_after == "", f"El campo _CPSCOD no se limpió tras el 2.º clic: {cod_after}"
+            assert "omitidos" not in btn_smart_txt.lower(), f"El examen no debió omitirse: {btn_smart_txt}"
+            print(f"[PASS] Auto-Lab: advertencia #TXB_MSG confirmada automáticamente ({grabar_clicks} clics en Grabar)")
+
+            # 4d. Auto-Receta NO debe montarse en hviewatenactmed
+            hv = ctx.new_page()
+            hv.set_viewport_size({"width": 1280, "height": 800})
+            hv.on("pageerror", lambda e: errors.append(f"hviewatenactmed: {e}"))
+            hv.goto(f"{base_url}/sgss/servlet/hviewatenactmed", wait_until="networkidle")
+            hv.wait_for_timeout(1200)
+            assert hv.locator("#ar-panel").count() == 0, "Auto-Receta no debe mostrarse en hviewatenactmed"
+            print("[PASS] Auto-Receta: oculta correctamente en hviewatenactmed")
+
+            # 4e. Manual y QR de Yape cargan correctamente sin errores
+            man = ctx.new_page()
+            man.goto(f"chrome-extension://{ext_id}/manual.html#about-me", wait_until="load")
+            man.wait_for_timeout(300)
+            qr_ok = man.evaluate("""() => {
+                const img = document.querySelector('#about-me img[src="icons/yape-qr.png"]');
+                return Boolean(img && img.complete && img.naturalWidth > 0);
+            }""")
+            assert qr_ok, "icons/yape-qr.png no cargó correctamente en manual.html"
+            print("[PASS] Manual: código QR de Yape cargado correctamente")
 
             # 5. Monitor de Tópico: radios compartidos Pendientes -> Atendidos -> Pendientes
             mon = ctx.new_page()

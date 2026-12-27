@@ -5685,13 +5685,15 @@
   }
 
   function tieneTablaRecetaHistorica() {
-    if (/hbusmatselreccas|hsolexaaux/i.test(location.pathname || '')) return false;
+    const path = location.pathname || '';
+    if (/hbusmatselreccas|hsolexaaux|hviewatenact/i.test(path)) return false;
     if (document.querySelector('#_CPSCOD, input[id$="_SOLEXDCPSCOD"], #_SOLEXATIPEXACOD')) return false;
+    // Mostrar en vista histórica de solo lectura únicamente en hrecetaregmed
+    if (!/hrecetaregmed/i.test(path)) return false;
     if (document.querySelector('input[name$="_CMPPGM"][value*="medrecetados" i], input[name$="_CMPPGM"][value*="receta" i]')) {
       return true;
     }
-    if (/hreceta|hregreceta|hconreceta|hverreceta/i.test(location.pathname || '') &&
-        document.querySelector('span[id*="MATDES_"], span[id*="MATCOD_"], table[id*="TABLE1"], table[id*="GRID"], table[id*="MIGRILLA"]')) {
+    if (document.querySelector('span[id*="MATDES_"], span[id*="MATCOD_"], table[id*="TABLE1"], table[id*="GRID"], table[id*="MIGRILLA"]')) {
       return true;
     }
     const tables = document.querySelectorAll('table');
@@ -5712,7 +5714,7 @@
   }
 
   function esPantallaRecetaValida() {
-    if (/hbusmatselreccas|hsolexaaux/i.test(location.pathname || '')) return false;
+    if (/hbusmatselreccas|hsolexaaux|hviewatenact/i.test(location.pathname || '')) return false;
     // Evitar montar en pantallas de Exámenes Auxiliares (Patología Clínica / Imagenología / Anatomía Patológica)
     if (document.querySelector('#_CPSCOD, input[id$="_SOLEXDCPSCOD"], #_SOLEXATIPEXACOD')) return false;
     // Evitar montar en popups de búsqueda que solo tienen _MATCOD/_MATDES + BTN_CANCEL

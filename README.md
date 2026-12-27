@@ -8,7 +8,7 @@
   Extensión para Chrome, Edge, Firefox, Brave y Opera diseñada para agilizar el flujo de trabajo en el sistema ESSI de EsSalud.<br>
   <a href="https://stanyyer.github.io/essi-tools/">Sitio web</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html">Manual completo</a> ·
-  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.3</a> ·
+  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.4</a> ·
   <a href="https://ko-fi.com/stanyyergarcia">Apoyar el proyecto en Ko-fi</a>
 </p>
 
@@ -23,9 +23,9 @@ El procesamiento ocurre de forma local en el navegador del usuario y no envía h
 ## Cómo instalarla
 
 1. Descargar el paquete correspondiente desde la sección de [Releases](https://github.com/Stanyyer/essi-tools/releases/latest):
-   - `essi-tools-v3.0.3-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
-   - `essi-tools-v3.0.3-firefox.zip` para Mozilla Firefox.
-   - `essi-tools-v3.0.3-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
+   - `essi-tools-v3.0.4-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
+   - `essi-tools-v3.0.4-firefox.zip` para Mozilla Firefox.
+   - `essi-tools-v3.0.4-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
 2. Descomprimir el contenido en una carpeta fija del equipo.
 3. **En Chrome, Edge, Brave u Opera:** abrir `chrome://extensions` o `edge://extensions`, activar **Modo de desarrollador**, pulsar **Cargar descomprimida** y seleccionar la carpeta que contiene `manifest.json`.
 4. **En Firefox:** abrir `about:debugging#/runtime/this-firefox`, pulsar **Cargar complemento temporal** y seleccionar el archivo `manifest.json` dentro del paquete de Firefox.
@@ -75,9 +75,16 @@ Al pulsar **QR**, se genera un código que abre [ntfy.html](https://stanyyer.git
 
 ESSI Tools no tiene servidores propios ni recopila datos personales de pacientes. La sincronización en la nube se limita a paquetes, plantillas, textos rápidos y preferencias de interfaz mediante `chrome.storage.sync`. Los detalles completos se encuentran en [PRIVACY.md](PRIVACY.md).
 
-## Apoyar el proyecto en Ko-fi
+## Apoyar el proyecto (Yape / Ko-fi)
 
-ESSI Tools es gratuito y se mantiene de forma independiente. Si la extensión te ahorra tiempo en guardia o consulta, puedes apoyar el proyecto de manera voluntaria en Ko-fi. Los aportes se destinan al registro único en **Chrome Web Store**, al mantenimiento de los catálogos locales y a la compatibilidad continua con Chrome, Edge y Firefox.
+ESSI Tools es gratuito y se mantiene de forma independiente. Si la extensión te ahorra tiempo en guardia o consulta, puedes apoyar el proyecto de manera **100 % voluntaria** (no desbloquea funciones ni limita el uso gratuito). Los aportes se destinan al registro único en **Chrome Web Store**, al mantenimiento de los catálogos locales y a la compatibilidad continua con Chrome, Edge y Firefox.
+
+<p align="center">
+  <img src="icons/yape-qr.png" alt="Código QR de Yape para apoyar ESSI Tools" width="190">
+</p>
+<p align="center">
+  <strong>Yape / Plin (Perú)</strong> · También puedes apoyar de forma internacional en <a href="https://ko-fi.com/stanyyergarcia"><strong>ko-fi.com/stanyyergarcia</strong></a>
+</p>
 
 <p align="center">
   <a href="https://ko-fi.com/stanyyergarcia">
@@ -85,15 +92,11 @@ ESSI Tools es gratuito y se mantiene de forma independiente. Si la extensión te
   </a>
 </p>
 
-<p align="center">
-  <a href="https://ko-fi.com/stanyyergarcia"><strong>ko-fi.com/stanyyergarcia</strong></a>
-</p>
-
 ## Estructura del proyecto
 
 ```text
 .
-├── manifest.json            # Configuración MV3 base (v3.0.3)
+├── manifest.json            # Configuración MV3 base (v3.0.4)
 ├── background.js            # Service Worker: ntfy por tópico/turno, sync en la nube y apertura de manual
 ├── popup.html / popup.js    # Panel global, selector de tópico, QR, respaldo y sincronización
 ├── manual.html / .css / .js # Manual en formato biblioteca con índice lateral y sección del autor
