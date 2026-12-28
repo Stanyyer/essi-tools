@@ -26,7 +26,7 @@ INCLUDE_FILES = [
     'ntfy.html',
     'favicon.ico',
 ]
-INCLUDE_DIRS = ['modules', 'data', 'icons']
+INCLUDE_DIRS = ['modules', 'data', 'icons', '_locales']
 DEV_ORIGINS = (
     'http://localhost/*',
     'http://127.0.0.1/*',
@@ -93,6 +93,10 @@ def verify_zip(zip_path, prefix=''):
         manifest = json.loads(zf.read(m_name).decode('utf-8'))
         for fn in INCLUDE_FILES:
             assert (prefix + fn) in names, f'Falta {prefix + fn} en {zip_path}'
+        def_loc = manifest.get('default_locale')
+        if def_loc:
+            loc_file = f'{prefix}_locales/{def_loc}/messages.json'
+            assert loc_file in names, f'Falta {loc_file} en {zip_path}'
         return len(names), os.path.getsize(zip_path), manifest
 
 

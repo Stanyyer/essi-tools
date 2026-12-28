@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "ESSI Tools",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Browser extension to streamline prescriptions, lab/imaging orders, clinical notes, and triage tracking in EsSalud ESSI.",
+    "description": "Short description shown in the browser and extension stores"
+  }
+}
