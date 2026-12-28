@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '3.0.7';
+  const APP_VERSION = '3.0.8';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)
@@ -499,9 +499,15 @@
   const ALIAS_CLINICOS = IS_IMG
     ? {
         'RX': ['RADIOLOG', 'RADIOGRAF', 'RAYOS X', 'RX'],
+        'RXTX': ['RADIOLOG', 'RADIOGRAF', 'RX DE TORAX', 'TORAX'],
+        'RXTORAX': ['RADIOLOG', 'RADIOGRAF', 'RX DE TORAX', 'TORAX'],
         'RAD': ['RADIOLOG', 'RADIOGRAF'],
-        'ECO': ['ECOGRAF'],
+        'ECO': ['ECOGRAF', 'ECOENCEFALOGRAF'],
         'USG': ['ECOGRAF', 'ULTRASON'],
+        'ECOTRANSFONTANELAR': ['ECOENCEFALOGRAF', 'TRANSFONTANELAR'],
+        'TRANSFONTANELAR': ['ECOENCEFALOGRAF', 'TRANSFONTANELAR'],
+        'ECOCARDIO': ['ECOCARDIOGRAF'],
+        'ETT': ['ECOCARDIOGRAF', 'TRANSTORACICA'],
         'TAC': ['TOMOGRAF', 'ANGIO TAC'],
         'TC': ['TOMOGRAF', 'ANGIO TAC'],
         'TEM': ['TOMOGRAF', 'ANGIO TAC'],
@@ -525,32 +531,54 @@
     : {
         'HEMO': ['HEMOGRAMA'],
         'HGMA': ['HEMOGRAMA'],
+        'HMG': ['HEMOGRAMA'],
         'HM': ['HEMOGRAMA'],
         'HB': ['HEMOGLOBINA'],
+        'HTO': ['HEMATOCRITO'],
+        'PLQ': ['PLAQUETA', 'HEMOGRAMA'],
+        'PLAQ': ['PLAQUETA', 'HEMOGRAMA'],
+        'HGT': ['TIRA REACTIVA', 'GLUCOSA'],
+        'HEMOGLUCOTEST': ['TIRA REACTIVA', 'GLUCOSA'],
+        'HEMOGLUCOSTEST': ['TIRA REACTIVA', 'GLUCOSA'],
         'HBA1C': ['GLICOSILADA', 'GLUCOSILADA'],
         'GLU': ['GLUCOSA'],
         'CREA': ['CREATININA'],
+        'CR': ['CREATININA'],
         'UREA': ['UREICO', 'UREA'],
         'BUN': ['UREICO'],
         'PCR': ['PROTEINA C REACTIVA'],
+        'PCT': ['PROCALCITONINA'],
         'VSG': ['SEDIMENTACION'],
-        'AGA': ['GASES ARTERIALES', 'GASOMETRIA'],
+        'AGA': ['GASES ARTERIALES', 'GASES EN SANGRE', 'GASOMETRIA'],
+        'LAC': ['LACTATO'],
+        'LACTATO': ['LACTATO'],
         'TGO': ['ASPARTATO', 'TGO'],
         'AST': ['ASPARTATO', 'AST'],
         'TGP': ['ALANINO', 'TGP'],
         'ALT': ['ALANINO', 'ALT'],
-        'FA': ['FOSFATASA ALCALINA'],
-        'BT': ['BILIRRUBINA'],
+        'FA': ['FOSFATASA, ALCALINA', 'FOSFATASA ALCALINA'],
+        'BT': ['BILIRRUBINA; TOTAL', 'BILIRRUBINA'],
+        'BD': ['BILIRRUBINA; DIRECTA', 'BILIRRUBINA'],
+        'BI': ['BILIRRUBINA; TOTAL Y DIRECTA', 'BILIRRUBINA'],
+        'BF': ['BILIRRUBINA; TOTAL Y DIRECTA', 'BILIRRUBINA'],
+        'BILIRRUBINAS': ['BILIRRUBINA; TOTAL Y DIRECTA', 'BILIRRUBINA'],
         'TP': ['PROTROMBINA'],
         'INR': ['PROTROMBINA'],
         'TTP': ['TROMBOPLASTINA'],
-        'ORINA': ['EXAMEN COMPLETO DE ORINA', 'ANALISIS DE ORINA'],
-        'ECO': ['EXAMEN COMPLETO DE ORINA'],
-        'EGO': ['EXAMEN COMPLETO DE ORINA', 'ANALISIS DE ORINA'],
-        'NA': ['SODIO'],
-        'K': ['POTASIO'],
-        'CL': ['CLORO'],
-        'ELP': ['ELECTROLITOS'],
+        'ORINA': ['ANALISIS DE ORINA', 'EXAMEN COMPLETO DE ORINA'],
+        'ECO': ['ANALISIS DE ORINA', 'EXAMEN COMPLETO DE ORINA'],
+        'EGO': ['ANALISIS DE ORINA', 'EXAMEN COMPLETO DE ORINA'],
+        'UROCULTIVO': ['CULTIVO BACTERIANO, ORINA', 'UROCULTIVO'],
+        'HEMOC': ['HEMOCULTIVO', 'CULTIVO BACTERIANO DEFINITIVO; SANGRE'],
+        'HEMOCULTIVO': ['HEMOCULTIVO', 'CULTIVO BACTERIANO DEFINITIVO; SANGRE'],
+        'GYF': ['GRUPO SANGUINEO'],
+        'NA': ['SODIO SERICO', 'SODIO'],
+        'K': ['POTASIO SERICO', 'POTASIO'],
+        'CL': ['CLORURO', 'CLORO'],
+        'CA': ['CALCIO; TOTAL', 'CALCIO'],
+        'P': ['FOSFORO INORGANICO', 'FOSFORO'],
+        'ELP': ['ELECTROLITOS SERICOS', 'ELECTROLITOS'],
+        'TSH': ['ESTIMULANTE DE LA TIROIDES', 'TSH'],
         'BK': ['BACILOSCOPIA', 'ESPUTO'],
         'GS': ['GRUPO SANGUINEO']
       };
@@ -558,13 +586,34 @@
   // Coincidencias exactas prioritarias (ej: "pcr" siempre saca 86140 en #1 antes que PCR molecular CMV/COVID)
   const ALIAS_EXACTO_CODIGO = IS_IMG
     ? {
-        'RX TORAX': '71010', 'TAC CEREBRO': '70450', 'TAC TORAX': '71250',
-        'ANGIO TAC TORAX': '71275', 'ANGIOTAC TORAX': '71275', 'ECO ABDOMINAL': '76700', 'ECO RENAL': '76770.01'
+        'RX TORAX': '71010', 'RX DE TORAX': '71010', 'RXTX': '71010', 'RXTORAX': '71010',
+        'RX TORAX PA': '71010', 'RX TORAX PORTATIL': '71010.01', 'RX TORAX 2 VISTAS': '71020',
+        'TAC CEREBRO': '70450', 'TAC TORAX': '71250',
+        'ANGIO TAC TORAX': '71275', 'ANGIOTAC TORAX': '71275',
+        'ECO ABDOMINAL': '76700', 'ECO RENAL': '76770.01',
+        'ECO TRANSFONTANELAR': '76506', 'ECOTRANSFONTANELAR': '76506', 'ECOGRAFIA TRANSFONTANELAR': '76506',
+        'ECOCARDIO': '93306', 'ECOCARDIOGRAFIA': '93306', 'ETT': '93306'
       }
     : {
-        'PCR': '86140', 'HEMO': '85025', 'HEMOGRAMA': '85025', 'HGMA': '85025',
-        'ORINA': '81000', 'EGO': '81000', 'GLUCOSA': '82947', 'CREATININA': '82565',
-        'UREA': '84520', 'AGA': '82803.01', 'NEONATO': 'B0070', 'PERFIL NEONATO': 'B0070'
+        'PCR': '86140', 'PCT': '84145',
+        'HEMO': '85025', 'HEMOGRAMA': '85025', 'HGMA': '85025', 'HMG': '85025', 'HM': '85025',
+        'PLQ': '85025', 'PLAQ': '85025', 'PLAQUETAS': '85025',
+        'HTO': '85014', 'HEMATOCRITO': '85014', 'HB': '85018.01', 'HEMOGLOBINA': '85018.01',
+        'HEMOCULTIVO': '87040', 'HEMOC': '87040', 'UROCULTIVO': '87086',
+        'ORINA': '81000', 'EX ORINA': '81000', 'EGO': '81000', 'ECO ORINA': '81000',
+        'GLUCOSA': '82947', 'GLU': '82947',
+        'HGT': '82948', 'HEMOGLUCOTEST': '82948', 'HEMOGLUCOSTEST': '82948',
+        'CREATININA': '82565', 'CR': '82565', 'CREA': '82565',
+        'UREA': '84520', 'UREA N': '84520', 'BUN': '84520',
+        'FA': '84075', 'LAC': '83605', 'LACTATO': '83605',
+        'BT': '82247', 'BD': '82248', 'BF': '82251', 'BI': '82251', 'BILIRRUBINAS': '82251',
+        'NA': '84295', 'K': '84132', 'CL': '82435', 'ELP': 'B0044', 'ELECTROLITOS': 'B0044', 'ELECTROLITOS SERICOS': 'B0044',
+        'CA': '82310', 'CALCIO': '82310', 'CA++': '82330', 'CALCIO IONIZADO': '82330',
+        'P': '84100', 'FOSFORO': '84100',
+        'TSH': '84443', 'GYF': '86900.01', 'GYF RH': '86900.01', 'GS': '86900.01',
+        'AGA': '82803.01', 'AGA VENOSO': '82803',
+        'TP': '85610', 'INR': '85610', 'TTP': '85730',
+        'PERFIL HEPATICO': 'B0042', 'PERFIL RENAL': 'B0047', 'NEONATO': 'B0070', 'PERFIL NEONATO': 'B0070'
       };
 
   const CATALOGO_AREA = { ...(IS_IMG ? CATALOGO_IMAGENOLOGIA_FALLBACK : CATALOGO_PATOLOGIA_FALLBACK) };
@@ -1294,19 +1343,138 @@
     return `Listo · ${activos} activo${activos === 1 ? '' : 's'} · ${SEARCH_INDEX.length} en catálogo`;
   }
 
-  function parsearTextoLaboratorio(texto) {
+  // ==============================================================
+  // 4B. CLASIFICADOR COMPARTIDO LAB <-> IMÁGENES (VARITA MÁGICA)
+  // ==============================================================
+  const EXAM_IMG_PATTERNS = /\b(RXTX|RXTORAX|RX|RADIOGRAF|RAYOS\s+X|ECOGRAF|ECOENCEFALOGRAF|ECOCARDIO|ECOTRANSFONTANELAR|TRANSFONTANELAR|ETT|TAC|TEM|ANGIOTAC|ANGIOTEM|ANGIO\s+TAC|TOMOGRAF|RMN|RM|RESONANCIA|MAMOGRAF|DENSITOMETR|DOPPLER|USG)\b/i;
+  const EXAM_LAB_PATTERNS = /\b(HMG|HEMOGRAMA|HGMA|HEMO|HTO|HEMATOCRITO|HB|HEMOGLOBINA|PLQ|PLAQ|PLAQUETAS|PCR|PCT|PROCALCITONINA|VSG|HEMOCULTIVO|HEMOC|UROCULTIVO|COPROCULTIVO|CULTIVO|ORINA|EGO|EX\s*ORINA|AGA|GASOMETR|LAC|LACTATO|GLU|GLUCOSA|HGT|HEMOGLUCOTEST|HEMOGLUCOSTEST|CREA|CREATININA|CR|UREA|BUN|TGO|AST|TGP|ALT|FA|GGT|FOSFATASA|BT|BD|BI|BF|BILIRRUBIN|TP|INR|TTP|PROTROMBINA|TROMBOPLASTINA|NA|SODIO|K|POTASIO|CL|CLORURO|CLORO|CA|CALCIO|P|FOSFORO|ELP|ELECTROLIT|TSH|T4L|T4|T3|GYF|GRUPO\s+SANGUINEO|FACTOR\s+RH|BK|BASILOSCOP|BACILOSCOP|FROTIS|PERFIL\s+(?:HEPATIC|RENAL|LIPIDIC|COAGULAC|ANEMIA|NEONAT|BASIC|QUIRURG|TOPICO)|PERFIL)\b/i;
+  const EXAM_NOISE_CPT_RE = /\b(36416|94760|99091|96905|94799\.02|36000|90782|96545\.01|99188\.01|99199\.11|99206\.01|99207\.03|99209\.04|99401\.02|99436\.02|99460|99477|C700[1-3])\b/i;
+  const EXAM_STOP_WORDS_RE = /\b(DIETA|CFV|CSV|OSA|NPO|BALANCE|REPOSO|AVISAR|RETIRAR|RETIRO|OXIGENO|O2|CBN|FIO2|FI02|SPO2|SP02|SATO2|SAT02|RP|INDICACIONES|INTERCONSULTA|TAMIZAJE\s+ROP|TAMIZAJE\s+NEONATAL|PULSO\s*OXIMETRIA|PULSIOXIMETRIA|CURACION|MU[NÑ]ON|CUIDADOS\s+GENERALES|VACUNAS|VIT(?:AMINA)?\s*K|PARACETAMOL|GENTAMICINA|CEFALEXINA|DEXAMETASONA|DX\s*\d+%|DEXTROSA|SOG|CVP|FT|FOTOTERAPIA|PO\s*\+\s*PG|PO\s+Y\s+PG|LME|LMD|FM|DIU|DEP|VIG|CPP|ATB)\b/i;
+
+  function normalizarSegmentoExamen(raw) {
+    let s = String(raw || '').toUpperCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    s = s.replace(/\(\s*SOL\.?\s*[^)]*\)/gi, ' ');
+    let prev = '';
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^\s*(?:\d+[\.\-\)]+\s*)+/, '');
+      s = s.replace(/^\s*(?:S\/S|SS|SOLICITAR|SOLICITO|PENDIENTES?|REVISAR|VALORAR|SEGUIR|COMPLETAR|TOMAR|LAB\.?\s*RN|LAB\.?|EX\.?\s*AUXILIARES|PLAN)\s*[:\-]?\s*/i, '');
+    }
+    s = s.replace(/\b(?:DE\s+RN|DEL\s+RN|PARA\s+MA[NÑ]ANA|EN\s+AYUNAS|\d+EIC)\b/gi, ' ');
+    s = s.replace(/\bHEMOGLUCOSTEST\b|\bHEMOGLUCOTEST\b/g, 'HGT');
+    s = s.replace(/\bRX\s*\.?\s*TX\b|\bRXTORAX\b/g, 'RX TORAX');
+    s = s.replace(/\bRX\s*\.?\s*DE\s+TORAX\b/g, 'RX TORAX');
+    s = s.replace(/\bECOTRANSFONTANELAR\b/g, 'ECO TRANSFONTANELAR');
+    s = s.replace(/\bHEMOC\.?(?=\s|$)/g, 'HEMOCULTIVO');
+    s = s.replace(/\bEX\.?\s*ORINA\b/g, 'ORINA');
+    s = s.replace(/\bGYF\s+RH\b/g, 'GYF RH');
+    s = s.replace(/\bUREA\s+N\b/g, 'UREA');
+    s = s.replace(/\bCA\+\+/g, 'CALCIO IONIZADO');
+    s = s.replace(/[\.\:;\s]+$/g, '').replace(/^[\.\:;\s\-]+/g, '');
+    s = s.replace(/\s+/g, ' ').trim();
+    return s;
+  }
+
+  function extraerModificadoresExamen(texto) {
+    const mods = [];
+    const tests = [
+      [/\bPORTATIL\b/i, 'PORTÁTIL'],
+      [/\bCONTROL\b/i, 'CONTROL'],
+      [/\bURGENTE\b/i, 'URGENTE'],
+      [/\bSTAT\b/i, 'STAT'],
+      [/\bSERIAD[OA]\b/i, 'SERIADO'],
+      [/\bX\s*2\b/i, 'X2'],
+      [/\bPART\.?\b|\bPARTICULAR\b/i, 'PART.'],
+      [/\b2\s+VISTAS\b/i, '2 VISTAS'],
+      [/\bC\/\s*12H\b/i, 'C/12H'],
+      [/\bC\/\s*24H\b/i, 'C/24H'],
+    ];
+    let clean = texto;
+    tests.forEach(([re, label]) => {
+      if (re.test(clean)) {
+        mods.push(label);
+        clean = clean.replace(re, ' ');
+      }
+    });
+    // Limpiar paréntesis vacíos o descriptivos de subparámetros (ej. "(PH,PCO2,LAC)", "(PLAQUETAS)")
+    const parenNotes = [];
+    clean = clean.replace(/\(([^)]*)\)/g, (_, inner) => {
+      const up = inner.trim().toUpperCase();
+      if (/^ORINA$/i.test(up)) return ' ORINA ';
+      if (/^PLAQUETAS?$/i.test(up)) return ' ';
+      if (/^(PH|PCO2|PO2|HCO3|BE|LAC|CA\+\+|NA|K|CL|,|\s)+$/i.test(up)) return ' ';
+      if (/^PART\.?$/i.test(up)) { mods.push('PART.'); return ' '; }
+      if (/^SOL\.?\s+/i.test(up)) return ' ';
+      if (up.length >= 2 && up.length <= 24) parenNotes.push(up);
+      return ' ';
+    });
+    clean = clean.replace(/\bDE\s+CONTROL\b/gi, ' ').replace(/\s+/g, ' ').replace(/[\.\:;\s]+$/g, '').trim();
+    const uniqueMods = [...new Set([...mods, ...parenNotes])];
+    return { clean, indicacion: uniqueMods.join(' · ') };
+  }
+
+  function clasificarAreaExamen(seg) {
+    const s = String(seg || '').toUpperCase();
+    if (!s) return 'noise';
+    // Bloques explícitamente no clínicos / interconsultas / CPT de enfermería
+    if (/^I\/C\b/.test(s) || EXAM_NOISE_CPT_RE.test(s)) return 'noise';
+    // "ECO (ORINA)" o "ECO ORINA" SIEMPRE es Laboratorio
+    if (/\bECO\s*\(?\s*ORINA\s*\)?/.test(s) || /\bEGO\b/.test(s)) return 'lab';
+    // "ECO" solo (sin órgano ni orina) es ambiguo: depende del área actual
+    if (/^ECO$/.test(s)) return IS_IMG ? 'img' : 'lab';
+    if (EXAM_IMG_PATTERNS.test(s)) return 'img';
+    if (EXAM_LAB_PATTERNS.test(s)) return 'lab';
+    if (EXAM_STOP_WORDS_RE.test(s)) return 'noise';
+    return 'unknown';
+  }
+
+  function dividirPartesExamen(rawTexto) {
+    let text = String(rawTexto || '').toUpperCase();
+    // Si hay bloque "ANTEC: ... | PLAN: ...", descartar todo lo que precede al "|"
+    if (text.includes('|')) {
+      const segs = text.split('|').filter(seg => !/^\s*ANTEC(?:EDENTES?)?\s*:/i.test(seg));
+      text = segs.join('\n');
+    }
+    // Proteger comas dentro de paréntesis (ej: "AGA VENOSO(PH,PCO2,LAC,CA++)")
+    const protectedText = text.replace(/\([^)]*\)/g, m => m.replace(/[,;+\/]/g, '\u0001'));
+    const rawParts = protectedText.split(/[\n,;+]+|\s+\b(?:Y|E)\b\s+/);
+    const expanded = [];
+    rawParts.forEach(part => {
+      const restored = part.replace(/\u0001/g, ',').trim();
+      if (!restored) return;
+      // Si tiene "/" y NO es prefijo protegido (S/S, I/C, C/12H, C/24H, D/C, DIU/DEP), separar pares compactos (BT/BF, NA/K/CL, CA/P, HB/HTO, TSH/T4L)
+      const cleaned = restored.replace(/\bS\/S\b/g, 'S\u0002S').replace(/\bI\/C\b/g, 'I\u0002C').replace(/\bC\/(\d+H)\b/g, 'C\u0002$1').replace(/\bD\/C\b/g, 'D\u0002C');
+      if (cleaned.includes('/') && !cleaned.includes('::')) {
+        cleaned.split('/').forEach(sub => {
+          const fin = sub.replace(/\u0002/g, '/').trim();
+          if (fin) expanded.push(fin);
+        });
+      } else {
+        expanded.push(restored);
+      }
+    });
+    return expanded;
+  }
+
+  function parsearTextoLaboratorioDetallado(texto) {
     const items = [];
     const seen = new Set();
-    const stopWords = /\b(DIETA|CFV|CSV|NPO|BALANCE|REPOSO|CONTROL|AVISAR|RETIRAR|OXIGENO|RP|INDICACIONES)\b/i;
-    const partes = String(texto || '').toUpperCase().split(/[\n,;+\/]+|\s+\b(?:Y|E)\b\s+/);
+    let skippedOtherArea = 0;
+    let skippedUnknown = 0;
+    const targetArea = IS_IMG ? 'img' : 'lab';
+    const otherArea = IS_IMG ? 'lab' : 'img';
 
-    partes.forEach(p => {
-      const limpio = p.replace(/^\d+[\.\-\)]\s*/, '').trim();
-      if (!limpio || stopWords.test(limpio) || limpio.length < 2) return;
+    const partes = dividirPartesExamen(texto);
 
-      if (limpio.includes('::')) {
-        const segs = limpio.split('::').map(x => x.trim());
-        const cod = segs[0];
+    partes.forEach(rawPart => {
+      const trimmed = String(rawPart || '').trim();
+      if (!trimmed || (trimmed.length < 2 && !/^[PK]$/i.test(trimmed))) return;
+
+      // Formato estructurado explícito COD::NOMBRE::IND
+      if (trimmed.includes('::')) {
+        const segs = trimmed.split('::').map(x => x.trim());
+        const cod = segs[0].toUpperCase();
         if (cod && cod.length >= 3 && !seen.has(cod)) {
           if (segs[1] && segs[1].length > 2) guardarEnDiccionario(cod, segs[1]);
           seen.add(cod);
@@ -1315,13 +1483,100 @@
         }
       }
 
-      const codResuelto = resolverEntradaLab(limpio, '');
-      if (codResuelto && codResuelto.length >= 3 && !seen.has(codResuelto)) {
-        seen.add(codResuelto);
-        items.push({ codigo: codResuelto, indicacion: '', omitido: false });
+      // Descartar bloques explícitos de ruido/antecedentes/enfermería antes de buscar
+      if (/^\s*(?:ANTEC(?:EDENTES?)?:|I\/C\b)/i.test(trimmed)) return;
+      if (EXAM_NOISE_CPT_RE.test(trimmed)) return;
+      if (/^\s*E-\b|\bE-\s*\d+/i.test(trimmed) || /\b\d+\s*(?:CC|ML|GTAS|GOTAS|GTS)\b/i.test(trimmed) || /^\s*\d+\s*(?:H|HRS|HORAS)\s*$/i.test(trimmed)) return;
+
+      // Extraer modificadores y normalizar abreviaturas/puntuación
+      const { clean: withoutMods, indicacion } = extraerModificadoresExamen(trimmed);
+      const limpio = normalizarSegmentoExamen(withoutMods);
+      if (!limpio || (limpio.length < 2 && !/^[PK]$/i.test(limpio))) return;
+
+      // Normalizar sub-pares internos conocidos de bilirrubinas
+      if (!IS_IMG && /^(BT|BD|BI|BF)$/.test(limpio)) {
+        const bilCod = ALIAS_EXACTO_CODIGO[limpio] || '82251';
+        if (!seen.has(bilCod)) {
+          seen.add(bilCod);
+          items.push({ codigo: bilCod, indicacion, omitido: false });
+        }
+        return;
+      }
+
+      const area = clasificarAreaExamen(limpio);
+      if (area === otherArea) {
+        skippedOtherArea++;
+        return;
+      }
+      if (area === 'noise') return;
+      if (EXAM_STOP_WORDS_RE.test(limpio) && area !== targetArea) return;
+
+      // Coincidencia exacta prioritaria (incluyendo variante portátil para Rx de tórax)
+      const aliasKey = (IS_IMG && limpio === 'RX TORAX' && indicacion.includes('PORTÁTIL'))
+        ? 'RX TORAX PORTATIL'
+        : limpio;
+      const exactAliasCod = ALIAS_EXACTO_CODIGO[aliasKey] || ALIAS_EXACTO_CODIGO[limpio];
+      if (exactAliasCod && getNombreCatalogo(exactAliasCod)) {
+        if (!seen.has(exactAliasCod)) {
+          seen.add(exactAliasCod);
+          items.push({ codigo: exactAliasCod, indicacion, omitido: false });
+        }
+        return;
+      }
+
+      // En Laboratorio/Imágenes, si viene exactamente un código numérico/CPS válido
+      const directCod = limpio.match(/^([A-Z]?\d{4,6}(?:\.\d{1,2})?[A-Z]?)$/i);
+      if (directCod) {
+        const c = directCod[1].toUpperCase();
+        if (getNombreCatalogo(c) && !seen.has(c)) {
+          seen.add(c);
+          items.push({ codigo: c, indicacion, omitido: false });
+        } else {
+          skippedUnknown++;
+        }
+        return;
+      }
+
+      const hits = buscarEnCatalogo(limpio, 1);
+      if (hits.length > 0 && hits[0].score >= 250) {
+        const codResuelto = hits[0].codigo;
+        if (!seen.has(codResuelto)) {
+          seen.add(codResuelto);
+          items.push({ codigo: codResuelto, indicacion, omitido: false });
+        }
+      } else {
+        // Nunca insertar texto libre sin resolver como fila "?" desde la varita mágica
+        skippedUnknown++;
       }
     });
-    return items;
+
+    return { items, skippedOtherArea, skippedUnknown };
+  }
+
+  function parsearTextoLaboratorio(texto) {
+    return parsearTextoLaboratorioDetallado(texto).items;
+  }
+
+  if (typeof window !== 'undefined' && window.__ESSI_LAB_TEST_EXPORT__) {
+    window.__ESSI_LAB_TEST_EXPORT__.parsearTextoLaboratorioDetallado = parsearTextoLaboratorioDetallado;
+    window.__ESSI_LAB_TEST_EXPORT__.parsearTextoLaboratorio = parsearTextoLaboratorio;
+    window.__ESSI_LAB_TEST_EXPORT__.clasificarAreaExamen = clasificarAreaExamen;
+    window.__ESSI_LAB_TEST_EXPORT__.setCatalogo = (arr) => {
+      Object.keys(CATALOGO_AREA).forEach(k => delete CATALOGO_AREA[k]);
+      Object.keys(CATALOGO_META).forEach(k => delete CATALOGO_META[k]);
+      arr.forEach(item => {
+        if (item && item.CODIGO && item.NOMBRE) {
+          CATALOGO_AREA[item.CODIGO] = item.NOMBRE;
+          CATALOGO_META[item.CODIGO] = {
+            corto: item.CORTO || '',
+            alias: Array.isArray(item.ALIAS) ? item.ALIAS : [],
+            muestra: item.MUESTRA || '',
+          };
+        }
+      });
+      rebuildSearchIndex();
+    };
+    return;
   }
 
   // ==============================================================
@@ -3635,7 +3890,12 @@
       const raw = document.getElementById('al-wand-text').value;
       closeAllModals();
       if (raw && raw.trim()) {
-        const items = parsearTextoLaboratorio(raw);
+        const res = parsearTextoLaboratorioDetallado(raw);
+        const items = res.items;
+        const otherLabel = IS_IMG ? 'Laboratorio' : 'Imágenes';
+        const extras = [];
+        if (res.skippedOtherArea > 0) extras.push(`${res.skippedOtherArea} de ${otherLabel}`);
+        if (res.skippedUnknown > 0) extras.push(`${res.skippedUnknown} sin coincidencia`);
         if (items.length) {
           setPaqueteActual('⚡ TEMP');
           autoGuardar(items, '⚡ TEMP', 'Varita mágica');
@@ -3645,9 +3905,16 @@
           renderLista();
           actualizarBotonInicioSegunSGSS();
           playSound('done');
+          const msg = extras.length
+            ? `Cargados ${items.length} · omitidos: ${extras.join(', ')}`
+            : `Cargados ${items.length} en BORRADOR`;
+          showToast(msg, 'info');
         } else {
           playSound('error');
-          showToast(`No se identificaron ${AREA_META.sustantivo.toLowerCase()} en el catálogo`, 'error');
+          const hint = res.skippedOtherArea > 0
+            ? ` (${res.skippedOtherArea} corresponden a ${otherLabel})`
+            : '';
+          showToast(`No se identificaron ${AREA_META.sustantivo.toLowerCase()} en el catálogo${hint}`, 'error');
         }
       }
     });
@@ -3915,5 +4182,9 @@
     }
   }
 
+  if (typeof window !== 'undefined' && window.__ESSI_LAB_TEST_EXPORT__) {
+    __bootAutoLaboratorio();
+    return;
+  }
   startLabMV3();
 })();
