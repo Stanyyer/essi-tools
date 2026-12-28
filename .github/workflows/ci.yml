@@ -84,3 +84,38 @@ jobs:
           else
             gh release create "$TAG" "$RUNNER_TEMP/essi-dist/"*.zip --generate-notes --title "ESSI Tools $TAG"
           fi
+
+  publish-edge:
+    name: Publicar en Microsoft Edge (opcional)
+    needs: test-and-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Leer version desde manifest.json
+        id: ver
+        run: |
+          python -c "import json, os; v = json.load(open('manifest.json', encoding='utf-8'))['version']; print(f'version={v}', file=open(os.environ['GITHUB_OUTPUT'], 'a'))"
+
+      - name: Descargar paquetes ZIP generados
+        uses: actions/download-artifact@v4
+        with:
+          name: essi-tools-v${{ steps.ver.outputs.version }}
+          path: dist
+
+      - name: Subir y enviar a revision en Edge Add-ons
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          python tools/publish_edge.py "dist/essi-tools-v${{ steps.ver.outputs.version }}-chrome-edge.zip" "Actualización automática desde GitHub Release v${{ steps.ver.outputs.version }}"
+

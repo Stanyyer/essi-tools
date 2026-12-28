@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '3.0.6';
+  const APP_VERSION = '3.0.7';
 
   // ==========================================
   // 0. SELECTORES GENEXUS CENTRALIZADOS (RESILIENTES A WC DINÁMICOS)

@@ -9,7 +9,7 @@
   <a href="https://stanyyer.github.io/essi-tools/">Sitio web</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html">Manual completo</a> ·
   <a href="https://stanyyer.github.io/essi-tools/manual.html#faq">FAQ</a> ·
-  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.6</a> ·
+  <a href="https://github.com/Stanyyer/essi-tools/releases/latest">Descargar v3.0.7</a> ·
   <a href="https://ko-fi.com/stanyyergarcia">Apoyar en Ko-fi</a>
 </p>
 
@@ -24,9 +24,9 @@ El procesamiento ocurre de forma local en el navegador del usuario y no envía h
 ## Cómo instalarla
 
 1. Descargar el paquete correspondiente desde la sección de [Releases](https://github.com/Stanyyer/essi-tools/releases/latest):
-   - `essi-tools-v3.0.6-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
-   - `essi-tools-v3.0.6-firefox.zip` para Mozilla Firefox.
-   - `essi-tools-v3.0.6-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
+   - `essi-tools-v3.0.7-local.zip` para instalación manual en Chrome, Edge, Brave u Opera (incluye soporte para el simulador local).
+   - `essi-tools-v3.0.7-firefox.zip` para Mozilla Firefox.
+   - `essi-tools-v3.0.7-chrome-edge.zip` es el paquete de tienda listo para Chrome Web Store y Microsoft Edge Add-ons.
 2. Descomprimir el contenido en una carpeta fija del equipo.
 3. **En Chrome, Edge, Brave u Opera:** abrir `chrome://extensions` o `edge://extensions`, activar **Modo de desarrollador**, pulsar **Cargar descomprimida** y seleccionar la carpeta que contiene `manifest.json`.
 4. **En Firefox:** abrir `about:debugging#/runtime/this-firefox`, pulsar **Cargar complemento temporal** y seleccionar el archivo `manifest.json` dentro del paquete de Firefox.
@@ -100,7 +100,7 @@ ESSI Tools es gratuito y de código abierto. Si deseas apoyar el desarrollo y ma
 
 ```text
 .
-├── manifest.json            # Configuración MV3 base (v3.0.6)
+├── manifest.json            # Configuración MV3 base (v3.0.7)
 ├── background.js            # Service Worker: ntfy por tópico/turno, sync en la nube y apertura de manual
 ├── popup.html / popup.js    # Panel global, selector de tópico, QR, respaldo y sincronización
 ├── manual.html / .css / .js # Manual en formato biblioteca con índice lateral, FAQ y sección del autor

@@ -96,5 +96,7 @@
 - [x] **Renombrado de paquetes con clic derecho:** sustituida la fusión en pestañas por el diálogo inline de **Renombrar paquete** (conservando el orden de pestañas y protegiendo `BORRADOR`) tanto en `Auto-Receta` (`abrirDialogoInline`) como en `Auto-Laboratorio` / `Auto-Imágenes` (`#al-rename-modal`); el intercambio de filas entre paquetes queda centralizado en `Ctrl+C` / `Ctrl+V`.
 - [x] **Documentación y página pública (`index.html`, `manual.html`, `manual.css`, `README.md`):** conservado el diseño clásico original incorporando únicamente secciones desplegables bajo demanda.
 
-
-
+## Fase 18 — Localización (ES/EN) y Publicación Automatizada en Edge (v3.0.7 — Completada)
+- [x] **Internacionalización del manifiesto (`_locales/es`, `_locales/en`):** configurado `"default_locale": "es"` con referencias `__MSG_extName__` y `__MSG_extDescription__` en `manifest.json`, habilitando la detección bilingüe (español e inglés) en Microsoft Partner Center, Chrome Web Store y Mozilla Add-ons.
+- [x] **Empaquetado y validaciones (`tools/build_stores.py`, `tests/run_all.py`):** incluido `_locales/` en los tres paquetes ZIP (manteniendo la limpieza de orígenes de desarrollo solo en los paquetes de tienda) y añadida la verificación de `messages.json` en el ejecutor de pruebas.
+- [x] **Publicación opcional en Edge Add-ons (`tools/publish_edge.py`, `.github/workflows/ci.yml`):** incorporado el job opcional `publish-edge` usando la Publish API v1.1 de Microsoft al publicar tags `v*` (se omite sin fallar cuando no hay secrets configurados).

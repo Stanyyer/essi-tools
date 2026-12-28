@@ -63,6 +63,28 @@ def check_json_and_manifest() -> bool:
     else:
         print(f"[PASS] Todos los archivos de manifest.json existen ({len(set(refs))} rutas)")
 
+    # Validar JSONs dentro de _locales/ si existe default_locale
+    default_locale = manifest.get("default_locale")
+    locales_dir = ROOT / "_locales"
+    if default_locale:
+        def_msg = locales_dir / default_locale / "messages.json"
+        if not def_msg.exists():
+            print(f"[FAIL] default_locale='{default_locale}' pero falta _locales/{default_locale}/messages.json")
+            ok = False
+        else:
+            locale_files = sorted(locales_dir.glob("*/messages.json"))
+            for lf in locale_files:
+                try:
+                    data = json.loads(lf.read_text(encoding="utf-8"))
+                    if not isinstance(data, dict) or "extName" not in data or "extDescription" not in data:
+                        print(f"[FAIL] _locales/{lf.parent.name}/messages.json sin claves extName/extDescription")
+                        ok = False
+                    else:
+                        print(f"[PASS] _locales/{lf.parent.name}/messages.json válido")
+                except Exception as exc:
+                    print(f"[FAIL] _locales/{lf.parent.name}/messages.json inválido: {exc}")
+                    ok = False
+
     # Validar JSONs dentro de data/
     data_files = sorted((ROOT / "data").glob("*.json"))
     for fp in data_files:

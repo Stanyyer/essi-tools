@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "ESSI Tools",
+    "description": "Nombre de la extensión"
+  },
+  "extDescription": {
+    "message": "Extensión para agilizar recetas, exámenes auxiliares, notas clínicas y seguimiento de tópico en ESSI de EsSalud.",
+    "description": "Descripción corta mostrada en el navegador y en las tiendas de extensiones"
+  }
+}
